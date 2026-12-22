@@ -1,50 +1,23 @@
-const CACHE_NAME = 'lifexp-cache-v1';
-
+const CACHE_NAME = 'lifexp-cache-__BUILD_ID__';
 const scopeUrl = new URL(self.registration.scope);
-const appShell = [
-  scopeUrl.href,
-  new URL('manifest.webmanifest', scopeUrl).href,
-  new URL('favicon.svg', scopeUrl).href,
-  new URL('icons.svg', scopeUrl).href,
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(appShell)).then(() => self.skipWaiting()),
-  );
+const appShell = ['./', 'manifest.webmanifest', 'favicon.svg', 'icons.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', /* BUILD_ASSETS */]
+  .map(path => new URL(path, scopeUrl).href);
+self.addEventListener('install', event => {
+  // Cache the complete version before it can become active. Don't force open windows to reload.
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(appShell)));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith('lifexp-cache-') && key !== CACHE_NAME)
+    .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== location.origin || !url.pathname.startsWith(scopeUrl.pathname)) return;
-
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetched = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => {
-          if (request.mode === 'navigate') return caches.match(scopeUrl.href);
-          return cached;
-        });
-
-      return cached ?? fetched;
-    }),
-  );
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(scopeUrl.pathname)) return;
+  event.respondWith(caches.open(CACHE_NAME).then(async cache => {
+    // Keep the active version's HTML and hashed assets together, avoiding page reloads during use.
+    if (event.request.mode === 'navigate') return (await cache.match(scopeUrl.href)) ?? fetch(event.request);
+    const cached = await cache.match(event.request, { ignoreVary: true });
+    return cached ?? fetch(event.request);
+  }));
 });

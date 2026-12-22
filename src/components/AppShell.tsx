@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useRef } from 'react';
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   CalendarDays,
@@ -14,6 +15,8 @@ import {
   Sparkles,
   Timer,
   Trophy,
+  Menu,
+  X,
 } from 'lucide-react';
 import { undoLastAction } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -39,6 +42,10 @@ export function AppShell() {
   const data = useLifeData();
   const toast = useToast();
   const navigate = useNavigate();
+  const menu = useRef<HTMLDialogElement>(null);
+  const location = useLocation();
+  const primary = nav.slice(0, 4);
+  const secondary = nav.slice(4);
   const profile = data?.profile;
   const stats = data?.stats;
 
@@ -98,13 +105,23 @@ export function AppShell() {
       </div>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {nav.slice(0, 5).map((item) => (
+        {primary.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label}>
             <item.icon size={20} />
-            <span>{item.label}</span>
+            <span>{item.end ? 'Today' : item.label}</span>
           </NavLink>
         ))}
+        <button className={secondary.some(item => item.to === location.pathname) ? 'active' : ''} aria-label="More tools" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}><Menu size={21} /><span>More</span></button>
       </nav>
+      <dialog ref={menu} className="tools-sheet" aria-labelledby="tools-title">
+        <div className="sheet-content">
+          <header><div><p className="micro">LifeXP</p><h2 id="tools-title">Your tools</h2></div><button className="btn" aria-label="Close tools" onClick={() => menu.current?.close()}><X size={20}/></button></header>
+          <nav className="tools-grid" aria-label="Additional tools">
+            {secondary.map(item => <NavLink key={item.to} to={item.to} onClick={() => menu.current?.close()}><item.icon size={22}/><span>{item.label}</span></NavLink>)}
+          </nav>
+          <p className="privacy-chip"><ShieldCheck size={16}/> Stored on this device</p>
+        </div>
+      </dialog>
     </div>
   );
 }
