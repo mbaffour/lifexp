@@ -43,6 +43,8 @@ export function streakForHabit(habit: Habit, completions: HabitCompletion[]) {
   return { current, best };
 }
 
+export type DailySeriesPoint = ReturnType<typeof dailySeries>[number];
+
 export function dailySeries(days: number, xp: XPTransaction[], completions: HabitCompletion[], timeEntries: TimeEntry[], metricLogs: MetricLog[]) {
   const rows = new Map(lastNDays(days).map((date) => [date, { date, xp: 0, habits: 0, time: 0, metrics: 0 }]));
   const at = (date: string) => rows.get(date);

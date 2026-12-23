@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { Brain, Check, ChevronRight, Gift, Plus, Snowflake, Timer } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { claimQuest } from '../db/lifexpDb';
@@ -9,11 +8,11 @@ import { XPBar } from '../components/XPBar';
 import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
 import { NextUpRow } from '../components/NextUpRow';
+import { TimeChart } from '../components/Charts';
 import { ProgressRing } from '../components/ProgressRing';
 import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
 import { dailySeries, streakForHabit } from '../utils/analytics';
-import { tooltipStyle } from '../utils/chart';
 import { completeTodo, finishBlock, isTapMetric, logHabit, logMetric } from '../utils/actions';
 import { targetLabel, unitFor } from '../utils/format';
 import { playChime } from '../utils/sound';
@@ -316,17 +315,8 @@ export function Dashboard() {
           <section className="card">
             <header className="card-head">
               <h2>XP this week</h2>
-              <span className="count">{series.reduce((s, d) => s + d.xp, 0).toLocaleString()} XP</span>
             </header>
-            <div className="chart-sm">
-              <ResponsiveContainer width="100%" height={140}>
-                <BarChart data={series} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: 'var(--text-3)' }} />
-                  <Tooltip cursor={{ fill: 'var(--surface-2)' }} contentStyle={tooltipStyle} formatter={(value) => [`${value} XP`, 'Earned']} labelFormatter={(_, payload) => payload?.[0]?.payload?.date ?? ''} />
-                  <Bar dataKey="xp" fill="var(--accent)" radius={[6, 6, 2, 2]} maxBarSize={28} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <TimeChart data={series.map((d) => ({ date: d.date, value: d.xp }))} kind="bars" unit="XP" height={150} sum />
           </section>
         </aside>
       </div>

@@ -1,15 +1,11 @@
 import type { ReactNode } from 'react';
-import { format, parseISO } from 'date-fns';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { HeatCalendar, ShareRing, TimeChart } from '../components/Charts';
 import { useLifeData } from '../hooks/useLifeData';
-import { axisTick, tooltipStyle } from '../utils/chart';
 import { averageMetric, compareThisWeekLastWeek, dailySeries, habitCompletionRate, metricTrend, sumTimeByCategory } from '../utils/analytics';
 import { addDaysToKey, lastNDays, todayKey } from '../utils/dates';
-import { plural } from '../utils/format';
 import { startOfWeekKey } from '../utils/progression';
 
 const HEAT_WEEKS = 12;
-const shortDate = (key: string) => format(parseISO(key), 'MMM d');
 
 export function Analytics() {
   const data = useLifeData();
@@ -17,7 +13,12 @@ export function Analytics() {
   const recent = new Set(lastNDays(30));
   const series = dailySeries(30, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs);
   const categories = sumTimeByCategory(data.timeEntries, data.categories);
-  const maxMinutes = categories[0]?.minutes ?? 0;
+  // The biggest five keep their own colours. The rest are one grey part.
+  const others = categories.slice(5).reduce((acc, item) => acc + item.hours, 0);
+  const timeParts = [
+    ...categories.slice(0, 5).map((item) => ({ id: item.id, name: item.name, value: item.hours, color: item.color })),
+    ...(others > 0 ? [{ id: 'others', name: 'Everything else', value: others, color: 'var(--text-3)' }] : []),
+  ];
   const habitRates = data.habits
     .filter((habit) => habit.status === 'active')
     .map((habit) => ({ id: habit.id, name: habit.name, rate: habitCompletionRate(habit, data.habitCompletions.filter((item) => recent.has(item.date))) }))
@@ -68,18 +69,11 @@ export function Analytics() {
       </section>
 
       <ChartPanel title="XP per day" subtitle="Last 30 days" wide>
-        <Trend data={series.map((day) => ({ date: day.date, value: day.xp }))} color="var(--accent)" unit="XP" />
+        <TimeChart data={series.map((day) => ({ date: day.date, value: day.xp }))} kind="bars" unit="XP" sum />
       </ChartPanel>
 
-      <ChartPanel title="Active days" subtitle={`Last ${HEAT_WEEKS} weeks`}>
-        <div className="heatmap" role="img" aria-label={`Activity by day over ${HEAT_WEEKS} weeks`}>
-          {heat.map((day) => {
-            const score = day.habits + day.time + day.metrics;
-            const level = score === 0 ? 0 : score < 3 ? 1 : score < 7 ? 2 : score < 12 ? 3 : 4;
-            return <span key={day.date} className={`h${level}`} title={`${shortDate(day.date)}: ${plural(day.habits, 'habit')}, ${day.time} h, ${plural(day.metrics, 'metric')}`} />;
-          })}
-        </div>
-        <div className="heat-key" aria-hidden="true">Less {[0, 1, 2, 3, 4].map((n) => <span key={n} className={`h${n}`} />)} More</div>
+      <ChartPanel title="Active days" subtitle="Darker means more logged">
+        <HeatCalendar days={heat} />
       </ChartPanel>
 
       <ChartPanel title="Habit completion" subtitle="Share of the last 30 days">
@@ -91,10 +85,8 @@ export function Analytics() {
       </ChartPanel>
 
       <ChartPanel title="Time by category" subtitle="All tracked hours">
-        {categories.length ? (
-          <ul className="bar-list">
-            {categories.slice(0, 10).map((item) => <BarRow key={item.id} name={item.name} value={`${item.hours} h`} pct={(item.minutes / maxMinutes) * 100} color={item.color} />)}
-          </ul>
+        {timeParts.length ? (
+          <ShareRing parts={timeParts} unit="h" centre="tracked" />
         ) : <div className="empty-state">Track some time to see where it goes.</div>}
       </ChartPanel>
 
@@ -108,7 +100,7 @@ export function Analytics() {
 
       {trends.map((trend) => (
         <ChartPanel key={trend.name} title={trend.title} subtitle={`Last ${trend.points.length} logs, ${trend.unit}`}>
-          <Trend data={trend.points} color={trend.color} unit={trend.unit} fit />
+          <TimeChart data={trend.points} color={trend.color} unit={trend.unit} fit />
         </ChartPanel>
       ))}
     </main>
@@ -125,20 +117,5 @@ function BarRow({ name, value, pct, color }: { name: string; value: string; pct:
       <span>{name}</span><b>{value}</b>
       <span className="bar"><span style={{ width: `${pct}%`, background: color }} /></span>
     </li>
-  );
-}
-
-/** One line over time. `fit` zooms the axis to the data, for measures like weight that never get near zero. */
-function Trend({ data, color, unit, fit = false }: { data: { date: string; value: number }[]; color: string; unit: string; fit?: boolean }) {
-  return (
-    <ResponsiveContainer width="100%" height={220}>
-      <LineChart data={data} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={shortDate} minTickGap={40} />
-        <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} domain={fit ? ['auto', 'auto'] : [0, 'auto']} allowDecimals={fit} />
-        <Tooltip contentStyle={tooltipStyle} labelFormatter={(label) => shortDate(String(label))} formatter={(value) => [`${Number(value).toLocaleString()} ${unit}`, '']} separator="" />
-        <Line dataKey="value" stroke={color} strokeWidth={2.5} dot={false} isAnimationActive={false} />
-      </LineChart>
-    </ResponsiveContainer>
   );
 }

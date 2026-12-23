@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
-import { axisTick, tooltipStyle } from '../utils/chart';
+import { TimeChart } from '../components/Charts';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -154,17 +153,7 @@ export function LifeMetrics() {
                 <button className="btn primary">Save · +10 XP</button>
               </form>
               {trend.length ? (
-                <div className="chart">
-                  <ResponsiveContainer width="100%" height={230}>
-                    <LineChart data={trend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                      <CartesianGrid vertical={false} stroke="var(--border)" />
-                      <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                      <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Line type="monotone" dataKey="value" stroke={activeMetric.color} strokeWidth={2.5} dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+                <div className="chart"><TimeChart data={trend} color={activeMetric.color} unit={activeMetric.unit} height={210} fit /></div>
               ) : <div className="empty"><p>Your trend line appears after the first log.</p></div>}
             </>
           ) : <div className="empty"><p>Choose or create a metric.</p></div>}

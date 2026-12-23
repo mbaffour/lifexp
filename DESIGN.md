@@ -54,3 +54,10 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 - **Mastery:** six tracks with bronze, silver, gold and platinum tiers. No extra XP.
 - **Celebrations:** level-ups, new awards and new tiers merge into one card per
   moment. What was already shown is kept in `localStorage` (`lifexp.seen.v1`).
+
+## Charts (`src/components/Charts.tsx`)
+
+- `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").
+- Point, tap or use the arrow keys to read a value. It shows in the figure above the chart, always in the same place.
+- The dashed line is the average. No gradients, glow or second y-axis. Reduced motion turns the drawing-in off.
+- Ideas came from looking at evilcharts.com, beui.dev, uiarc.dev and bencho.dev. No code from those sites is included.
