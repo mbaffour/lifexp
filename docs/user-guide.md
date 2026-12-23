@@ -44,7 +44,7 @@ Time tracking is especially useful for questions like: How much research did I a
 
 Life metrics are flexible by design. Some metrics make sense once per day, like weight or sleep hours. Others make sense multiple times per day, like mood, symptoms, caffeine, water, or bathroom frequency. LifeXP supports event-style logs, daily summaries, or both.
 
-That means poop frequency can be tracked with a quick +1 each time or entered as a daily total. Water can be logged cup by cup. Mood can be checked throughout the day. Sleep can be compared with energy. The wording stays normal because this is private health and lifestyle data, not something to be weird about.
+That means a poop can be logged each time, with its shape if you like, or entered as a daily total. Water can be logged cup by cup. Weight starts at your last weigh-in, so you only nudge it. If you forget, pick an earlier time and it goes on the right day. Mood can be checked throughout the day. Sleep can be compared with energy. The wording stays normal because this is private health and lifestyle data, not something to be weird about.
 
 ## How XP and leveling work
 
@@ -54,7 +54,7 @@ The gamification is adjustable. You can turn off XP, sounds, confetti, or coins 
 
 ## How analytics and reports work
 
-Analytics are where the checkmarks turn into insight. LifeXP shows time by category, habit completion rates, XP over time, productivity heatmaps, metric trends, weekly comparisons, and summaries for things like sleep, mood, water, caffeine, weight, and bathroom frequency.
+Analytics are where the checkmarks turn into insight. Tap any metric or habit to see its averages, how it changed, its usual time and day, and what tends to go with it. The Analytics page puts everything you track side by side, with time by category, XP over time and an activity heatmap.
 
 The app is careful about wording. It should say a pattern appears associated with something, not that one thing magically caused another. Personal data is useful, but it should stay humble.
 

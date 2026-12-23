@@ -7,14 +7,16 @@ import { useProgress } from '../hooks/useProgress';
 import { XPBar } from '../components/XPBar';
 import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
+import { LogTile } from '../components/LogTile';
 import { NextUpRow } from '../components/NextUpRow';
 import { TimeChart } from '../components/Charts';
 import { ProgressRing } from '../components/ProgressRing';
 import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
 import { dailySeries, streakForHabit } from '../utils/analytics';
-import { completeTodo, finishBlock, isTapMetric, logHabit, logMetric } from '../utils/actions';
-import { targetLabel, unitFor } from '../utils/format';
+import { completeTodo, finishBlock, logHabit, quickMetrics } from '../utils/actions';
+import { subjectsOf } from '../utils/insights';
+import { targetLabel } from '../utils/format';
 import { playChime } from '../utils/sound';
 import { dateKey, todayKey } from '../utils/dates';
 import type { Habit } from '../types';
@@ -47,7 +49,8 @@ export function Dashboard() {
     ...d,
     day: new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' }),
   }));
-  const tapMetrics = data.metricDefinitions.filter(isTapMetric).slice(0, 4);
+  const tapMetrics = quickMetrics(data.metricDefinitions, data.metricLogs);
+  const subjects = new Map(subjectsOf({ ...data, habits: [], metricDefinitions: tapMetrics }).map((subject) => [subject.id, subject]));
   const { streak, quests, perfect, weekly, level, flame } = progress;
   const questsDone = quests.filter((q) => q.done).length;
 
@@ -196,25 +199,7 @@ export function Dashboard() {
                 <Link className="link" to="/app/metrics">All metrics <ChevronRight size={15} /></Link>
               </header>
               <div className="tap-grid">
-                {tapMetrics.map((metric) => {
-                  const todayTotal = data.metricLogs
-                    .filter((l) => l.metricId === metric.id && l.date === today)
-                    .reduce((s, l) => s + (Number(l.value) || 0), 0);
-                  return (
-                    <button
-                      key={metric.id}
-                      className="tap"
-                      onClick={async () => toast(`${metric.name} logged. +${await logMetric(metric, 1, 'Quick logged from Today')} XP`)}
-                    >
-                      <span className="tap-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
-                      <span className="tap-text">
-                        <strong>{metric.name}</strong>
-                        <small><b>{todayTotal}</b> {unitFor(todayTotal, metric.unit)} today</small>
-                      </span>
-                      <Plus size={18} className="tap-plus" />
-                    </button>
-                  );
-                })}
+                {tapMetrics.map((metric) => <LogTile key={metric.id} metric={metric} subject={subjects.get(metric.id)!} />)}
               </div>
             </section>
           ) : null}

@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { Archive, Check, Flame, Pause, Play, Plus, Search, SkipForward, Trash2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Archive, BarChart3, Check, Flame, Pause, Play, Plus, Search, SkipForward, Trash2 } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { Icon } from '../components/Icon';
 import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toast';
 import type { Habit, HabitDifficulty, HabitStatus } from '../types';
-import { habitCompletionRate, streakForHabit } from '../utils/analytics';
+import { streakForHabit } from '../utils/analytics';
+import { lastDays, subjectsOf } from '../utils/insights';
 import { targetLabel, unitFor } from '../utils/format';
 import { logHabit } from '../utils/actions';
 import { difficultyMultiplier } from '../utils/gamification';
@@ -19,6 +21,7 @@ const BASE_XP = 20;
 export function Habits() {
   const data = useLifeData();
   const toast = useToast();
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState('due');
@@ -36,7 +39,10 @@ export function Habits() {
   const active = data.habits.filter((h) => h.status === 'active');
   const doneToday = active.filter((h) => doneOn(h.id, today)).length;
   const streaks = new Map(visible.map((h) => [h.id, streakForHabit(h, data.habitCompletions)]));
-  const rates = new Map(visible.map((h) => [h.id, habitCompletionRate(h, data.habitCompletions)]));
+  const rates = new Map(subjectsOf({ habits: visible, habitCompletions: data.habitCompletions, metricDefinitions: [], metricLogs: [] }).map((subject) => {
+    const days = lastDays(subject.days, 30);
+    return [subject.id, days.length ? Math.round((days.filter((day) => day.value).length / days.length) * 100) : 0];
+  }));
   const bestRunning = Math.max(0, ...[...streaks.values()].map((s) => s.current));
   const avgRate = active.length ? Math.round(active.reduce((s, h) => s + (rates.get(h.id) ?? 0), 0) / active.length) : 0;
 
@@ -160,7 +166,7 @@ export function Habits() {
               <li key={habit.id} className={`row tall ${done ? 'is-done' : ''} ${paused ? 'is-paused' : ''}`}>
                 <span className="row-icon lg" style={{ color: habit.color }}><Icon name={habit.icon} size={20} /></span>
                 <span className="row-main">
-                  <strong>{habit.name}{paused ? <em className="tag">Paused</em> : null}</strong>
+                  <strong><Link to={`/app/habits/${habit.id}`}>{habit.name}</Link>{paused ? <em className="tag">Paused</em> : null}</strong>
                   <small>{categoryName} · {targetLabel(habit.targetCount, habit.unit)} · {habit.difficulty} · {habit.xpReward} XP</small>
                   <span className="habit-meta">
                     <span className={`streak-mini ${streak.current ? 'lit' : ''}`}><Flame size={13} /> {streak.current} <i>best {streak.best}</i></span>
@@ -176,6 +182,7 @@ export function Habits() {
                   ) : null}
                   <RowMenu
                     items={[
+                      { label: 'Analytics', icon: <BarChart3 size={16} />, onSelect: () => navigate(`/app/habits/${habit.id}`) },
                       ...(paused ? [] : [{ label: 'Skip today', icon: <SkipForward size={16} />, onSelect: () => log(habit, { count: 0, skipped: true }) }]),
                       { label: paused ? 'Resume' : 'Pause', icon: paused ? <Play size={16} /> : <Pause size={16} />, onSelect: () => setStatus(habit.id, paused ? 'active' : 'paused') },
                       { label: 'Archive', icon: <Archive size={16} />, onSelect: () => setStatus(habit.id, 'archived') },

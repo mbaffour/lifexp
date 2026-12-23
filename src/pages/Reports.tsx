@@ -1,3 +1,4 @@
+import { amount, averageOf, fullDays, subjectsOf } from '../utils/insights';
 import { useState } from 'react';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { Download, FileJson, Printer } from 'lucide-react';
@@ -45,6 +46,12 @@ export function Reports() {
       categories,
       topActivities: time.slice(0, 5).map((item) => `${item.title} (${item.durationMinutes} min)`),
       metrics,
+      metricSummary: subjectsOf({ ...data, habits: [] }).flatMap((subject) => {
+        const own = fullDays(subject, subject.days.filter((day) => day.date >= start && day.date <= end)), average = averageOf(own);
+        if (average === undefined) return [];
+        const total = own.reduce((sum, day) => sum + day.value, 0);
+        return [`${subject.name}: ${amount(average, subject.unit)}${subject.way === 'measure' ? ' on average' : ` a day on average, ${amount(total, subject.unit)} in all`}`];
+      }),
       achievements: data.achievements.filter((item) => item.unlockedAt && dateKey(item.unlockedAt) >= start && dateKey(item.unlockedAt) <= end),
       weakSpots: data.habits.filter((habit) => !habits.some((completion) => completion.habitId === habit.id)).slice(0, 5).map((habit) => habit.name),
       focus: categories[0]?.name ? `Keep investing in ${categories[0].name}, then pick one neglected habit to revive.` : 'Track one time block and one metric tomorrow.',
@@ -93,7 +100,7 @@ export function Reports() {
         <h2>Top activities</h2>
         <ul>{report.topActivities.map((item, index) => <li key={index}>{item}</li>)}</ul>
         <h2>Life metrics summary</h2>
-        <p>{report.metrics.length} metric logs, including weight, sleep, poop frequency, mood, or energy when available.</p>
+        {report.metricSummary.length ? <ul>{report.metricSummary.map((line) => <li key={line}>{line}</li>)}</ul> : <p>Nothing logged in this range.</p>}
         <h2>Planner summary</h2>
         <p>{report.completedTodos} to-dos completed and {report.completedBlocks} timetable blocks checked off in this range.</p>
         <h2>Weak spots</h2>

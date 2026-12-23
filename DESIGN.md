@@ -55,6 +55,18 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 - **Celebrations:** level-ups, new awards and new tiers merge into one card per
   moment. What was already shown is kept in `localStorage` (`lifexp.seen.v1`).
 
+## Metrics and their analytics (`src/utils/insights.ts`)
+
+The maths is pure and checked by `node tools/test-insights.mjs`. Keep these rules:
+
+- **A day is one number.** What happens (`event`: coffees, poops) adds up. What is measured (`measure`: weight, mood) is averaged, never added. Daily totals (`daily`: sleep, pages) add up too.
+- **Unknown is not zero.** A day with no poop logged counts as 0 only if something else was logged that day. A night with no sleep logged is left out. Today is left out of averages while it is still going.
+- **Patterns need proof.** At least 10 days on each side, and a bar that rises with the number of pairs compared. Weight is left out, because a slow drift lines up with anything. Always say that together is not the same as because.
+- **No verdicts.** Weight going up or down is stated the same way, with no praise, alarm or red and green.
+- `+1` is only for things counted one at a time (`isTap`). Everything else opens the log sheet, which is the one place to log or edit.
+- Entries for a past day are saved with no XP, so filling in history never farms it.
+- Metric cards use the metric's own colour mixed into the surface. Stool shapes are the only drawings besides Lucide icons.
+
 ## Charts (`src/components/Charts.tsx`)
 
 - `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").

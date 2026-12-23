@@ -12,10 +12,12 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 - Planner with gamified to-do quests, checklist steps, priority-based XP, timetable blocks, overlap warnings, and mark-done tracking.
 - Time tracker with stopwatch, Pomodoro-style sessions, manual entries, tags, notes, overlap warnings, duplicate/delete, and category summaries.
 - Focus Mode with custom focus and break durations.
-- Life Metrics tracker for weight, sleep, mood, water, caffeine, symptoms, expenses, poop frequency, and custom metrics.
-- Event-style and daily-summary metric logging.
+- Life Metrics tracker for weight, sleep, mood, water, caffeine, symptoms, expenses, poops, and anything else you add, with one-tap ideas like coffees, showers and headaches.
+- Logging that fits the thing: one tap for what you count, a number that starts at your last weigh-in, 1 to 10 for mood, and optional shapes for poops. Entries can be edited, deleted or added for a past day.
+- An analytics page for every metric and habit: averages, change, usual time, longest wait, day of the week, time of day, and what tends to go with it, over 7 days to all time.
+- Weight goal, 7-day average line, and lbs or kg with past entries converted.
 - Calendar view for habits, time, planner items, metrics, and XP by day.
-- Analytics dashboard with Recharts charts, heatmaps, weekly comparisons, and careful insight wording.
+- Analytics dashboard with a card for everything you track, links between things logged on the same days, charts and heatmaps, and careful insight wording.
 - Achievements, quests, levels, XP, coins, ranks, and adjustable gamification settings.
 - Reports page with daily/weekly/monthly summaries, print/PDF support, JSON export, and CSV export.
 - Data Backup / Restore with full JSON backup, CSV exports, import preview, merge/replace mode, and strong clear-data confirmation.

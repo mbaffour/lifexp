@@ -1,4 +1,4 @@
-import type { Category, Habit, HabitCompletion, MetricDefinition, MetricLog, TimeEntry, XPTransaction } from '../types';
+import type { Category, Habit, HabitCompletion, MetricLog, TimeEntry, XPTransaction } from '../types';
 import { dateKey, lastNDays, todayKey } from './dates';
 
 export function categoryName(categories: Category[], id: string) {
@@ -15,11 +15,6 @@ export function sumTimeByCategory(entries: TimeEntry[], categories: Category[]) 
   return Array.from(totals.entries())
     .map(([id, minutes]) => ({ id, name: categoryName(categories, id), minutes, hours: Number((minutes / 60).toFixed(1)), color: categoryColor(categories, id) }))
     .sort((a, b) => b.minutes - a.minutes);
-}
-
-export function habitCompletionRate(habit: Habit, completions: HabitCompletion[], days = 30) {
-  const dates = new Set(completions.filter((completion) => completion.habitId === habit.id && !completion.skipped).map((completion) => completion.date));
-  return Math.round((dates.size / days) * 100);
 }
 
 /**
@@ -53,20 +48,6 @@ export function dailySeries(days: number, xp: XPTransaction[], completions: Habi
   timeEntries.forEach((item) => { const row = at(dateKey(item.startTime)); if (row) row.time += item.durationMinutes; });
   metricLogs.forEach((item) => { const row = at(item.date); if (row) row.metrics += 1; });
   return Array.from(rows.values()).map((row) => ({ ...row, time: Math.round((row.time / 60) * 10) / 10 }));
-}
-
-export function metricTrend(metric: MetricDefinition, logs: MetricLog[]) {
-  return logs
-    .filter((log) => log.metricId === metric.id && typeof log.value !== 'boolean')
-    .slice(-30)
-    .map((log) => ({ date: log.date, value: Number(log.value) || 0, name: metric.name }));
-}
-
-export function averageMetric(metric: MetricDefinition | undefined, logs: MetricLog[]) {
-  if (!metric) return undefined;
-  const values = logs.filter((log) => log.metricId === metric.id).map((log) => Number(log.value)).filter(Number.isFinite);
-  if (!values.length) return undefined;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 export function compareThisWeekLastWeek(entries: TimeEntry[]) {

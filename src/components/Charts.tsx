@@ -1,11 +1,11 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { format, parseISO } from 'date-fns';
-import { Area, Bar, CartesianGrid, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
+import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { axisTick } from '../utils/chart';
 import type { DailySeriesPoint } from '../utils/analytics';
 import { plural } from '../utils/format';
 
-export type Point = { date: string; value: number };
+export type Point = { date: string; value: number; smooth?: number };
 const shortDate = (key: string) => format(parseISO(key), 'MMM d');
 const longDate = (key: string) => format(parseISO(key), 'EEE, MMM d');
 const number = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
@@ -27,14 +27,16 @@ function Tip({ active, payload, unit }: Partial<TooltipContentProps> & { unit: s
 /**
  * Values over time, as an area or as columns, with the average as a dashed line.
  * `fit` zooms the axis to the data, for measures like weight that never get near zero.
+ * Points with a `smooth` value get a bold line through it, and the readings become dots.
  */
-export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', fit = false, height = 200, sum = false }: {
-  data: Point[]; unit: string; color?: string; kind?: 'line' | 'bars'; fit?: boolean; height?: number; sum?: boolean;
+export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', fit = false, height = 200, sum = false, goal, average = true }: {
+  data: Point[]; unit: string; color?: string; kind?: 'line' | 'bars'; fit?: boolean; height?: number; sum?: boolean; goal?: number; average?: boolean;
 }) {
   const [at, setAt] = useState<number | null>(null);
   if (!data.length) return null;
   const total = data.reduce((acc, point) => acc + point.value, 0);
   const mean = total / data.length;
+  const dots = data.some((point) => point.smooth !== undefined);
   const picked = at === null ? undefined : data[at];
   const latest = data[data.length - 1];
   const change = fit && data.length > 1 ? latest.value - data[0].value : 0;
@@ -52,12 +54,16 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
         <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onMouseMove={pick} onMouseLeave={() => setAt(null)} onTouchMove={pick} onTouchStart={pick}>
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={shortDate} minTickGap={36} />
-          <YAxis tick={axisTick} tickLine={false} axisLine={false} width={50} domain={fit ? ['auto', 'auto'] : [0, 'auto']} allowDecimals={fit} tickCount={4} />
+          <YAxis tick={axisTick} tickLine={false} axisLine={false} width={50} domain={fit ? [(low: number) => Math.floor(Math.min(low, goal ?? low)), (high: number) => Math.ceil(Math.max(high, goal ?? high))] : [0, 'auto']} allowDecimals={fit} tickCount={4} />
           <Tooltip content={<Tip unit={unit} />} cursor={kind === 'bars' ? { fill: 'var(--surface-3)', opacity: 0.6 } : { stroke: 'var(--text-3)', strokeWidth: 1 }} isAnimationActive={false} />
-          {data.length > 2 && mean > 0 ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)' }} /> : null}
+          {goal !== undefined ? <ReferenceLine y={goal} stroke="var(--success)" strokeWidth={1.5} strokeDasharray="2 4" label={{ value: `Goal ${number(goal)}`, position: 'insideTopLeft', fontSize: 12, fill: 'var(--text-2)' }} /> : null}
+          {average && !dots && data.length > 2 && mean > 0 ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {kind === 'bars'
             ? <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={!calm()} animationDuration={450} animationEasing="ease-out" />
-            : <Area dataKey="value" type="linear" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.1} dot={data.length < 12 ? { r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 2, fillOpacity: 1 } : false} activeDot={{ r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={!calm()} animationDuration={600} animationEasing="ease-out" />}
+            : dots
+              ? <Line dataKey="value" stroke="none" dot={{ r: 2.5, fill: color, fillOpacity: 0.45, stroke: 'none' }} activeDot={{ r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
+              : <Area dataKey="value" type="linear" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.1} dot={data.length < 12 ? { r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 2, fillOpacity: 1 } : false} activeDot={{ r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={!calm()} animationDuration={600} animationEasing="ease-out" />}
+          {dots ? <Line dataKey="smooth" type="monotone" stroke={color} strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={!calm()} animationDuration={600} /> : null}
         </ComposedChart>
       </ResponsiveContainer>
       <table className="sr-only"><tbody>{data.map((point, index) => <tr key={`${point.date}-${index}`}><td>{longDate(point.date)}</td><td>{withUnit(point.value, unit)}</td></tr>)}</tbody></table>

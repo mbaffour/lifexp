@@ -35,7 +35,7 @@ import type {
 } from '../types';
 import { getLevelInfo } from '../utils/gamification';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 export const SCHEMA_VERSION = 2;
 
 export class LifeXPDatabase extends Dexie {

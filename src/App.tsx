@@ -21,6 +21,7 @@ import { Planner } from './pages/Planner';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { Setup } from './pages/Setup';
+import { SubjectPage } from './pages/SubjectPage';
 import { TimeTracker } from './pages/TimeTracker';
 
 export default function App() {
@@ -40,6 +41,8 @@ export default function App() {
               <Route index element={<Dashboard />} />
               <Route path="planner" element={<Planner />} />
               <Route path="habits" element={<Habits />} />
+              <Route path="habits/:id" element={<SubjectPage />} />
+              <Route path="metrics/:id" element={<SubjectPage />} />
               <Route path="time" element={<TimeTracker />} />
               <Route path="focus" element={<FocusMode />} />
               <Route path="metrics" element={<LifeMetrics />} />
