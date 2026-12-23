@@ -7,7 +7,7 @@ import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toast';
 import type { TodoItem, TodoPriority } from '../types';
 import { completeTodo, finishBlock, toMinutes } from '../utils/actions';
-import { todayKey } from '../utils/dates';
+import { dateKey, todayKey } from '../utils/dates';
 
 const priorityXp: Record<TodoPriority, number> = { low: 15, normal: 25, high: 40, urgent: 60 };
 const FILTERS = [
@@ -33,7 +33,7 @@ export function Planner() {
   const blocks = data.timetableBlocks;
   const todayTodos = todos.filter((todo) => todo.dueDate === today || todo.scheduledDate === today);
   const openTodos = todos.filter((todo) => todo.status !== 'completed' && todo.status !== 'archived');
-  const completedToday = todos.filter((todo) => todo.completedAt?.slice(0, 10) === today);
+  const completedToday = todos.filter((todo) => (todo.completedAt ? dateKey(todo.completedAt) : undefined) === today);
   const todayBlocks = blocks.filter((block) => block.date === today).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const doneBlocksToday = todayBlocks.filter((block) => block.status === 'completed');
   const plannerProgress = Math.round(((completedToday.length + doneBlocksToday.length) / Math.max(1, todayTodos.length + todayBlocks.length)) * 100);

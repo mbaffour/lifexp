@@ -5,7 +5,7 @@ import { useLifeData } from '../hooks/useLifeData';
 import { useToast } from '../components/Toast';
 import { ProgressRing } from '../components/ProgressRing';
 import { playChime, buzz } from '../utils/sound';
-import { todayKey } from '../utils/dates';
+import { dateKey, todayKey } from '../utils/dates';
 
 type Phase = 'idle' | 'focus' | 'paused' | 'break';
 const PRESETS = [15, 25, 50, 90];
@@ -50,7 +50,7 @@ export function FocusMode() {
   const total = (phase === 'break' ? breakMinutes : minutes) * 60;
   const pct = total ? ((total - remaining) / total) * 100 : 0;
   const today = todayKey();
-  const sessionsToday = (data?.timeEntries ?? []).filter((e) => e.startTime.slice(0, 10) === today && (e.mode === 'focus' || e.mode === 'pomodoro'));
+  const sessionsToday = (data?.timeEntries ?? []).filter((e) => dateKey(e.startTime) === today && (e.mode === 'focus' || e.mode === 'pomodoro'));
   const focusMinutesToday = sessionsToday.reduce((s, e) => s + e.durationMinutes, 0);
 
   const save = async (finished: boolean) => {

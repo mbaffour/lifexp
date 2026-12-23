@@ -112,6 +112,20 @@ export function computeStreak(active: Set<string>, weekStartsOn: 'sunday' | 'mon
   return { current, best, freezes, frozenDays, activeToday, atRisk: !activeToday && current > 0, weekDays };
 }
 
+/** The flame grows with the current streak. Purely visual: no XP, nothing to lose but the look. */
+export const FLAMES = [
+  { id: 'kindled', name: 'Kindled', min: 0 },
+  { id: 'roaring', name: 'Roaring', min: 7 },
+  { id: 'blue', name: 'Blue flame', min: 30 },
+  { id: 'eternal', name: 'Eternal', min: 100 },
+] as const;
+
+export function flameFor(days: number) {
+  let index = 0;
+  FLAMES.forEach((flame, i) => { if (days >= flame.min) index = i; });
+  return { ...FLAMES[index], index, next: FLAMES[index + 1] };
+}
+
 export function startOfWeekKey(day: string, weekStartsOn: 'sunday' | 'monday' = 'sunday') {
   const weekday = new Date(`${day}T12:00:00`).getDay(); // 0 = Sunday
   const offset = weekStartsOn === 'monday' ? (weekday + 6) % 7 : weekday;
@@ -475,6 +489,29 @@ export function masteryTracks(ctx: ConditionContext): MasteryTrack[] {
 }
 
 /** Ids like "habits:1" for every tier reached, used to spot new ones. */
+export interface NextUp {
+  name: string;
+  icon: string;
+  value: number;
+  target: number;
+  pct: number;
+  detail: string;
+}
+
+/** The single reward the person is closest to: an award still locked, or the next mastery tier. */
+export function nextUp(achievements: Achievement[], tracks: MasteryTrack[], ctx: ConditionContext): NextUp | null {
+  const options: NextUp[] = [];
+  achievements.filter((a) => !a.unlockedAt).forEach((a) => {
+    const p = awardProgress(a, ctx);
+    if (p && !p.met && p.value > 0) options.push({ name: a.name, icon: a.icon, value: p.value, target: p.target, pct: (p.value / p.target) * 100, detail: a.description });
+  });
+  tracks.forEach((t) => {
+    if (!t.next || t.value <= 0) return;
+    options.push({ name: `${TIERS[t.tier + 1]} ${t.name}`, icon: t.icon, value: t.value, target: t.next, pct: (t.value / t.next) * 100, detail: `${(t.next - t.value).toLocaleString()} more ${t.unit}` });
+  });
+  return options.sort((a, b) => b.pct - a.pct)[0] ?? null;
+}
+
 export function reachedTierIds(tracks: MasteryTrack[]) {
   return tracks.flatMap((t) => Array.from({ length: t.tier + 1 }, (_, i) => `${t.id}:${i}`));
 }

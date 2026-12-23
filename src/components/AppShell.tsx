@@ -152,8 +152,8 @@ export function AppShell() {
             {streak ? (
               <NavLink
                 to="/app/achievements"
-                className={`streak-chip ${streak.activeToday ? 'lit' : streak.atRisk ? 'at-risk' : ''}`}
-                title={`${streak.current}-day streak${streak.freezes ? `, ${streak.freezes} freeze${streak.freezes > 1 ? 's' : ''} banked` : ''}`}
+                className={`streak-chip flame-${progress?.flame.id} ${streak.activeToday ? 'lit' : streak.atRisk ? 'at-risk' : ''}`}
+                title={`${streak.current}-day streak, ${progress?.flame.name}${streak.freezes ? `, ${streak.freezes} freeze${streak.freezes > 1 ? 's' : ''} banked` : ''}`}
                 aria-label={`${streak.current} day streak${streak.atRisk ? ', log something today to keep it' : ''}`}
               >
                 <Flame size={16} />

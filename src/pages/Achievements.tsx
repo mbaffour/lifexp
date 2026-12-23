@@ -1,10 +1,14 @@
 import { Check, Lock, Snowflake } from 'lucide-react';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
+import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
+import { NextUpRow } from '../components/NextUpRow';
+import { medalArt } from '../utils/art';
 import { RankCrest } from '../components/RankCrest';
 import { XPBar } from '../components/XPBar';
-import { awardProgress, TIERS } from '../utils/progression';
+import { plural, unitFor } from '../utils/format';
+import { awardProgress, FLAMES, TIERS } from '../utils/progression';
 import { LEVELS_PER_RANK, rankColors, ranks } from '../utils/gamification';
 
 export function Achievements() {
@@ -12,7 +16,7 @@ export function Achievements() {
   const progress = useProgress(data);
   if (!data?.stats || !progress) return null;
 
-  const { level, streak, tracks, ctx } = progress;
+  const { level, streak, tracks, ctx, flame } = progress;
   const awards = data.achievements
     .map((achievement) => ({ achievement, progress: awardProgress(achievement, ctx) }))
     .sort((a, b) => Number(Boolean(b.achievement.unlockedAt)) - Number(Boolean(a.achievement.unlockedAt)) || (b.progress ? b.progress.value / b.progress.target : 0) - (a.progress ? a.progress.value / a.progress.target : 0));
@@ -22,20 +26,34 @@ export function Achievements() {
   return (
     <main className="page">
       <section className="card hero-progress">
-        <RankCrest level={level.level} size={88} />
+        <RankCrest level={level.level} size={104} />
         <div className="hero-progress-copy">
           <p className="eyebrow">{level.currentRank}</p>
           <h2>Level {level.level}</h2>
           <XPBar totalXP={data.stats.totalXP} />
         </div>
         <dl className="hero-stats">
-          <div><dt>Streak</dt><dd>{streak.current}<small> days</small></dd></div>
-          <div><dt>Best streak</dt><dd>{streak.best}<small> days</small></dd></div>
+          <div><dt>Streak</dt><dd>{streak.current}<small> {unitFor(streak.current, 'days')}</small></dd></div>
+          <div><dt>Best streak</dt><dd>{streak.best}<small> {unitFor(streak.best, 'days')}</small></dd></div>
           <div><dt>Freezes</dt><dd><Snowflake size={16} /> {streak.freezes}<small>/2</small></dd></div>
           <div><dt>Coins</dt><dd>{data.stats.coins.toLocaleString()}</dd></div>
           <div><dt>Awards</dt><dd>{unlocked}<small>/{awards.length}</small></dd></div>
           <div><dt>Quest XP</dt><dd>{xpFromQuests.toLocaleString()}</dd></div>
         </dl>
+        {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
+      </section>
+
+      <section className="card">
+        <header className="card-head"><h2>Flame</h2><span className="count">{flame.next ? `${plural(flame.next.min - streak.current, 'day')} to ${flame.next.name}` : 'Top flame'}</span></header>
+        <ol className="flame-ladder">
+          {FLAMES.map((f, index) => (
+            <li key={f.id} className={`${index <= flame.index ? 'reached' : ''} ${index === flame.index ? 'current' : ''}`}>
+              <span className={`flame flame-${f.id} ${index <= flame.index ? 'lit' : ''}`}><FlameMark stage={index} /></span>
+              <strong>{f.name}</strong>
+              <small>{f.min ? `${f.min} days` : 'Day one'}</small>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section className="card">
@@ -48,7 +66,7 @@ export function Achievements() {
             return (
               <li key={rank} className={`${reached ? 'reached' : ''} ${currentRank ? 'current' : ''}`}>
                 <span className="road-crest" style={{ color: rankColors[index] }}>
-                  {reached ? <RankCrest level={startLevel} size={36} title={`${rank}, from level ${startLevel}`} /> : <Lock size={16} />}
+                  {reached ? <RankCrest level={startLevel} size={44} title={`${rank}, from level ${startLevel}`} /> : <Lock size={16} />}
                 </span>
                 <strong>{rank}</strong>
                 <small>Level {startLevel}</small>
@@ -67,7 +85,7 @@ export function Achievements() {
             const pct = next ? Math.min(100, ((track.value - floor) / (next - floor)) * 100) : 100;
             return (
               <article key={track.id} className={`mastery tier-${track.tier}`}>
-                <span className="medal-sm"><Icon name={track.icon} size={20} /></span>
+                <span className={`medal-sm ${track.tier >= 0 ? `medal-art tone-${track.tier}` : ''}`} style={track.tier >= 0 ? { backgroundImage: `url(${medalArt(track.tier)})` } : undefined}><Icon name={track.icon} size={20} /></span>
                 <div>
                   <strong>{track.name}</strong>
                   <small>{track.tier >= 0 ? TIERS[track.tier] : 'Not started'} · {track.value.toLocaleString()} {track.unit}</small>

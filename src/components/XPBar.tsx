@@ -7,8 +7,8 @@ export function XPBar({ totalXP, compact = false }: { totalXP: number; compact?:
   return (
     <div className={`xp-card ${compact ? 'compact' : ''}`} aria-label={`Level ${level.level}, ${Math.round(level.progress)} percent to next level`}>
       <div className="xp-meta">
-        <span>Level {level.level} · {level.currentRank}</span>
         <strong>{totalXP.toLocaleString()} XP</strong>
+        <span>{toNext.toLocaleString()} to level {level.level + 1}</span>
       </div>
       <div className="xp-track">
         <motion.div
@@ -20,7 +20,6 @@ export function XPBar({ totalXP, compact = false }: { totalXP: number; compact?:
       </div>
       {!compact ? (
         <div className="xp-meta faint">
-          <span>{toNext.toLocaleString()} XP to level {level.level + 1}</span>
           {level.nextRank ? <span>{level.nextRank} at level {level.nextRankLevel}</span> : <span>Top rank</span>}
         </div>
       ) : null}

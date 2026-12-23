@@ -11,6 +11,7 @@ import type {
   UserProfile,
   UserStats,
 } from '../types';
+import { todayKey } from '../utils/dates';
 
 const now = () => new Date().toISOString();
 export const id = (prefix = '') => `${prefix}${crypto.randomUUID()}`;
@@ -168,7 +169,7 @@ export const makeAchievements = (): Achievement[] =>
   }));
 
 export const makeQuests = (): Quest[] => {
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayKey();
   return [
     ['daily', 'Complete 3 habits', 'Tiny wins stack fast.', 75, 12],
     ['daily', 'Track 1 hour of focused time', 'Give your attention a home.', 80, 15],
@@ -190,7 +191,7 @@ export const makeQuests = (): Quest[] => {
 };
 
 export const makeTodoItems = (categories: Category[]): TodoItem[] => {
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayKey();
   return [
     ['Draft research outline', 'Turn the next paper section into a rough outline.', 'Research', 'high', 40, ['Open notes', 'Write 5 bullets', 'Pick next source']],
     ['Plan tomorrow', 'Choose the three most important actions for tomorrow.', 'Admin', 'normal', 25, ['Review calendar', 'Pick top 3']],
@@ -217,7 +218,7 @@ export const makeTodoItems = (categories: Category[]): TodoItem[] => {
 };
 
 export const makeTimetableBlocks = (categories: Category[], todos: TodoItem[] = []): TimetableBlock[] => {
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayKey();
   return [
     ['Deep research block', 'Read and annotate one paper.', 'Research', '09:00', '10:30', 45, todos[0]?.id ? [todos[0].id] : []],
     ['Workout window', 'Lift, walk, or mobility session.', 'Fitness', '12:30', '13:15', 35, []],

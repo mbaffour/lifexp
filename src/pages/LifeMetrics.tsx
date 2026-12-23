@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
-import { axisTick, tooltipStyle } from '../utils/chart';
+import { TimeChart } from '../components/Charts';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -9,6 +8,7 @@ import { useToast } from '../components/Toast';
 import type { MetricLogMode, MetricType } from '../types';
 import { metricTrend } from '../utils/analytics';
 import { todayKey } from '../utils/dates';
+import { unitFor } from '../utils/format';
 
 export function LifeMetrics() {
   const data = useLifeData();
@@ -135,7 +135,7 @@ export function LifeMetrics() {
                     <small>{metric.today} today · {metric.count} total</small>
                   </span>
                 </button>
-                <button className="icon-btn" title={`Log one ${metric.unit}`} aria-label={`Log one ${metric.unit} of ${metric.name}`} onClick={() => quickLog(metric.id, 1)}><Plus size={17} /></button>
+                <button className="icon-btn" title={`Log one ${unitFor(1, metric.unit)}`} aria-label={`Log one ${unitFor(1, metric.unit)} of ${metric.name}`} onClick={() => quickLog(metric.id, 1)}><Plus size={17} /></button>
               </li>
             ))}
           </ul>
@@ -153,17 +153,7 @@ export function LifeMetrics() {
                 <button className="btn primary">Save · +10 XP</button>
               </form>
               {trend.length ? (
-                <div className="chart">
-                  <ResponsiveContainer width="100%" height={230}>
-                    <LineChart data={trend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                      <CartesianGrid vertical={false} stroke="var(--border)" />
-                      <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                      <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Line type="monotone" dataKey="value" stroke={activeMetric.color} strokeWidth={2.5} dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+                <div className="chart"><TimeChart data={trend} color={activeMetric.color} unit={activeMetric.unit} height={210} fit /></div>
               ) : <div className="empty"><p>Your trend line appears after the first log.</p></div>}
             </>
           ) : <div className="empty"><p>Choose or create a metric.</p></div>}
@@ -179,7 +169,7 @@ export function LifeMetrics() {
               <li key={log.id} className="row">
                 <span className="dot lg" style={{ background: metric?.color }} />
                 <span className="row-main"><strong>{metric?.name}</strong><small>{log.note || new Date(log.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</small></span>
-                <span className="row-num">{String(log.value)}<small> {metric?.unit}</small></span>
+                <span className="row-num">{String(log.value)}<small> {unitFor(Number(log.value), metric?.unit)}</small></span>
                 <button className="icon-btn" aria-label={`Delete ${metric?.name} log`} title="Delete" onClick={() => db.metricLogs.delete(log.id).then(() => toast('Metric log deleted.'))}><Trash2 size={16} /></button>
               </li>
             );

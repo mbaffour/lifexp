@@ -30,6 +30,9 @@ Themes (`light`, `dark`, `minimal` shown as Paper, `neon` shown as Midnight,
 - One tap logs: the round check (`.check`) on Today, Habits and Planner.
 - The page title is in the top bar; a page does not repeat its own name.
 - Icons are Lucide only.
+- Days are local days. Turn a stored timestamp into a day with `dateKey()`, never
+  with `.slice(0, 10)`, which gives the UTC day.
+- Numbers read as English: use `unitFor`, `targetLabel` and `plural` (`src/utils/format.ts`).
 
 ## Game layer (`src/utils/progression.ts`)
 
@@ -37,6 +40,11 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 
 - **Streak:** any logged action counts. One freeze is earned per 7 active days
   (up to 2) and covers one missed day. Today never breaks a streak.
+- **Flame:** the streak flame changes at 7, 30 and 100 days (`FLAMES`). It is only a
+  look: no XP. A stage reached again after a break is celebrated again.
+- **Closest reward:** `nextUp` picks the one locked award or mastery tier with the
+  highest share done. Today and Progress show only that one.
+- **Habit streaks:** today never breaks one, and a skipped day neither adds nor breaks.
 - **Daily quests:** three per day, chosen by a date seed from a pool, one per
   kind of work where possible. Claiming one writes an XP transaction keyed
   `date:quest`, so it pays once and Undo reverses it. Finishing all three
@@ -46,3 +54,17 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 - **Mastery:** six tracks with bronze, silver, gold and platinum tiers. No extra XP.
 - **Celebrations:** level-ups, new awards and new tiers merge into one card per
   moment. What was already shown is kept in `localStorage` (`lifexp.seen.v1`).
+
+## Charts (`src/components/Charts.tsx`)
+
+- `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").
+- Point, tap or use the arrow keys to read a value. It shows in the figure above the chart, always in the same place.
+- The dashed line is the average. No gradients, glow or second y-axis. Reduced motion turns the drawing-in off.
+- Ideas came from looking at evilcharts.com, beui.dev, uiarc.dev and bencho.dev. No code from those sites is included.
+
+## 3D art
+
+- 3D is for rewards only: rank crests and earned medals. Charts, buttons and icons stay flat.
+- Rendered in Blender by `tools/art/`. Transparent, no shadow, and readable in light and dark.
+- A spin plays once, on a new rank or level, and lands on the still image. With reduced motion, or if the frames cannot load, only the still shows.
+- The level number is live text over the crest, never part of the picture.

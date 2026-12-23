@@ -5,7 +5,7 @@ import { useLifeData } from '../hooks/useLifeData';
 import { useToast } from '../components/Toast';
 import { RowMenu } from '../components/RowMenu';
 import { categoryColor, sumTimeByCategory } from '../utils/analytics';
-import { prettyDate, prettyTime, todayKey } from '../utils/dates';
+import { dateKey, prettyDate, prettyTime, todayKey } from '../utils/dates';
 import type { TimerMode } from '../types';
 
 type ActiveTimer = { id: string; title: string; categoryId: string; start: string; elapsed: number; running: boolean; mode: TimerMode };
@@ -50,7 +50,7 @@ export function TimeTracker() {
   const firstCategory = data.categories[0]?.id || '';
   const elapsed = active ? active.elapsed + (active.running ? Math.max(0, Math.floor((nowMs - new Date(active.start).getTime()) / 1000)) : 0) : 0;
   const today = todayKey();
-  const todayEntries = data.timeEntries.filter((e) => e.startTime.slice(0, 10) === today);
+  const todayEntries = data.timeEntries.filter((e) => dateKey(e.startTime) === today);
   const todayMinutes = todayEntries.reduce((s, e) => s + e.durationMinutes, 0);
   const categoryTotals = sumTimeByCategory(data.timeEntries.slice(0, 200), data.categories);
 
