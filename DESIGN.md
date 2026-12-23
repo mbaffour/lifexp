@@ -1,0 +1,48 @@
+# LifeXP design
+
+A calm personal tracker in the class of paid habit and planner apps. Neutral
+surfaces, one accent colour, big plain numbers. Rewards are clear but quiet:
+nothing glows, and the one burst of sparks (on level-ups and awards) can be
+turned off in Settings.
+
+## Tokens (`src/index.css`)
+
+| Token | Use |
+|:--|:--|
+| `--accent` | The one main action on a view, and the person's own progress (XP bar, rings, charts). Set from Settings. |
+| `--xp` / `--xp-soft` / `--xp-ink` | XP rewards: the `+40 XP` chips, claim buttons, unlocked awards. |
+| `--streak` / `--streak-soft` | The daily streak and per-habit streaks. |
+| `--steel` | Streak freezes. |
+| `--success` | Done: checks, finished quests. |
+| `--danger` | Destructive actions and overdue dates. |
+| `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--surface-raised` | Page, cards, inputs and chips, tracks, menus and toasts. |
+| `--text`, `--text-2`, `--text-3` | Reading, supporting, faint. |
+
+Themes (`light`, `dark`, `minimal` shown as Paper, `neon` shown as Midnight,
+`forest`, `ocean`, `sunset`) only change the neutrals.
+
+## Rules
+
+- One primary button per view. Chosen tabs and segments are neutral, not accent.
+- Sentence case. No uppercase labels, no gradients on surfaces, no glows.
+- Lists are rows with hairlines inside one card. Actions a row does not need on
+  its face go in its `⋯` menu (`RowMenu`).
+- One tap logs: the round check (`.check`) on Today, Habits and Planner.
+- The page title is in the top bar; a page does not repeat its own name.
+- Icons are Lucide only.
+
+## Game layer (`src/utils/progression.ts`)
+
+Everything is derived from the logs, so it cannot drift and restores with a backup.
+
+- **Streak:** any logged action counts. One freeze is earned per 7 active days
+  (up to 2) and covers one missed day. Today never breaks a streak.
+- **Daily quests:** three per day, chosen by a date seed from a pool, one per
+  kind of work where possible. Claiming one writes an XP transaction keyed
+  `date:quest`, so it pays once and Undo reverses it. Finishing all three
+  unlocks a perfect-day bonus; showing up on 5 days unlocks the weekly quest.
+- **Awards:** the stored achievements unlock automatically when their
+  condition is met, and pay their XP once.
+- **Mastery:** six tracks with bronze, silver, gold and platinum tiers. No extra XP.
+- **Celebrations:** level-ups, new awards and new tiers merge into one card per
+  moment. What was already shown is kept in `localStorage` (`lifexp.seen.v1`).

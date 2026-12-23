@@ -1,19 +1,25 @@
-import { Save } from 'lucide-react';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
-import { useToast } from '../components/Toast';
 import type { Settings as SettingsRecord, ThemeName, Units, WeekStart, WeightUnit } from '../types';
 
-const themes: ThemeName[] = ['light', 'dark', 'neon', 'forest', 'ocean', 'sunset', 'minimal'];
+const themes: { id: ThemeName; label: string; bg: string; fg: string }[] = [
+  { id: 'light', label: 'Light', bg: '#f6f6f8', fg: '#ffffff' },
+  { id: 'dark', label: 'Dark', bg: '#0e0e11', fg: '#1a1a1f' },
+  { id: 'minimal', label: 'Paper', bg: '#fafaf9', fg: '#ffffff' },
+  { id: 'neon', label: 'Midnight', bg: '#0b0d1a', fg: '#151a2e' },
+  { id: 'forest', label: 'Forest', bg: '#f2f6f1', fg: '#ffffff' },
+  { id: 'ocean', label: 'Ocean', bg: '#eff6fb', fg: '#ffffff' },
+  { id: 'sunset', label: 'Sunset', bg: '#fbf5ef', fg: '#ffffff' },
+];
+const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48', '#c026d3', '#27272a'];
 
 export function Settings() {
   const data = useLifeData();
-  const toast = useToast();
   if (!data?.settings || !data.profile) return null;
 
   const updateSetting = async <K extends keyof SettingsRecord>(key: K, value: SettingsRecord[K]) => {
     await db.settings.update('settings', { [key]: value } as Partial<SettingsRecord>);
-    if (key === 'theme') document.documentElement.dataset.theme = String(value);
+    // App applies the theme and accent to the page whenever settings change.
   };
 
   const updateProfile = async (key: string, value: string) => {
@@ -21,36 +27,58 @@ export function Settings() {
   };
 
   return (
-    <main className="page-grid">
-      <section className="panel">
-        <div className="panel-title"><div><h2>Settings</h2><p>Local profile, themes, gamification, units, categories, and safety controls.</p></div></div>
-        <div className="settings-stack">
+    <main className="page">
+      <section className="card">
+        <header className="card-head"><h2>Profile</h2></header>
+        <div className="settings-stack two">
           <label>Display name<input value={data.profile.displayName} onChange={(e) => updateProfile('displayName', e.target.value)} /></label>
-          <label>Avatar/icon<input value={data.profile.avatar} onChange={(e) => updateProfile('avatar', e.target.value)} /></label>
-          <label>Theme<select value={data.settings.theme} onChange={(e) => updateSetting('theme', e.target.value as ThemeName)}>{themes.map((theme) => <option key={theme}>{theme}</option>)}</select></label>
-          <label>Accent color<input type="color" value={data.settings.accentColor} onChange={(e) => updateSetting('accentColor', e.target.value)} /></label>
-          <label>Daily reset time<input type="time" value={data.settings.dailyResetTime} onChange={(e) => updateSetting('dailyResetTime', e.target.value)} /></label>
+          <label>Avatar<input value={data.profile.avatar} onChange={(e) => updateProfile('avatar', e.target.value)} maxLength={4} /></label>
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-title"><div><h3>Preferences</h3><p>Gamification is adjustable.</p></div></div>
+      <section className="card">
+        <header className="card-head"><h2>Appearance</h2></header>
+        <p className="field-label">Theme</p>
+        <div className="theme-grid" role="radiogroup" aria-label="Theme">
+          {themes.map((theme) => (
+            <button key={theme.id} role="radio" aria-checked={data.settings!.theme === theme.id} className={`theme-swatch ${data.settings!.theme === theme.id ? 'on' : ''}`} onClick={() => updateSetting('theme', theme.id)}>
+              <span className="swatch-art" style={{ background: theme.bg }}><i style={{ background: theme.fg }} /><b style={{ background: data.settings!.accentColor }} /></span>
+              <span>{theme.label}</span>
+            </button>
+          ))}
+        </div>
+        <p className="field-label">Accent</p>
+        <div className="picker swatches" role="radiogroup" aria-label="Accent colour">
+          {accents.map((color) => (
+            <button key={color} role="radio" aria-checked={data.settings!.accentColor === color} aria-label={`Accent ${color}`} className={data.settings!.accentColor === color ? 'on' : ''} style={{ background: color }} onClick={() => updateSetting('accentColor', color)} />
+          ))}
+          <label className="custom-color" title="Custom colour"><input type="color" value={data.settings.accentColor} onChange={(e) => updateSetting('accentColor', e.target.value)} aria-label="Custom accent colour" /></label>
+        </div>
+      </section>
+
+      <section className="card">
+        <header className="card-head"><h2>Game and feedback</h2></header>
         <div className="toggle-list">
-          <Toggle label="XP system" checked={data.settings.xpEnabled} onChange={(value) => updateSetting('xpEnabled', value)} />
-          <Toggle label="Sound effects" checked={data.settings.soundEnabled} onChange={(value) => updateSetting('soundEnabled', value)} />
-          <Toggle label="Confetti" checked={data.settings.confettiEnabled} onChange={(value) => updateSetting('confettiEnabled', value)} />
+          <Toggle label="XP, levels and quests" hint="Turn off to track without points." checked={data.settings.xpEnabled} onChange={(value) => updateSetting('xpEnabled', value)} />
+          <Toggle label="Sounds" hint="A short chime for level-ups, awards and quests." checked={data.settings.soundEnabled} onChange={(value) => updateSetting('soundEnabled', value)} />
+          <Toggle label="Celebration sparks" hint="A small burst on level-ups and awards." checked={data.settings.confettiEnabled} onChange={(value) => updateSetting('confettiEnabled', value)} />
           <Toggle label="Backup reminder" checked={data.settings.backupReminderEnabled} onChange={(value) => updateSetting('backupReminderEnabled', value)} />
         </div>
-        <div className="settings-stack">
+      </section>
+
+      <section className="card">
+        <header className="card-head"><h2>Units and time</h2></header>
+        <div className="settings-stack two">
           <label>Week starts on<select value={data.settings.weekStartsOn} onChange={(e) => updateSetting('weekStartsOn', e.target.value as WeekStart)}><option value="sunday">Sunday</option><option value="monday">Monday</option></select></label>
+          <label>Daily reset time<input type="time" value={data.settings.dailyResetTime} onChange={(e) => updateSetting('dailyResetTime', e.target.value)} /></label>
           <label>Units<select value={data.settings.units} onChange={(e) => updateSetting('units', e.target.value as Units)}><option value="imperial">Imperial</option><option value="metric">Metric</option></select></label>
           <label>Weight unit<select value={data.settings.weightUnit} onChange={(e) => updateSetting('weightUnit', e.target.value as WeightUnit)}><option value="lbs">lbs</option><option value="kg">kg</option></select></label>
-          <label>Time format<select value={data.settings.timeFormat} onChange={(e) => updateSetting('timeFormat', e.target.value as '12h' | '24h')}><option value="12h">12h</option><option value="24h">24h</option></select></label>
+          <label>Time format<select value={data.settings.timeFormat} onChange={(e) => updateSetting('timeFormat', e.target.value as '12h' | '24h')}><option value="12h">12 hour</option><option value="24h">24 hour</option></select></label>
         </div>
       </section>
 
-      <section className="panel span-2">
-        <div className="panel-title"><div><h3>Manage categories</h3><p>Category colors power charts, cards, and balance scores.</p></div><button className="btn small ghost" onClick={() => toast('Category manager is editable in the database-backed tables; custom UI refinements are on the roadmap.', 'info')}><Save size={16} /> Save</button></div>
+      <section className="card">
+        <header className="card-head"><h2>Categories</h2><span className="count">{data.categories.length}</span></header>
         <div className="category-manager">
           {data.categories.map((category) => (
             <article key={category.id}>
@@ -62,7 +90,7 @@ export function Settings() {
         </div>
       </section>
 
-      <section className="panel span-2">
+      <section className="card">
         <div className="privacy-note">
           <strong>Privacy note</strong>
           <p>LifeXP has no remote backend and no real login. Your profile name, avatar, habits, timers, body metrics, reports, and backups stay in this browser unless you intentionally export them.</p>
@@ -72,6 +100,11 @@ export function Settings() {
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <label className="toggle"><span>{label}</span><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /></label>;
+function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="toggle">
+      <span><b>{label}</b>{hint ? <small>{hint}</small> : null}</span>
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
 }

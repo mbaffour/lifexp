@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { RankCrest } from '../components/RankCrest';
 import { BarChart3, Code2, DatabaseBackup, Flame, LineChart, ListChecks, Lock, Sparkles, Timer, Trophy } from 'lucide-react';
 
 const featureCards: Array<[string, string, typeof Flame]> = [
@@ -18,10 +19,7 @@ export function Landing() {
       <header className="landing-nav">
         <Link to="/" className="brand-block public">
           <span className="brand-mark">XP</span>
-          <span>
-            <strong>LifeXP</strong>
-            <small>Track your life. Level it up.</small>
-          </span>
+          <strong>LifeXP</strong>
         </Link>
         <nav>
           <Link to="/guide">Guide</Link>
@@ -32,41 +30,41 @@ export function Landing() {
 
       <section className="hero-section">
         <div className="hero-copy">
-          <h1>LifeXP</h1>
-          <p className="tagline">Track your life. Level it up.</p>
+          <p className="tagline">LifeXP</p>
+          <h1>Track your life. Level it up.</h1>
           <p>
-            A private, local-first RPG dashboard for habits, to-dos, timetables, focus sessions, body and lifestyle metrics, goals, reports,
-            and the strangely useful little data points that make real life easier to understand.
+            Habits, plans, focus time and the small numbers of your day in one calm app. Every check earns XP, daily quests keep it
+            fresh, and streaks forgive the odd missed day. Private by default: it all stays in your browser.
           </p>
           <div className="hero-actions">
-            <Link className="btn primary" to="/app">Launch LifeXP</Link>
-            <Link className="btn ghost" to="/guide">Read the Guide</Link>
+            <Link className="btn primary" to="/app">Open LifeXP</Link>
+            <Link className="btn" to="/guide">Read the guide</Link>
           </div>
           <div className="hero-links">
-            <Link to="/feedback">Report a Bug</Link>
-            <Link to="/feedback">Request a Feature</Link>
+            <Link to="/feedback">Report a bug</Link>
+            <Link to="/feedback">Request a feature</Link>
             <a href="https://github.com/mbaffour/lifexp" target="_blank" rel="noreferrer">
-              <Code2 size={16} /> View on GitHub
+              <Code2 size={16} /> Source on GitHub
             </a>
           </div>
         </div>
-        <motion.div className="hero-dashboard" initial={{ opacity: 0, y: 24, rotateX: 8 }} animate={{ opacity: 1, y: 0, rotateX: 0 }}>
+        <motion.div className="hero-dashboard" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
           <div className="hero-dash-header">
-            <span className="avatar">🧭</span>
+            <RankCrest level={12} size={44} />
             <div>
-              <strong>Level 12 Optimizer</strong>
-              <small>Every tiny action counts.</small>
+              <strong>Level 12 · Tracker</strong>
+              <small>540 XP to level 13</small>
             </div>
             <span className="coin">240 coins</span>
           </div>
           <div className="hero-xp"><span style={{ width: '68%' }} /></div>
           <div className="hero-grid">
-            <div><Flame /><strong>9 day streak</strong><span>Reading is your strongest quest.</span></div>
-            <div><Timer /><strong>3h 20m</strong><span>Research and coding today.</span></div>
-            <div><LineChart /><strong>7 metrics</strong><span>Sleep, mood, water, weight, poop.</span></div>
-            <div><Trophy /><strong>42 XP</strong><span>No zero day already protected.</span></div>
+            <div><Flame /><strong>9 day streak</strong><span>One freeze banked</span></div>
+            <div><Timer /><strong>3h 20m</strong><span>Focused today</span></div>
+            <div><ListChecks /><strong>2 of 3 quests</strong><span>Perfect day in reach</span></div>
+            <div><Trophy /><strong>14 awards</strong><span>Gold in Habit hero</span></div>
           </div>
-          <div className="mini-chart">
+          <div className="mini-chart" aria-hidden="true">
             {[38, 70, 48, 86, 64, 92, 74].map((height, index) => <span key={index} style={{ height: `${height}%` }} />)}
           </div>
         </motion.div>
@@ -97,7 +95,7 @@ export function Landing() {
             collecting your personal logs. Export a full JSON backup or CSVs whenever you want.
           </p>
         </div>
-        <Link className="btn primary" to="/app/backup">Open Backup Tools</Link>
+        <Link className="btn primary" to="/app/backup">Open backup tools</Link>
       </section>
     </main>
   );

@@ -1,127 +1,216 @@
-import { useRef } from 'react';
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Brain,
   CalendarDays,
   DatabaseBackup,
   Flame,
-  Gauge,
-  ListChecks,
+  House,
   LineChart,
+  ListChecks,
+  Menu,
   NotebookText,
   RotateCcw,
   Settings,
   ShieldCheck,
-  Sparkles,
+  Snowflake,
   Timer,
   Trophy,
-  Menu,
   X,
 } from 'lucide-react';
-import { undoLastAction } from '../db/lifexpDb';
+import { undoLastAction, unlockAchievements } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
+import { useProgress } from '../hooks/useProgress';
+import { newlyEarned } from '../utils/progression';
 import { useToast } from './Toast';
-import { XPBar } from './XPBar';
+import { RankCrest } from './RankCrest';
+import { Celebrations } from './Celebrations';
 
-const nav = [
-  { to: '/app', label: 'Dashboard', icon: Gauge, end: true },
-  { to: '/app/planner', label: 'Planner', icon: ListChecks },
-  { to: '/app/habits', label: 'Habits', icon: Flame },
-  { to: '/app/time', label: 'Time', icon: Timer },
-  { to: '/app/focus', label: 'Focus', icon: Sparkles },
-  { to: '/app/metrics', label: 'Metrics', icon: LineChart },
-  { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/app/achievements', label: 'Awards', icon: Trophy },
-  { to: '/app/reports', label: 'Reports', icon: NotebookText },
-  { to: '/app/backup', label: 'Backup', icon: DatabaseBackup },
-  { to: '/app/settings', label: 'Settings', icon: Settings },
+type NavItem = { to: string; label: string; icon: typeof House; end?: boolean };
+
+const groups: { label?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { to: '/app', label: 'Today', icon: House, end: true },
+      { to: '/app/planner', label: 'Planner', icon: ListChecks },
+      { to: '/app/habits', label: 'Habits', icon: Flame },
+    ],
+  },
+  {
+    label: 'Track',
+    items: [
+      { to: '/app/time', label: 'Time', icon: Timer },
+      { to: '/app/focus', label: 'Focus', icon: Brain },
+      { to: '/app/metrics', label: 'Metrics', icon: LineChart },
+      { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
+    ],
+  },
+  {
+    label: 'Review',
+    items: [
+      { to: '/app/achievements', label: 'Progress', icon: Trophy },
+      { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+      { to: '/app/reports', label: 'Reports', icon: NotebookText },
+    ],
+  },
+  {
+    label: 'Data',
+    items: [
+      { to: '/app/backup', label: 'Backup', icon: DatabaseBackup },
+      { to: '/app/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
+
+const nav = groups.flatMap((g) => g.items);
+const mobilePrimary = ['/app', '/app/planner', '/app/habits', '/app/time'];
+
+function greeting(hour: number) {
+  if (hour < 5) return 'Still up';
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export function AppShell() {
   const data = useLifeData();
+  const progress = useProgress(data);
   const toast = useToast();
   const navigate = useNavigate();
   const menu = useRef<HTMLDialogElement>(null);
   const location = useLocation();
-  const primary = nav.slice(0, 4);
-  const secondary = nav.slice(4);
   const profile = data?.profile;
   const stats = data?.stats;
+
+  const current = nav.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to))) ?? nav[0];
+  const isToday = current.to === '/app';
+  const firstName = profile?.displayName && profile.displayName !== 'Life Adventurer' ? profile.displayName.split(' ')[0] : '';
+  const title = isToday ? `${greeting(new Date().getHours())}${firstName ? `, ${firstName}` : ''}` : current.label;
+
+  // Unlock any stored award the logs now earn. Runs after every change to the data.
+  const earnedIds = progress && data ? newlyEarned(data.achievements, progress.ctx).map((a) => a.id).join(',') : '';
+  useEffect(() => {
+    if (!earnedIds) return;
+    void unlockAchievements(earnedIds.split(','));
+  }, [earnedIds]);
+
+  useEffect(() => {
+    document.title = isToday ? 'LifeXP' : `${current.label} · LifeXP`;
+  }, [current.label, isToday]);
 
   const undo = async () => {
     const result = await undoLastAction();
     toast(result.message, result.undone ? 'info' : 'warning');
   };
 
+  const streak = progress?.streak;
+  const level = progress?.level;
+  const primary = nav.filter((item) => mobilePrimary.includes(item.to));
+  const secondary = nav.filter((item) => !mobilePrimary.includes(item.to));
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <button className="brand-block" onClick={() => navigate('/')} aria-label="Go to LifeXP landing page">
+        <button className="brand-block" onClick={() => navigate('/')} aria-label="Go to LifeXP home page">
           <span className="brand-mark">XP</span>
-          <span>
-            <strong>LifeXP</strong>
-            <small>Track your life. Level it up.</small>
-          </span>
+          <strong>LifeXP</strong>
         </button>
         <nav className="desktop-nav" aria-label="LifeXP navigation">
-          {nav.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'active' : '')}>
-              <item.icon size={18} />
-              <span>{item.label}</span>
-            </NavLink>
+          {groups.map((group, index) => (
+            <div key={group.label ?? index} className="nav-group">
+              {group.label ? <p className="nav-label">{group.label}</p> : null}
+              {group.items.map((item) => (
+                <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'active' : '')}>
+                  <item.icon size={18} />
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="sidebar-footer">
-          {stats ? <XPBar totalXP={stats.totalXP} /> : null}
-          <div className="privacy-chip">
-            <ShieldCheck size={16} />
-            <span>Local only</span>
-          </div>
-        </div>
+        {stats && level ? (
+          <NavLink to="/app/achievements" className="profile-card" aria-label={`Level ${level.level}, ${level.currentRank}. Open progress`}>
+            <RankCrest level={level.level} size={40} />
+            <span className="profile-text">
+              <strong>{profile?.displayName ?? 'You'}</strong>
+              <small>{level.currentRank} · {stats.coins} coins</small>
+              <span className="bar"><span style={{ width: `${level.progress}%` }} /></span>
+            </span>
+          </NavLink>
+        ) : null}
+        <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>
       </aside>
 
       <div className="app-main">
         <header className="topbar">
-          <div>
-            <p className="micro">Every tiny action counts.</p>
-            <h1>Welcome back{profile?.displayName ? `, ${profile.displayName}` : ''}</h1>
+          <div className="topbar-title">
+            {isToday ? <p className="topbar-date">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p> : null}
+            <h1>{title}</h1>
           </div>
           <div className="topbar-actions">
-            <button className="btn small ghost" onClick={undo} title="Undo last tracked action">
-              <RotateCcw size={15} />
-              Undo
+            {streak ? (
+              <NavLink
+                to="/app/achievements"
+                className={`streak-chip ${streak.activeToday ? 'lit' : streak.atRisk ? 'at-risk' : ''}`}
+                title={`${streak.current}-day streak${streak.freezes ? `, ${streak.freezes} freeze${streak.freezes > 1 ? 's' : ''} banked` : ''}`}
+                aria-label={`${streak.current} day streak${streak.atRisk ? ', log something today to keep it' : ''}`}
+              >
+                <Flame size={16} />
+                <b>{streak.current}</b>
+                {streak.freezes ? <span className="freeze"><Snowflake size={12} />{streak.freezes}</span> : null}
+              </NavLink>
+            ) : null}
+            {level ? (
+              <NavLink to="/app/achievements" className="level-chip" aria-label={`Level ${level.level}, ${Math.round(level.progress)} percent to next level`}>
+                <RankCrest level={level.level} size={22} />
+                <span className="level-chip-bar"><span style={{ width: `${level.progress}%` }} /></span>
+              </NavLink>
+            ) : null}
+            <button className="icon-btn" onClick={undo} title="Undo last tracked action" aria-label="Undo last tracked action">
+              <RotateCcw size={17} />
             </button>
-          <div className="profile-pill">
-            <span>{profile?.avatar ?? '🧭'}</span>
-            <div>
-              <strong>{stats?.currentRank ?? 'Newcomer'}</strong>
-              <small>{stats?.coins ?? 0} coins</small>
-            </div>
-          </div>
           </div>
         </header>
         <Outlet />
       </div>
 
-      <nav className="mobile-nav" aria-label="Mobile navigation">
+      <nav className="mobile-nav" aria-label="Main sections">
         {primary.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label}>
-            <item.icon size={20} />
-            <span>{item.end ? 'Today' : item.label}</span>
+            <item.icon size={21} />
+            <span>{item.label}</span>
           </NavLink>
         ))}
-        <button className={secondary.some(item => item.to === location.pathname) ? 'active' : ''} aria-label="More tools" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}><Menu size={21} /><span>More</span></button>
+        <button
+          className={secondary.some((item) => location.pathname.startsWith(item.to)) ? 'active' : ''}
+          aria-label="More sections"
+          aria-haspopup="dialog"
+          onClick={() => menu.current?.showModal()}
+        >
+          <Menu size={21} />
+          <span>More</span>
+        </button>
       </nav>
-      <dialog ref={menu} className="tools-sheet" aria-labelledby="tools-title">
+      <dialog ref={menu} className="tools-sheet" aria-labelledby="tools-title" onClick={(event) => event.target === menu.current && menu.current?.close()}>
         <div className="sheet-content">
-          <header><div><p className="micro">LifeXP</p><h2 id="tools-title">Your tools</h2></div><button className="btn" aria-label="Close tools" onClick={() => menu.current?.close()}><X size={20}/></button></header>
-          <nav className="tools-grid" aria-label="Additional tools">
-            {secondary.map(item => <NavLink key={item.to} to={item.to} onClick={() => menu.current?.close()}><item.icon size={22}/><span>{item.label}</span></NavLink>)}
+          <header>
+            <h2 id="tools-title">More</h2>
+            <button className="icon-btn" aria-label="Close" onClick={() => menu.current?.close()}><X size={18} /></button>
+          </header>
+          <nav className="tools-grid" aria-label="More sections">
+            {secondary.map((item) => (
+              <NavLink key={item.to} to={item.to} onClick={() => menu.current?.close()}>
+                <item.icon size={20} />
+                <span>{item.label}</span>
+              </NavLink>
+            ))}
           </nav>
-          <p className="privacy-chip"><ShieldCheck size={16}/> Stored on this device</p>
+          <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>
         </div>
       </dialog>
+
+      {progress && data?.settings ? <Celebrations progress={progress} achievements={data.achievements} settings={data.settings} /> : null}
     </div>
   );
 }

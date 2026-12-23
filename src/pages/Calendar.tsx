@@ -27,14 +27,13 @@ export function Calendar() {
     <main className="page-grid">
       <section className="panel span-2">
         <div className="panel-title">
-          <div><h2>Calendar</h2><p>See habits, time, metrics, XP, and notes by day.</p></div>
+          <div><h2>{format(cursor, 'MMMM yyyy')}</h2><p>Habits, time, metrics, plans and XP by day.</p></div>
           <div className="row-actions">
             <button className="btn small ghost" onClick={() => setCursor(addDays(cursor, -30))}>Previous</button>
             <button className="btn small ghost" onClick={() => setCursor(new Date())}>Today</button>
             <button className="btn small ghost" onClick={() => setCursor(addDays(cursor, 30))}>Next</button>
           </div>
         </div>
-        <h3>{format(cursor, 'MMMM yyyy')}</h3>
         <div className="calendar-grid">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <strong key={day}>{day}</strong>)}
           {days.map((day) => {

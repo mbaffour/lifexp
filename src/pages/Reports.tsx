@@ -56,7 +56,7 @@ export function Reports() {
     <main className="page-stack reports-page">
       <section className="panel">
         <div className="panel-title">
-          <div><h2>Reports</h2><p>Generate daily, weekly, monthly, and custom summaries you can print or export.</p></div>
+          <div><h2>Build a report</h2><p>Daily, weekly, monthly or custom summaries to print or export.</p></div>
           <select value={range} onChange={(e) => setRange(e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom date range</option></select>
         </div>
         <div className="row-actions">

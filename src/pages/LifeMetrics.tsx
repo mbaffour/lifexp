@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { axisTick, tooltipStyle } from '../utils/chart';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -16,6 +17,7 @@ export function LifeMetrics() {
   const [query, setQuery] = useState('');
   const [logValue, setLogValue] = useState('1');
   const [note, setNote] = useState('');
+  const [showNew, setShowNew] = useState(false);
   const [definition, setDefinition] = useState({ name: '', type: 'number' as MetricType, unit: 'times', logMode: 'both' as MetricLogMode, categoryId: '', icon: 'Activity', color: '#14b8a6' });
   if (!data) return null;
 
@@ -40,7 +42,7 @@ export function LifeMetrics() {
     });
     await addXP(8, 'metric', metricId, `Logged ${metric.name}`);
     await updateStats({ metricsLogged: (data.stats?.metricsLogged ?? 0) + 1 });
-    toast(`${metric.name} logged.`);
+    toast(`${metric.name} logged. +8 XP`);
   };
 
   const saveLog = async (event: FormEvent) => {
@@ -61,7 +63,7 @@ export function LifeMetrics() {
     await addXP(10, 'metric', activeMetric.id, `Logged ${activeMetric.name}`);
     await updateStats({ metricsLogged: (data.stats?.metricsLogged ?? 0) + 1 });
     setNote('');
-    toast(`${activeMetric.name} saved.`);
+    toast(`${activeMetric.name} saved. +10 XP`);
   };
 
   const createMetric = async (event: FormEvent) => {
@@ -84,6 +86,7 @@ export function LifeMetrics() {
       archived: false,
     });
     setDefinition((current) => ({ ...current, name: '' }));
+    setShowNew(false);
     toast('Metric created.');
   };
 
@@ -94,71 +97,95 @@ export function LifeMetrics() {
   }));
 
   return (
-    <main className="page-grid">
-      <section className="panel span-2">
-        <div className="panel-title">
-          <div><h2>Life Metrics</h2><p>Track anything: weight, sleep, mood, water, caffeine, symptoms, expenses, pages, coding time, or private body metrics.</p></div>
-        </div>
-        <form className="form-grid" onSubmit={createMetric}>
-          <label>Metric name<input value={definition.name} onChange={(e) => setDefinition({ ...definition, name: e.target.value })} placeholder="Headache" /></label>
-          <label>Type<select value={definition.type} onChange={(e) => setDefinition({ ...definition, type: e.target.value as MetricType })}><option>number</option><option>scale</option><option>rating</option><option>boolean</option><option>text</option><option>duration</option><option>time</option></select></label>
-          <label>Unit<input value={definition.unit} onChange={(e) => setDefinition({ ...definition, unit: e.target.value })} /></label>
-          <label>Log mode<select value={definition.logMode} onChange={(e) => setDefinition({ ...definition, logMode: e.target.value as MetricLogMode })}><option value="event">Event count</option><option value="dailySummary">Daily summary</option><option value="both">Both</option></select></label>
-          <label>Category<select value={definition.categoryId} onChange={(e) => setDefinition({ ...definition, categoryId: e.target.value })}>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
-          <button className="btn primary"><Plus size={16} /> Add metric</button>
-        </form>
+    <main className="page">
+      <section className="summary-strip">
+        <div><span>Logged today</span><strong>{todayLogs.length}</strong></div>
+        <div><span>Metrics</span><strong>{metrics.length}</strong></div>
+        <div><span>All-time logs</span><strong>{data.metricLogs.length.toLocaleString()}</strong></div>
+        <button className="btn primary" onClick={() => setShowNew((v) => !v)} aria-expanded={showNew}><Plus size={16} /> New metric</button>
       </section>
 
-      <section className="panel">
-        <div className="toolbar"><label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search metrics" /></label></div>
-        <div className="metric-list">
-          {metricCounts.map((metric) => (
-            <button key={metric.id} className={`metric-row ${activeMetric?.id === metric.id ? 'active' : ''}`} onClick={() => setSelected(metric.id)}>
-              <span className="habit-icon" style={{ background: metric.color }}><Icon name={metric.icon} size={18} /></span>
-              <span><strong>{metric.name}</strong><small>{metric.today} today · {metric.count} total · {metric.logMode}</small></span>
-              <button className="icon-btn" onClick={(event) => { event.stopPropagation(); quickLog(metric.id, metric.name === 'Poop frequency' ? 1 : 1); }}>+1</button>
-            </button>
-          ))}
-        </div>
-      </section>
+      {showNew ? (
+        <section className="card">
+          <header className="card-head"><h2>New metric</h2></header>
+          <form className="form-grid" onSubmit={createMetric}>
+            <label className="span-3">Name<input autoFocus value={definition.name} onChange={(e) => setDefinition({ ...definition, name: e.target.value })} placeholder="Headache" /></label>
+            <label>Type<select value={definition.type} onChange={(e) => setDefinition({ ...definition, type: e.target.value as MetricType })}><option value="number">Number</option><option value="scale">Scale</option><option value="rating">Rating</option><option value="boolean">Yes or no</option><option value="text">Text</option><option value="duration">Duration</option><option value="time">Time</option></select></label>
+            <label>Unit<input value={definition.unit} onChange={(e) => setDefinition({ ...definition, unit: e.target.value })} /></label>
+            <label>How you log it<select value={definition.logMode} onChange={(e) => setDefinition({ ...definition, logMode: e.target.value as MetricLogMode })}><option value="event">Each time it happens</option><option value="dailySummary">Once a day</option><option value="both">Both</option></select></label>
+            <label className="span-3">Category<select value={definition.categoryId} onChange={(e) => setDefinition({ ...definition, categoryId: e.target.value })}>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
+            <div className="form-actions span-3">
+              <button type="button" className="btn ghost" onClick={() => setShowNew(false)}>Cancel</button>
+              <button className="btn primary"><Plus size={16} /> Add metric</button>
+            </div>
+          </form>
+        </section>
+      ) : null}
 
-      <section className="panel">
-        <div className="panel-title"><div><h3>{activeMetric?.name ?? 'Select a metric'}</h3><p>Event-style and daily-summary tracking are both supported.</p></div></div>
-        {activeMetric ? (
-          <>
-            <form className="log-form" onSubmit={saveLog}>
-              <label>Value<input value={logValue} onChange={(e) => setLogValue(e.target.value)} /></label>
-              <label>Note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional context" /></label>
-              <button className="btn primary">Save log</button>
-            </form>
-            <ResponsiveContainer width="100%" height={230}>
-              <LineChart data={trend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Line type="monotone" dataKey="value" stroke={activeMetric.color} strokeWidth={3} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </>
-        ) : <div className="empty-state">Choose or create a metric.</div>}
-      </section>
+      <div className="two-col metrics-layout">
+        <section className="card">
+          <div className="toolbar"><label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search metrics" aria-label="Search metrics" /></label></div>
+          <ul className="list">
+            {metricCounts.map((metric) => (
+              <li key={metric.id} className={`row selectable ${activeMetric?.id === metric.id ? 'is-selected' : ''}`}>
+                <button className="row-hit" onClick={() => setSelected(metric.id)} aria-pressed={activeMetric?.id === metric.id}>
+                  <span className="row-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
+                  <span className="row-main">
+                    <strong>{metric.name}</strong>
+                    <small>{metric.today} today · {metric.count} total</small>
+                  </span>
+                </button>
+                <button className="icon-btn" title={`Log one ${metric.unit}`} aria-label={`Log one ${metric.unit} of ${metric.name}`} onClick={() => quickLog(metric.id, 1)}><Plus size={17} /></button>
+              </li>
+            ))}
+          </ul>
+          {!metricCounts.length ? <div className="empty"><p>No metrics match.</p></div> : null}
+        </section>
 
-      <section className="panel span-2">
-        <div className="panel-title"><div><h3>Today’s metric logs</h3><p>Mundane tracking is normal here. Private data deserves useful tools.</p></div></div>
-        <div className="timeline-list">
+        <section className="card">
+          <header className="card-head"><h2>{activeMetric?.name ?? 'Choose a metric'}</h2>{activeMetric ? <span className="count">{activeMetric.unit}</span> : null}</header>
+          {activeMetric ? (
+            <>
+              {activeMetric.description ? <p className="note">{activeMetric.description}</p> : null}
+              <form className="log-form" onSubmit={saveLog}>
+                <label>Value<input value={logValue} onChange={(e) => setLogValue(e.target.value)} inputMode={activeMetric.type === 'text' ? 'text' : 'decimal'} /></label>
+                <label>Note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></label>
+                <button className="btn primary">Save · +10 XP</button>
+              </form>
+              {trend.length ? (
+                <div className="chart">
+                  <ResponsiveContainer width="100%" height={230}>
+                    <LineChart data={trend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                      <CartesianGrid vertical={false} stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
+                      <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Line type="monotone" dataKey="value" stroke={activeMetric.color} strokeWidth={2.5} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : <div className="empty"><p>Your trend line appears after the first log.</p></div>}
+            </>
+          ) : <div className="empty"><p>Choose or create a metric.</p></div>}
+        </section>
+      </div>
+
+      <section className="card">
+        <header className="card-head"><h2>Today's logs</h2><span className="count">{todayLogs.length}</span></header>
+        <ul className="list">
           {todayLogs.map((log) => {
             const metric = data.metricDefinitions.find((item) => item.id === log.metricId);
             return (
-              <article key={log.id} className="card-row">
-                <span className="color-dot" style={{ background: metric?.color }} />
-                <div><strong>{metric?.name}</strong><small>{String(log.value)} {metric?.unit} · {log.note || 'No note'}</small></div>
-                <button className="icon-btn danger" onClick={() => db.metricLogs.delete(log.id).then(() => toast('Metric log deleted.'))}><Trash2 size={17} /></button>
-              </article>
+              <li key={log.id} className="row">
+                <span className="dot lg" style={{ background: metric?.color }} />
+                <span className="row-main"><strong>{metric?.name}</strong><small>{log.note || new Date(log.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</small></span>
+                <span className="row-num">{String(log.value)}<small> {metric?.unit}</small></span>
+                <button className="icon-btn" aria-label={`Delete ${metric?.name} log`} title="Delete" onClick={() => db.metricLogs.delete(log.id).then(() => toast('Metric log deleted.'))}><Trash2 size={16} /></button>
+              </li>
             );
           })}
-          {!todayLogs.length ? <div className="empty-state">No metrics today. Weight once, water +1, mood check, poop frequency: all valid signal.</div> : null}
-        </div>
+        </ul>
+        {!todayLogs.length ? <div className="empty"><p>Nothing logged today. Water, mood, sleep, it all counts.</p></div> : null}
       </section>
     </main>
   );

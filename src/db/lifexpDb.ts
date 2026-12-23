@@ -34,7 +34,7 @@ import type {
 } from '../types';
 import { getLevelInfo } from '../utils/gamification';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 export const SCHEMA_VERSION = 2;
 
 export class LifeXPDatabase extends Dexie {
@@ -288,8 +288,52 @@ export async function addXP(amount: number, sourceType: string, sourceId: string
   });
 }
 
+/**
+ * Record a quest reward once. The claim itself is the XP transaction, keyed by
+ * `claimId` (e.g. "2026-12-22:habits3"), so a claim can never be paid twice and
+ * undoing it simply makes the quest claimable again.
+ */
+export async function claimQuest(claimId: string, xp: number, title: string) {
+  const settings = await db.settings.get('settings');
+  if (settings && !settings.xpEnabled) return { claimed: false, message: 'XP is turned off in Settings.' };
+  const existing = await db.xpTransactions.where('sourceId').equals(claimId).filter((row) => row.sourceType === 'quest').first();
+  if (existing) return { claimed: false, message: 'Already claimed.' };
+  await addXP(xp, 'quest', claimId, `Quest: ${title}`);
+  return { claimed: true, message: `${title}. +${xp} XP` };
+}
+
+let syncing: Promise<string[]> | null = null;
+
+/**
+ * Unlock stored achievements whose conditions are met. Guarded so overlapping
+ * renders cannot pay the same award twice. Returns the names unlocked.
+ */
+export function unlockAchievements(ids: string[]) {
+  if (syncing || !ids.length) return syncing ?? Promise.resolve([]);
+  // One transaction, so several awards earned at once land as one change and one celebration.
+  syncing = db.transaction('rw', [db.achievements, db.userStats, db.xpTransactions, db.settings], async () => {
+    const names: string[] = [];
+    for (const id of ids) {
+      const achievement = await db.achievements.get(id);
+      if (!achievement || achievement.unlockedAt) continue;
+      await db.achievements.update(id, { unlockedAt: now() });
+      if (achievement.xpReward > 0) await addXP(achievement.xpReward, 'achievement', id, `Award: ${achievement.name}`);
+      names.push(achievement.name);
+    }
+    if (names.length) {
+      const unlocked = await db.achievements.filter((row) => Boolean(row.unlockedAt)).count();
+      await updateStats({ achievementsUnlocked: unlocked });
+    }
+    return names;
+  }).finally(() => {
+    syncing = null;
+  });
+  return syncing;
+}
+
 export async function undoLastAction() {
-  const xp = (await db.xpTransactions.orderBy('createdAt').reverse().first()) ?? null;
+  // Award XP follows from the action that earned it, so Undo reaches past it to that action.
+  const xp = (await db.xpTransactions.orderBy('createdAt').reverse().filter((row) => row.sourceType !== 'achievement').first()) ?? null;
   if (!xp || xp.sourceType === 'demo_seed') return { undone: false, message: 'No reversible action found yet.' };
   let timeMinutesToRemove = 0;
 
@@ -325,7 +369,7 @@ export async function undoLastAction() {
         if (log) await db.metricLogs.delete(log.id);
       }
 
-      if (xp.sourceType === 'time') {
+      if (xp.sourceType === 'time' || xp.sourceType === 'focus') {
         const entry = await db.timeEntries.get(xp.sourceId);
         if (entry) {
           timeMinutesToRemove = entry.durationMinutes;
@@ -366,7 +410,7 @@ export async function undoLastAction() {
         coins: Math.max(0, stats.coins - Math.max(0, Math.floor(xp.amount / 10))),
         habitsCompleted: xp.sourceType === 'habit' ? Math.max(0, stats.habitsCompleted - 1) : stats.habitsCompleted,
         metricsLogged: xp.sourceType === 'metric' ? Math.max(0, stats.metricsLogged - 1) : stats.metricsLogged,
-        timeMinutesTracked: xp.sourceType === 'time' ? Math.max(0, stats.timeMinutesTracked - timeMinutesToRemove) : stats.timeMinutesTracked,
+        timeMinutesTracked: xp.sourceType === 'time' || xp.sourceType === 'focus' ? Math.max(0, stats.timeMinutesTracked - timeMinutesToRemove) : stats.timeMinutesTracked,
         updatedAt: now(),
       });
     },
