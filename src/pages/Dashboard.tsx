@@ -6,15 +6,18 @@ import { claimQuest } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
 import { XPBar } from '../components/XPBar';
+import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
+import { NextUpRow } from '../components/NextUpRow';
 import { ProgressRing } from '../components/ProgressRing';
 import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
 import { dailySeries, streakForHabit } from '../utils/analytics';
 import { tooltipStyle } from '../utils/chart';
 import { completeTodo, finishBlock, isTapMetric, logHabit, logMetric } from '../utils/actions';
+import { targetLabel, unitFor } from '../utils/format';
 import { playChime } from '../utils/sound';
-import { todayKey } from '../utils/dates';
+import { dateKey, todayKey } from '../utils/dates';
 import type { Habit } from '../types';
 
 export function Dashboard() {
@@ -39,14 +42,14 @@ export function Dashboard() {
   const doneItems = doneHabitIds.size + skippedHabitIds.size + planDone;
   const dayPct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
 
-  const xpToday = data.xpTransactions.filter((xp) => xp.createdAt.slice(0, 10) === today).reduce((sum, xp) => sum + xp.amount, 0);
-  const minutesToday = data.timeEntries.filter((e) => e.startTime.slice(0, 10) === today).reduce((s, e) => s + e.durationMinutes, 0);
+  const xpToday = data.xpTransactions.filter((xp) => dateKey(xp.createdAt) === today).reduce((sum, xp) => sum + xp.amount, 0);
+  const minutesToday = data.timeEntries.filter((e) => dateKey(e.startTime) === today).reduce((s, e) => s + e.durationMinutes, 0);
   const series = dailySeries(7, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs).map((d) => ({
     ...d,
     day: new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' }),
   }));
   const tapMetrics = data.metricDefinitions.filter(isTapMetric).slice(0, 4);
-  const { streak, quests, perfect, weekly, level } = progress;
+  const { streak, quests, perfect, weekly, level, flame } = progress;
   const questsDone = quests.filter((q) => q.done).length;
 
   const doHabit = async (habit: Habit) => {
@@ -82,7 +85,7 @@ export function Dashboard() {
               <h2>{totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
               <p>{streakLine}</p>
               <div className="day-facts">
-                <span><b>{xpToday}</b> XP today</span>
+                <span><b>{xpToday.toLocaleString()}</b> XP today</span>
                 <span><b>{doneHabitIds.size}</b>/{activeHabits.length} habits</span>
                 <span><b>{Math.round((minutesToday / 60) * 10) / 10}</b> h tracked</span>
               </div>
@@ -111,7 +114,7 @@ export function Dashboard() {
                       <span className="row-main">
                         <strong>{habit.name}</strong>
                         <small>
-                          {skipped ? 'Skipped today' : `${habit.targetCount} ${habit.unit}`}
+                          {skipped ? 'Skipped today' : targetLabel(habit.targetCount, habit.unit)}
                           {habitStreak > 1 ? <span className="row-streak"> · {habitStreak} day streak</span> : null}
                         </small>
                       </span>
@@ -207,7 +210,7 @@ export function Dashboard() {
                       <span className="tap-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
                       <span className="tap-text">
                         <strong>{metric.name}</strong>
-                        <small><b>{todayTotal}</b> {metric.unit} today</small>
+                        <small><b>{todayTotal}</b> {unitFor(todayTotal, metric.unit)} today</small>
                       </span>
                       <Plus size={18} className="tap-plus" />
                     </button>
@@ -226,6 +229,7 @@ export function Dashboard() {
               <h2>Level {level.level}</h2>
             </div>
             <XPBar totalXP={data.stats.totalXP} />
+            {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
           </Link>
 
           <section className="card">
@@ -287,10 +291,10 @@ export function Dashboard() {
               {streak.freezes ? <span className="freeze-pill" title="A freeze covers one missed day"><Snowflake size={13} /> {streak.freezes} freeze{streak.freezes > 1 ? 's' : ''}</span> : null}
             </header>
             <div className="streak-hero">
-              <span className={`flame ${streak.activeToday ? 'lit' : ''}`}><FlameMark /></span>
+              <span className={`flame flame-${flame.id} ${streak.activeToday ? 'lit' : ''}`}><FlameMark stage={flame.index} /></span>
               <div>
                 <strong>{streak.current}</strong>
-                <span>day{streak.current === 1 ? '' : 's'} · best {streak.best}</span>
+                <span>day{streak.current === 1 ? '' : 's'} · {flame.name}</span>
               </div>
             </div>
             <div className="week-dots" role="list" aria-label="This week">
@@ -306,7 +310,7 @@ export function Dashboard() {
                 </span>
               ))}
             </div>
-            <p className="note">You earn a freeze for every 7 active days, up to 2. Rest days are fine.</p>
+            <p className="note">{flame.next ? `${flame.next.name} at ${flame.next.min} days. ` : 'The top flame. '}Every 7 active days earns a freeze, up to 2.</p>
           </section>
 
           <section className="card">
@@ -327,15 +331,6 @@ export function Dashboard() {
         </aside>
       </div>
     </motion.main>
-  );
-}
-
-function FlameMark() {
-  return (
-    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-      <path d="M12 2.5c.6 3-1.2 4.6-2.6 6.2C8 10.3 7 11.8 7 14a5 5 0 0 0 10 0c0-2.1-.9-3.6-1.9-4.8-.3 1.2-1 2-2 2.3.5-3.3-.1-6.4-1.1-9Z" fill="currentColor" />
-      <path d="M12 21a3 3 0 0 1-3-3c0-1.5 1-2.4 1.8-3.3.2 1 .8 1.6 1.6 1.8-.1-1 .3-2 .9-2.7.9 1 1.7 2.2 1.7 4.2a3 3 0 0 1-3 3Z" fill="#fff" opacity=".55" />
-    </svg>
   );
 }
 

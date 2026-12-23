@@ -3,7 +3,9 @@ import type { useLifeData } from './useLifeData';
 import {
   buildContext,
   dailyQuests,
+  flameFor,
   masteryTracks,
+  nextUp,
   perfectDay,
   weeklyQuest,
   type ProgressInput,
@@ -30,6 +32,7 @@ export function useProgress(data: LifeData) {
     };
     const ctx = buildContext(input);
     const quests = dailyQuests(input);
+    const tracks = masteryTracks(ctx);
     return {
       input,
       ctx,
@@ -38,7 +41,9 @@ export function useProgress(data: LifeData) {
       quests,
       perfect: perfectDay(input, quests),
       weekly: weeklyQuest(input, ctx.active, data.settings.weekStartsOn),
-      tracks: masteryTracks(ctx),
+      tracks,
+      flame: flameFor(ctx.streak.current),
+      nextUp: nextUp(data.achievements, tracks, ctx),
       level: getLevelInfo(data.stats.totalXP),
       xpEnabled: data.settings.xpEnabled,
     };

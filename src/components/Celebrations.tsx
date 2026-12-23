@@ -2,17 +2,20 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Achievement, Settings } from '../types';
 import type { Progress } from '../hooks/useProgress';
-import { reachedTierIds, TIERS } from '../utils/progression';
+import { FLAMES, reachedTierIds, TIERS } from '../utils/progression';
 import { ranks, rankIndexForLevel } from '../utils/gamification';
 import { buzz, playChime } from '../utils/sound';
 import { RankCrest } from './RankCrest';
+import { FlameMark } from './FlameMark';
 import { Icon } from './Icon';
 
 const KEY = 'lifexp.seen.v1';
-type Seen = { level: number; tiers: string[]; awards: string[] };
+/** `flame` is missing in records written before flame stages existed. */
+type Seen = { level: number; tiers: string[]; awards: string[]; flame?: number };
 
 interface Moment {
-  kind: 'level' | 'award' | 'tier';
+  kind: 'level' | 'award' | 'tier' | 'flame';
+  flame?: { id: string; index: number };
   level?: number;
   title: string;
   subtitle: string;
@@ -44,6 +47,7 @@ function saveSeen(seen: Seen) {
 export function Celebrations({ progress, achievements, settings }: { progress: Progress; achievements: Achievement[]; settings: Settings }) {
   const [moment, setMoment] = useState<Moment | null>(null);
   const level = progress.level.level;
+  const flameIndex = progress.flame.index;
   const tierIds = useMemo(() => reachedTierIds(progress.tracks), [progress.tracks]);
   const unlocked = useMemo(() => achievements.filter((a) => a.unlockedAt), [achievements]);
 
@@ -51,18 +55,21 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     const seen = loadSeen();
     const awardIds = unlocked.map((a) => a.id);
     if (!seen) {
-      saveSeen({ level, tiers: tierIds, awards: awardIds });
+      saveSeen({ level, tiers: tierIds, awards: awardIds, flame: flameIndex });
       return;
     }
     const newAwards = unlocked.filter((a) => !seen.awards.includes(a.id));
     const newTiers = tierIds.filter((id) => !seen.tiers.includes(id));
     const leveled = level > seen.level;
+    // The stage follows the streak down as well, so a rebuilt streak is celebrated again.
+    const newFlame = seen.flame !== undefined && flameIndex > seen.flame ? FLAMES[flameIndex] : null;
     saveSeen({
       level: Math.max(level, seen.level),
       tiers: Array.from(new Set([...seen.tiers, ...tierIds])),
       awards: Array.from(new Set([...seen.awards, ...awardIds])),
+      flame: flameIndex,
     });
-    if (!leveled && !newAwards.length && !newTiers.length) return;
+    if (!leveled && !newAwards.length && !newTiers.length && !newFlame) return;
 
     const tierLabels = newTiers.map((id) => {
       const [trackId, index] = id.split(':');
@@ -70,6 +77,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
       return `${track?.name ?? trackId}: ${TIERS[Number(index)]}`;
     });
     const awardLabels = newAwards.map((a) => a.name);
+    const flameLabel = newFlame ? [`${newFlame.name}: ${newFlame.min}-day streak`] : [];
 
     let next: Moment;
     if (leveled) {
@@ -81,6 +89,15 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
         subtitle: rankUp
           ? `You reached level ${level}.`
           : `${(progress.level.xpForThisLevel - progress.level.xpIntoLevel).toLocaleString()} XP to level ${level + 1}.`,
+        also: [...flameLabel, ...awardLabels, ...tierLabels],
+      };
+    } else if (newFlame) {
+      const after = FLAMES[flameIndex + 1];
+      next = {
+        kind: 'flame',
+        flame: { id: newFlame.id, index: flameIndex },
+        title: newFlame.name,
+        subtitle: `${progress.streak.current} days in a row. ${after ? `${after.name} at ${after.min} days.` : 'This is the top flame.'}`,
         also: [...awardLabels, ...tierLabels],
       };
     } else if (newAwards.length) {
@@ -104,7 +121,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     queueMicrotask(() => setMoment((current) => (current ? { ...current, also: Array.from(new Set([...current.also, next.title, ...next.also])) } : next)));
     if (settings.soundEnabled) playChime(next.kind === 'level' ? 'level' : 'award');
     buzz(next.kind === 'level' ? [18, 60, 18] : 14);
-  }, [level, tierIds, unlocked, progress, settings.soundEnabled]);
+  }, [level, flameIndex, tierIds, unlocked, progress, settings.soundEnabled]);
 
   return (
     <AnimatePresence>
@@ -159,13 +176,17 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
             <motion.div initial={{ rotate: -8, scale: 0.6 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
               <RankCrest level={moment.level} size={96} />
             </motion.div>
+          ) : moment.flame ? (
+            <motion.span className={`flame flame-xl lit flame-${moment.flame.id}`} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
+              <FlameMark stage={moment.flame.index} size={60} />
+            </motion.span>
           ) : (
             <motion.span className={`medal medal-${moment.kind}`} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
               <Icon name={moment.icon ?? 'Award'} size={40} />
             </motion.span>
           )}
         </div>
-        <p className="eyebrow">{moment.kind === 'level' ? 'Level up' : moment.kind === 'award' ? 'Award unlocked' : 'Mastery'}</p>
+        <p className="eyebrow">{moment.kind === 'level' ? 'Level up' : moment.kind === 'award' ? 'Award unlocked' : moment.kind === 'flame' ? 'Your flame grew' : 'Mastery'}</p>
         <h2 id="celebrate-title">{moment.title}</h2>
         <p className="celebrate-sub">{moment.subtitle}</p>
         {moment.also.length ? (

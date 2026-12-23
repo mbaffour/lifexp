@@ -5,6 +5,7 @@ import { useLifeData } from '../hooks/useLifeData';
 import { backupSummary, downloadBlob, habitHistoryCsv, toCsv } from '../utils/export';
 import { useToast } from '../components/Toast';
 import type { BackupPayload } from '../types';
+import { dateKey } from '../utils/dates';
 
 export function BackupRestore() {
   const data = useLifeData();
@@ -82,7 +83,7 @@ export function BackupRestore() {
           <div><h2>Back up and restore</h2><p>LifeXP never traps your data. Export everything as JSON, or single tables as CSV.</p></div>
         </div>
         <div className="backup-hero">
-          <div><strong>Last backup</strong><span>{data.settings.lastBackupAt ? data.settings.lastBackupAt.slice(0, 10) : 'Not yet'}</span></div>
+          <div><strong>Last backup</strong><span>{data.settings.lastBackupAt ? dateKey(data.settings.lastBackupAt) : 'Not yet'}</span></div>
           <button className="btn primary" onClick={exportBackup}><Download size={16} /> Full backup download</button>
         </div>
       </section>

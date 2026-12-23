@@ -12,6 +12,7 @@ import {
   makeTimetableBlocks,
   makeTodoItems,
 } from '../data/seed';
+import { dateKey } from '../utils/dates';
 import type {
   Achievement,
   BackupPayload,
@@ -191,7 +192,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo') {
         for (let dayOffset = 13; dayOffset >= 0; dayOffset -= 1) {
           const date = new Date(today);
           date.setDate(today.getDate() - dayOffset);
-          const dateString = date.toISOString().slice(0, 10);
+          const dateString = dateKey(date);
           habits.slice(0, 6).forEach((habit, index) => {
             if ((dayOffset + index) % 3 !== 0) {
               completions.push({

@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast';
 import type { MetricLogMode, MetricType } from '../types';
 import { metricTrend } from '../utils/analytics';
 import { todayKey } from '../utils/dates';
+import { unitFor } from '../utils/format';
 
 export function LifeMetrics() {
   const data = useLifeData();
@@ -135,7 +136,7 @@ export function LifeMetrics() {
                     <small>{metric.today} today · {metric.count} total</small>
                   </span>
                 </button>
-                <button className="icon-btn" title={`Log one ${metric.unit}`} aria-label={`Log one ${metric.unit} of ${metric.name}`} onClick={() => quickLog(metric.id, 1)}><Plus size={17} /></button>
+                <button className="icon-btn" title={`Log one ${unitFor(1, metric.unit)}`} aria-label={`Log one ${unitFor(1, metric.unit)} of ${metric.name}`} onClick={() => quickLog(metric.id, 1)}><Plus size={17} /></button>
               </li>
             ))}
           </ul>
@@ -179,7 +180,7 @@ export function LifeMetrics() {
               <li key={log.id} className="row">
                 <span className="dot lg" style={{ background: metric?.color }} />
                 <span className="row-main"><strong>{metric?.name}</strong><small>{log.note || new Date(log.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</small></span>
-                <span className="row-num">{String(log.value)}<small> {metric?.unit}</small></span>
+                <span className="row-num">{String(log.value)}<small> {unitFor(Number(log.value), metric?.unit)}</small></span>
                 <button className="icon-btn" aria-label={`Delete ${metric?.name} log`} title="Delete" onClick={() => db.metricLogs.delete(log.id).then(() => toast('Metric log deleted.'))}><Trash2 size={16} /></button>
               </li>
             );

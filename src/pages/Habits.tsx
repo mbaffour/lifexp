@@ -7,6 +7,7 @@ import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toast';
 import type { Habit, HabitDifficulty, HabitStatus } from '../types';
 import { habitCompletionRate, streakForHabit } from '../utils/analytics';
+import { targetLabel, unitFor } from '../utils/format';
 import { logHabit } from '../utils/actions';
 import { difficultyMultiplier } from '../utils/gamification';
 import { lastNDays, todayKey } from '../utils/dates';
@@ -160,7 +161,7 @@ export function Habits() {
                 <span className="row-icon lg" style={{ color: habit.color }}><Icon name={habit.icon} size={20} /></span>
                 <span className="row-main">
                   <strong>{habit.name}{paused ? <em className="tag">Paused</em> : null}</strong>
-                  <small>{categoryName} · {habit.targetCount} {habit.unit} · {habit.difficulty} · {habit.xpReward} XP</small>
+                  <small>{categoryName} · {targetLabel(habit.targetCount, habit.unit)} · {habit.difficulty} · {habit.xpReward} XP</small>
                   <span className="habit-meta">
                     <span className={`streak-mini ${streak.current ? 'lit' : ''}`}><Flame size={13} /> {streak.current} <i>best {streak.best}</i></span>
                     <span className="dots7" aria-label="Last 7 days">
@@ -171,7 +172,7 @@ export function Habits() {
                 </span>
                 <span className="row-side">
                   {habit.targetCount > 1 && !paused ? (
-                    <button className="icon-btn" title="Log one" aria-label={`Log one ${habit.unit} of ${habit.name}`} onClick={() => log(habit, { count: 1 })}><Plus size={17} /></button>
+                    <button className="icon-btn" title="Log one" aria-label={`Log one ${unitFor(1, habit.unit)} of ${habit.name}`} onClick={() => log(habit, { count: 1 })}><Plus size={17} /></button>
                   ) : null}
                   <RowMenu
                     items={[

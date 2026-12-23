@@ -1,87 +1,144 @@
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { ReactNode } from 'react';
+import { format, parseISO } from 'date-fns';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLifeData } from '../hooks/useLifeData';
 import { axisTick, tooltipStyle } from '../utils/chart';
-import { averageMetric, compareThisWeekLastWeek, dailySeries, habitCompletionRate, metricTrend, streakForHabit, sumTimeByCategory } from '../utils/analytics';
+import { averageMetric, compareThisWeekLastWeek, dailySeries, habitCompletionRate, metricTrend, sumTimeByCategory } from '../utils/analytics';
+import { addDaysToKey, lastNDays, todayKey } from '../utils/dates';
+import { plural } from '../utils/format';
+import { startOfWeekKey } from '../utils/progression';
+
+const HEAT_WEEKS = 12;
+const shortDate = (key: string) => format(parseISO(key), 'MMM d');
 
 export function Analytics() {
   const data = useLifeData();
   if (!data) return null;
+  const recent = new Set(lastNDays(30));
   const series = dailySeries(30, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs);
   const categories = sumTimeByCategory(data.timeEntries, data.categories);
-  const habitRates = data.habits.filter((habit) => habit.status === 'active').map((habit) => ({ name: habit.name, rate: habitCompletionRate(habit, data.habitCompletions), streak: streakForHabit(habit, data.habitCompletions).current })).slice(0, 12);
-  const weight = data.metricDefinitions.find((metric) => metric.name === 'Weight');
-  const sleep = data.metricDefinitions.find((metric) => metric.name === 'Sleep hours');
-  const energy = data.metricDefinitions.find((metric) => metric.name === 'Energy');
-  const poop = data.metricDefinitions.find((metric) => metric.name === 'Poop frequency');
-  const water = data.metricDefinitions.find((metric) => metric.name === 'Water intake');
-  const mood = data.metricDefinitions.find((metric) => metric.name === 'Mood');
-  const caffeine = data.metricDefinitions.find((metric) => metric.name === 'Caffeine');
-  const weightTrend = weight ? metricTrend(weight, data.metricLogs.slice().reverse()) : [];
-  const sleepTrend = sleep ? metricTrend(sleep, data.metricLogs.slice().reverse()) : [];
-  const poopTrend = poop ? metricTrend(poop, data.metricLogs.slice().reverse()) : [];
+  const maxMinutes = categories[0]?.minutes ?? 0;
+  const habitRates = data.habits
+    .filter((habit) => habit.status === 'active')
+    .map((habit) => ({ id: habit.id, name: habit.name, rate: habitCompletionRate(habit, data.habitCompletions.filter((item) => recent.has(item.date))) }))
+    .sort((a, b) => b.rate - a.rate)
+    .slice(0, 12);
+  const metric = (name: string) => data.metricDefinitions.find((item) => item.name === name);
+  const average = (name: string) => averageMetric(metric(name), data.metricLogs);
+  const logs = data.metricLogs.slice().reverse();
+  const trends = [
+    { name: 'Weight', title: 'Weight', color: 'var(--xp)' },
+    { name: 'Sleep hours', title: 'Sleep', color: 'var(--steel)' },
+    { name: 'Poop frequency', title: 'Poop frequency', color: 'var(--text-2)' },
+  ].flatMap((trend) => {
+    const definition = metric(trend.name);
+    const points = definition ? metricTrend(definition, logs) : [];
+    return definition && points.length > 1 ? [{ ...trend, unit: definition.unit, points }] : [];
+  });
 
+  const sleep = average('Sleep hours');
+  const energy = average('Energy');
+  const poop = average('Poop frequency');
   const insights = [
-    compareThisWeekLastWeek(data.timeEntries),
-    `Your most consistent habit is ${habitRates.sort((a, b) => b.rate - a.rate)[0]?.name ?? 'waiting for data'}.`,
-    averageMetric(sleep, data.metricLogs) && averageMetric(energy, data.metricLogs)
-      ? `Sleep and energy can be compared here; current averages are ${averageMetric(sleep, data.metricLogs)?.toFixed(1)}h sleep and ${averageMetric(energy, data.metricLogs)?.toFixed(1)}/10 energy.`
-      : 'Log sleep and energy to compare them without pretending correlation is causation.',
-    averageMetric(poop, data.metricLogs) ? `Your average poop frequency this period is ${averageMetric(poop, data.metricLogs)?.toFixed(1)} per logged day.` : 'Poop frequency appears here after a few logs.',
-    categories[0] ? `${categories[0].name} is your largest tracked time category.` : 'Track time to reveal your highest-use categories.',
-  ];
+    { title: 'This week', text: compareThisWeekLastWeek(data.timeEntries) },
+    habitRates[0]?.rate ? { title: 'Steadiest habit', text: `${habitRates[0].name}, done on ${habitRates[0].rate}% of the last 30 days.` } : null,
+    categories[0] ? { title: 'Most time', text: `${categories[0].name}, with ${categories[0].hours} hours tracked.` } : null,
+    sleep && energy ? { title: 'Sleep and energy', text: `You average ${sleep.toFixed(1)} hours of sleep and ${energy.toFixed(1)}/10 energy.` } : null,
+    poop ? { title: 'Poop frequency', text: `${poop.toFixed(1)} on average each time you log it.` } : null,
+  ].filter((item) => item !== null);
+
+  const averages = ['Mood', 'Energy', 'Water intake', 'Caffeine'].flatMap((name) => {
+    const definition = metric(name);
+    const value = average(name);
+    return definition && value !== undefined ? [{ name, value, unit: definition.unit }] : [];
+  });
+
+  // Whole weeks, one column each, ending with the current one.
+  const today = todayKey();
+  const heatStart = addDaysToKey(startOfWeekKey(today, data.settings?.weekStartsOn), -7 * (HEAT_WEEKS - 1));
+  const heat = dailySeries(7 * HEAT_WEEKS, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs).filter((day) => day.date >= heatStart);
 
   return (
-    <main className="page-grid">
-      <section className="panel span-2">
-        <div className="panel-title"><div><h2>What the last 30 days show</h2><p>Patterns, not causes. LifeXP shows what moves together.</p></div></div>
+    <main className="page-grid analytics">
+      <section className="panel span-all">
+        <div className="panel-title"><div><h2>What your logs show</h2><p>Patterns, not causes.</p></div></div>
         <div className="insight-grid">
-          {insights.map((insight) => <article key={insight}><strong>Insight</strong><p>{insight}</p></article>)}
+          {insights.map((insight) => <article key={insight.title}><h3>{insight.title}</h3><p>{insight.text}</p></article>)}
         </div>
       </section>
 
-      <ChartPanel title="XP over time" subtitle="Daily XP transactions">
-        <ResponsiveContainer width="100%" height={260}><LineChart data={series}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} /><YAxis tick={axisTick} tickLine={false} axisLine={false} /><Tooltip contentStyle={tooltipStyle} /><Line dataKey="xp" stroke="var(--accent)" strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer>
+      <ChartPanel title="XP per day" subtitle="Last 30 days" wide>
+        <Trend data={series.map((day) => ({ date: day.date, value: day.xp }))} color="var(--accent)" unit="XP" />
       </ChartPanel>
 
-      <ChartPanel title="Time by category" subtitle="Hours tracked by life area">
-        <ResponsiveContainer width="100%" height={260}><PieChart><Pie data={categories} dataKey="minutes" nameKey="name" innerRadius={54} outerRadius={92}>{categories.map((entry) => <Cell key={entry.id} fill={entry.color} />)}</Pie><Tooltip contentStyle={tooltipStyle} /></PieChart></ResponsiveContainer>
-      </ChartPanel>
-
-      <ChartPanel title="Habit completion rate" subtitle="Last 30 days">
-        <ResponsiveContainer width="100%" height={300}><BarChart data={habitRates}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={false} /><YAxis /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="rate" fill="var(--streak)" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer>
-      </ChartPanel>
-
-      <ChartPanel title="Productivity heatmap" subtitle="Habits, time, metrics per day">
-        <div className="heatmap">{series.map((day) => <span key={day.date} title={`${day.date}: ${day.habits} habits, ${day.time}h, ${day.metrics} metrics`} style={{ opacity: Math.min(1, 0.18 + (day.habits + day.time + day.metrics) / 12) }} />)}</div>
-      </ChartPanel>
-
-      <ChartPanel title="Weight trend" subtitle="If available">
-        <MiniLine data={weightTrend} color="var(--xp)" />
-      </ChartPanel>
-
-      <ChartPanel title="Sleep trend" subtitle="Sleep hours">
-        <MiniLine data={sleepTrend} color="var(--steel)" />
-      </ChartPanel>
-
-      <ChartPanel title="Poop frequency trend" subtitle="Normal body data, usefully summarized">
-        <MiniLine data={poopTrend} color="var(--text-3)" />
-      </ChartPanel>
-
-      <section className="panel">
-        <div className="panel-title"><div><h3>Metric averages</h3><p>Most tracked lifestyle signals.</p></div></div>
-        <div className="metric-pills">
-          {[mood, energy, water, caffeine].map((metric) => metric ? <span key={metric.id}>{metric.name}: <strong>{averageMetric(metric, data.metricLogs)?.toFixed(1) ?? 'No data'} {metric.unit}</strong></span> : null)}
+      <ChartPanel title="Active days" subtitle={`Last ${HEAT_WEEKS} weeks`}>
+        <div className="heatmap" role="img" aria-label={`Activity by day over ${HEAT_WEEKS} weeks`}>
+          {heat.map((day) => {
+            const score = day.habits + day.time + day.metrics;
+            const level = score === 0 ? 0 : score < 3 ? 1 : score < 7 ? 2 : score < 12 ? 3 : 4;
+            return <span key={day.date} className={`h${level}`} title={`${shortDate(day.date)}: ${plural(day.habits, 'habit')}, ${day.time} h, ${plural(day.metrics, 'metric')}`} />;
+          })}
         </div>
-      </section>
+        <div className="heat-key" aria-hidden="true">Less {[0, 1, 2, 3, 4].map((n) => <span key={n} className={`h${n}`} />)} More</div>
+      </ChartPanel>
+
+      <ChartPanel title="Habit completion" subtitle="Share of the last 30 days">
+        {habitRates.length ? (
+          <ul className="bar-list">
+            {habitRates.map((habit) => <BarRow key={habit.id} name={habit.name} value={`${habit.rate}%`} pct={habit.rate} color="var(--accent)" />)}
+          </ul>
+        ) : <div className="empty-state">Add a habit to see how often you do it.</div>}
+      </ChartPanel>
+
+      <ChartPanel title="Time by category" subtitle="All tracked hours">
+        {categories.length ? (
+          <ul className="bar-list">
+            {categories.slice(0, 10).map((item) => <BarRow key={item.id} name={item.name} value={`${item.hours} h`} pct={(item.minutes / maxMinutes) * 100} color={item.color} />)}
+          </ul>
+        ) : <div className="empty-state">Track some time to see where it goes.</div>}
+      </ChartPanel>
+
+      {averages.length ? (
+        <ChartPanel title="Averages" subtitle="Across everything you logged">
+          <dl className="avg-list">
+            {averages.map((item) => <div key={item.name}><dt>{item.name}</dt><dd>{item.value.toFixed(1)}<small>{item.unit.startsWith('/') ? '' : ' '}{item.unit}</small></dd></div>)}
+          </dl>
+        </ChartPanel>
+      ) : null}
+
+      {trends.map((trend) => (
+        <ChartPanel key={trend.name} title={trend.title} subtitle={`Last ${trend.points.length} logs, ${trend.unit}`}>
+          <Trend data={trend.points} color={trend.color} unit={trend.unit} fit />
+        </ChartPanel>
+      ))}
     </main>
   );
 }
 
-function ChartPanel({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return <section className="panel"><div className="panel-title"><div><h3>{title}</h3><p>{subtitle}</p></div></div>{children}</section>;
+function ChartPanel({ title, subtitle, wide = false, children }: { title: string; subtitle: string; wide?: boolean; children: ReactNode }) {
+  return <section className={`panel ${wide ? 'span-2' : ''}`}><div className="panel-title"><div><h2>{title}</h2><p>{subtitle}</p></div></div>{children}</section>;
 }
 
-function MiniLine({ data, color }: { data: { date: string; value: number }[]; color: string }) {
-  if (!data.length) return <div className="empty-state">No data yet.</div>;
-  return <ResponsiveContainer width="100%" height={240}><LineChart data={data}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} /><YAxis /><Tooltip contentStyle={tooltipStyle} /><Line dataKey="value" stroke={color} strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer>;
+function BarRow({ name, value, pct, color }: { name: string; value: string; pct: number; color: string }) {
+  return (
+    <li>
+      <span>{name}</span><b>{value}</b>
+      <span className="bar"><span style={{ width: `${pct}%`, background: color }} /></span>
+    </li>
+  );
+}
+
+/** One line over time. `fit` zooms the axis to the data, for measures like weight that never get near zero. */
+function Trend({ data, color, unit, fit = false }: { data: { date: string; value: number }[]; color: string; unit: string; fit?: boolean }) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <LineChart data={data} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={shortDate} minTickGap={40} />
+        <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} domain={fit ? ['auto', 'auto'] : [0, 'auto']} allowDecimals={fit} />
+        <Tooltip contentStyle={tooltipStyle} labelFormatter={(label) => shortDate(String(label))} formatter={(value) => [`${Number(value).toLocaleString()} ${unit}`, '']} separator="" />
+        <Line dataKey="value" stroke={color} strokeWidth={2.5} dot={false} isAnimationActive={false} />
+      </LineChart>
+    </ResponsiveContainer>
+  );
 }

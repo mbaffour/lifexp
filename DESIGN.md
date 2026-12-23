@@ -30,6 +30,9 @@ Themes (`light`, `dark`, `minimal` shown as Paper, `neon` shown as Midnight,
 - One tap logs: the round check (`.check`) on Today, Habits and Planner.
 - The page title is in the top bar; a page does not repeat its own name.
 - Icons are Lucide only.
+- Days are local days. Turn a stored timestamp into a day with `dateKey()`, never
+  with `.slice(0, 10)`, which gives the UTC day.
+- Numbers read as English: use `unitFor`, `targetLabel` and `plural` (`src/utils/format.ts`).
 
 ## Game layer (`src/utils/progression.ts`)
 
@@ -37,6 +40,11 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 
 - **Streak:** any logged action counts. One freeze is earned per 7 active days
   (up to 2) and covers one missed day. Today never breaks a streak.
+- **Flame:** the streak flame changes at 7, 30 and 100 days (`FLAMES`). It is only a
+  look: no XP. A stage reached again after a break is celebrated again.
+- **Closest reward:** `nextUp` picks the one locked award or mastery tier with the
+  highest share done. Today and Progress show only that one.
+- **Habit streaks:** today never breaks one, and a skipped day neither adds nor breaks.
 - **Daily quests:** three per day, chosen by a date seed from a pool, one per
   kind of work where possible. Claiming one writes an XP transaction keyed
   `date:quest`, so it pays once and Undo reverses it. Finishing all three

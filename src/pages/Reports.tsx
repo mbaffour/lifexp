@@ -1,38 +1,42 @@
 import { useState } from 'react';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { Download, FileJson, Printer } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { downloadBlob, toCsv } from '../utils/export';
 import { sumTimeByCategory } from '../utils/analytics';
-import { todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, prettyDate, todayKey } from '../utils/dates';
 import { useToast } from '../components/Toast';
 
 export function Reports() {
   const data = useLifeData();
   const toast = useToast();
   const [range, setRange] = useState('weekly');
+  const [custom, setCustom] = useState(() => ({ start: addDaysToKey(todayKey(), -29), end: todayKey() }));
   if (!data?.stats) return null;
 
   const report = (() => {
-    const now = new Date();
-    const days = range === 'daily' ? 1 : range === 'monthly' ? 30 : 7;
-    const start = new Date(now.getTime() - (days - 1) * 86400000).toISOString().slice(0, 10);
-    const end = todayKey();
+    const preset = range === 'daily' ? 1 : range === 'monthly' ? 30 : 7;
+    const isCustom = range === 'custom' && custom.start && custom.end;
+    // Accept the two dates in either order.
+    const [start, end] = isCustom ? [custom.start, custom.end].sort() : [addDaysToKey(todayKey(), 1 - preset), todayKey()];
+    const days = isCustom ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : preset;
+    const activeHabits = data.habits.filter((habit) => habit.status === 'active').length;
     const habits = data.habitCompletions.filter((item) => item.date >= start && item.date <= end && !item.skipped);
-    const time = data.timeEntries.filter((item) => item.startTime.slice(0, 10) >= start && item.startTime.slice(0, 10) <= end);
+    const time = data.timeEntries.filter((item) => dateKey(item.startTime) >= start && dateKey(item.startTime) <= end);
     const metrics = data.metricLogs.filter((item) => item.date >= start && item.date <= end);
-    const todos = data.todoItems.filter((item) => item.createdAt.slice(0, 10) <= end && (item.dueDate ?? item.scheduledDate ?? item.createdAt.slice(0, 10)) >= start);
-    const completedTodos = data.todoItems.filter((item) => item.completedAt && item.completedAt.slice(0, 10) >= start && item.completedAt.slice(0, 10) <= end);
+    const todos = data.todoItems.filter((item) => dateKey(item.createdAt) <= end && (item.dueDate ?? item.scheduledDate ?? dateKey(item.createdAt)) >= start);
+    const completedTodos = data.todoItems.filter((item) => item.completedAt && dateKey(item.completedAt) >= start && dateKey(item.completedAt) <= end);
     const timetableBlocks = data.timetableBlocks.filter((item) => item.date >= start && item.date <= end);
     const completedBlocks = timetableBlocks.filter((item) => item.status === 'completed');
-    const xp = data.xpTransactions.filter((item) => item.createdAt.slice(0, 10) >= start && item.createdAt.slice(0, 10) <= end);
+    const xp = data.xpTransactions.filter((item) => dateKey(item.createdAt) >= start && dateKey(item.createdAt) <= end);
     const categories = sumTimeByCategory(time, data.categories);
     return {
-      title: `${range[0].toUpperCase()}${range.slice(1)} LifeXP Report`,
+      title: `${range[0].toUpperCase()}${range.slice(1)} LifeXP report`,
       start,
       end,
       totalXP: xp.reduce((sum, item) => sum + item.amount, 0),
-      habitCompletionRate: data.habits.length ? Math.round((habits.length / (data.habits.filter((habit) => habit.status === 'active').length * days)) * 100) : 0,
+      habitCompletionRate: activeHabits ? Math.min(100, Math.round((habits.length / (activeHabits * days)) * 100)) : 0,
       timeMinutes: time.reduce((sum, item) => sum + item.durationMinutes, 0),
       todoCompletionRate: todos.length ? Math.round((completedTodos.length / todos.length) * 100) : 0,
       timetableCompletionRate: timetableBlocks.length ? Math.round((completedBlocks.length / timetableBlocks.length) * 100) : 0,
@@ -41,7 +45,7 @@ export function Reports() {
       categories,
       topActivities: time.slice(0, 5).map((item) => `${item.title} (${item.durationMinutes} min)`),
       metrics,
-      achievements: data.achievements.filter((item) => item.unlockedAt && item.unlockedAt.slice(0, 10) >= start),
+      achievements: data.achievements.filter((item) => item.unlockedAt && dateKey(item.unlockedAt) >= start && dateKey(item.unlockedAt) <= end),
       weakSpots: data.habits.filter((habit) => !habits.some((completion) => completion.habitId === habit.id)).slice(0, 5).map((habit) => habit.name),
       focus: categories[0]?.name ? `Keep investing in ${categories[0].name}, then pick one neglected habit to revive.` : 'Track one time block and one metric tomorrow.',
     };
@@ -59,6 +63,12 @@ export function Reports() {
           <div><h2>Build a report</h2><p>Daily, weekly, monthly or custom summaries to print or export.</p></div>
           <select value={range} onChange={(e) => setRange(e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom date range</option></select>
         </div>
+        {range === 'custom' ? (
+          <div className="form-grid report-range">
+            <label>From<input type="date" value={custom.start} max={todayKey()} onChange={(e) => setCustom({ ...custom, start: e.target.value })} /></label>
+            <label>To<input type="date" value={custom.end} max={todayKey()} onChange={(e) => setCustom({ ...custom, end: e.target.value })} /></label>
+          </div>
+        ) : null}
         <div className="row-actions">
           <button className="btn primary" onClick={saveReport}><FileJson size={16} /> Save report</button>
           <button className="btn ghost" onClick={() => window.print()}><Printer size={16} /> Print / Save PDF</button>
@@ -69,9 +79,9 @@ export function Reports() {
 
       <section className="report-sheet">
         <h1>{report.title}</h1>
-        <p>{report.start} to {report.end}</p>
+        <p>{prettyDate(report.start)} to {prettyDate(report.end)}</p>
         <div className="stat-grid">
-          <div><span>Total XP</span><strong>{report.totalXP}</strong></div>
+          <div><span>Total XP</span><strong>{report.totalXP.toLocaleString()}</strong></div>
           <div><span>Level</span><strong>{data.stats.currentLevel}</strong></div>
           <div><span>Habit rate</span><strong>{report.habitCompletionRate}%</strong></div>
           <div><span>Time tracked</span><strong>{(report.timeMinutes / 60).toFixed(1)}h</strong></div>
@@ -81,7 +91,7 @@ export function Reports() {
         <h2>Time by category</h2>
         <ul>{report.categories.map((item) => <li key={item.id}>{item.name}: {item.hours}h</li>)}</ul>
         <h2>Top activities</h2>
-        <ul>{report.topActivities.map((item) => <li key={item}>{item}</li>)}</ul>
+        <ul>{report.topActivities.map((item, index) => <li key={index}>{item}</li>)}</ul>
         <h2>Life metrics summary</h2>
         <p>{report.metrics.length} metric logs, including weight, sleep, poop frequency, mood, or energy when available.</p>
         <h2>Planner summary</h2>
