@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.2 redesign:** a calm, professional interface (neutral surfaces, one accent colour, sentence case, one icon set), a Today screen that holds only today, and a stronger game layer: streaks with freezes, three daily quests with a perfect-day bonus and a weekly quest, awards that unlock on their own, mastery tiers, a rank road and level-up cards. See `DESIGN.md`.
 - Landing page, app dashboard, blog/user guide, and feedback page.
 - Habit tracker with XP, streaks, skips, pause/archive/delete, filters, search, and completion stats.
 - Planner with gamified to-do quests, checklist steps, priority-based XP, timetable blocks, overlap warnings, and mark-done tracking.

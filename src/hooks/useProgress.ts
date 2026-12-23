@@ -1,0 +1,48 @@
+import { useMemo } from 'react';
+import type { useLifeData } from './useLifeData';
+import {
+  buildContext,
+  dailyQuests,
+  masteryTracks,
+  perfectDay,
+  weeklyQuest,
+  type ProgressInput,
+} from '../utils/progression';
+import { getLevelInfo } from '../utils/gamification';
+
+type LifeData = ReturnType<typeof useLifeData>;
+
+/** Everything the game layer shows, derived from the logs in one place. */
+export function useProgress(data: LifeData) {
+  return useMemo(() => {
+    if (!data?.settings || !data.stats) return null;
+    const input: ProgressInput = {
+      habits: data.habits,
+      habitCompletions: data.habitCompletions,
+      timeEntries: data.timeEntries,
+      metricLogs: data.metricLogs,
+      metricDefinitions: data.metricDefinitions,
+      todoItems: data.todoItems,
+      timetableBlocks: data.timetableBlocks,
+      xpTransactions: data.xpTransactions,
+      categories: data.categories,
+      settings: data.settings,
+    };
+    const ctx = buildContext(input);
+    const quests = dailyQuests(input);
+    return {
+      input,
+      ctx,
+      streak: ctx.streak,
+      active: ctx.active,
+      quests,
+      perfect: perfectDay(input, quests),
+      weekly: weeklyQuest(input, ctx.active, data.settings.weekStartsOn),
+      tracks: masteryTracks(ctx),
+      level: getLevelInfo(data.stats.totalXP),
+      xpEnabled: data.settings.xpEnabled,
+    };
+  }, [data]);
+}
+
+export type Progress = NonNullable<ReturnType<typeof useProgress>>;

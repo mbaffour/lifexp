@@ -79,7 +79,7 @@ export function BackupRestore() {
     <main className="page-grid">
       <section className="panel span-2">
         <div className="panel-title">
-          <div><h2>Data Backup / Restore</h2><p>LifeXP never traps your data. Export everything as JSON or individual CSVs.</p></div>
+          <div><h2>Back up and restore</h2><p>LifeXP never traps your data. Export everything as JSON, or single tables as CSV.</p></div>
         </div>
         <div className="backup-hero">
           <div><strong>Last backup</strong><span>{data.settings.lastBackupAt ? data.settings.lastBackupAt.slice(0, 10) : 'Not yet'}</span></div>

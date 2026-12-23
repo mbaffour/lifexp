@@ -1,0 +1,480 @@
+/**
+ * Progression engine: everything here is derived from what the person logged.
+ *
+ * Nothing in this file writes to the database. Streaks, quests, award conditions
+ * and mastery tiers are recomputed from the logs every render, so they can never
+ * drift from the data (and a restored backup brings its progress with it).
+ */
+import type {
+  Achievement,
+  Category,
+  Habit,
+  HabitCompletion,
+  MetricDefinition,
+  MetricLog,
+  Settings,
+  TimeEntry,
+  TimetableBlock,
+  TodoItem,
+  XPTransaction,
+} from '../types';
+import { addDaysToKey, dateKey, todayKey } from './dates';
+
+export interface ProgressInput {
+  habits: Habit[];
+  habitCompletions: HabitCompletion[];
+  timeEntries: TimeEntry[];
+  metricLogs: MetricLog[];
+  metricDefinitions: MetricDefinition[];
+  todoItems: TodoItem[];
+  timetableBlocks: TimetableBlock[];
+  xpTransactions: XPTransaction[];
+  categories: Category[];
+  settings?: Settings;
+}
+
+/* ------------------------------------------------------------------ */
+/* Activity days and the daily streak                                 */
+/* ------------------------------------------------------------------ */
+
+/** Days on which the person logged anything meaningful. */
+export function activityDates(input: ProgressInput) {
+  return new Set<string>([
+    ...input.habitCompletions.filter((c) => !c.skipped).map((c) => c.date),
+    ...input.timeEntries.map((t) => dateKey(t.startTime)),
+    ...input.metricLogs.map((m) => m.date),
+    ...input.todoItems.flatMap((t) => (t.completedAt ? [dateKey(t.completedAt)] : [])),
+    ...input.timetableBlocks.filter((b) => b.status === 'completed').map((b) => b.date),
+  ]);
+}
+
+export const MAX_FREEZES = 2;
+export const DAYS_PER_FREEZE = 7;
+
+export interface StreakInfo {
+  current: number;
+  best: number;
+  /** Streak freezes banked right now. One is earned per 7 active days, up to 2. */
+  freezes: number;
+  /** Days a freeze covered, so the calendar can show them. */
+  frozenDays: string[];
+  activeToday: boolean;
+  /** A streak is running but nothing is logged yet today. */
+  atRisk: boolean;
+  /** Days active in the current week (respecting the week-start setting). */
+  weekDays: { date: string; active: boolean; frozen: boolean; isToday: boolean; future: boolean }[];
+}
+
+export function computeStreak(active: Set<string>, weekStartsOn: 'sunday' | 'monday' = 'sunday', today = todayKey()): StreakInfo {
+  const frozenDays: string[] = [];
+  let current = 0;
+  let best = 0;
+  let freezes = 0;
+  let sinceEarn = 0;
+
+  const sorted = [...active].filter((d) => d <= today).sort();
+  if (sorted.length) {
+    let day = sorted[0];
+    // Walk every day strictly before today. Today can only add to a streak, never break it.
+    while (day < today) {
+      if (active.has(day)) {
+        current += 1;
+        sinceEarn += 1;
+        if (sinceEarn >= DAYS_PER_FREEZE) {
+          freezes = Math.min(MAX_FREEZES, freezes + 1);
+          sinceEarn = 0;
+        }
+      } else if (current > 0 && freezes > 0) {
+        freezes -= 1;
+        frozenDays.push(day);
+      } else {
+        current = 0;
+        sinceEarn = 0;
+      }
+      best = Math.max(best, current);
+      day = addDaysToKey(day, 1);
+    }
+  }
+
+  const activeToday = active.has(today);
+  if (activeToday) {
+    current += 1;
+    best = Math.max(best, current);
+  }
+
+  const frozenSet = new Set(frozenDays);
+  const weekStart = startOfWeekKey(today, weekStartsOn);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const date = addDaysToKey(weekStart, i);
+    return { date, active: active.has(date), frozen: frozenSet.has(date), isToday: date === today, future: date > today };
+  });
+
+  return { current, best, freezes, frozenDays, activeToday, atRisk: !activeToday && current > 0, weekDays };
+}
+
+export function startOfWeekKey(day: string, weekStartsOn: 'sunday' | 'monday' = 'sunday') {
+  const weekday = new Date(`${day}T12:00:00`).getDay(); // 0 = Sunday
+  const offset = weekStartsOn === 'monday' ? (weekday + 6) % 7 : weekday;
+  return addDaysToKey(day, -offset);
+}
+
+/* ------------------------------------------------------------------ */
+/* Daily quests                                                       */
+/* ------------------------------------------------------------------ */
+
+type QuestFamily = 'habit' | 'time' | 'metric' | 'planner';
+
+interface QuestTemplate {
+  key: string;
+  family: QuestFamily;
+  title: string;
+  icon: string;
+  xp: number;
+  target: (input: ProgressInput) => number;
+  progress: (input: ProgressInput, day: string) => number;
+  available: (input: ProgressInput, day: string) => boolean;
+}
+
+export interface DailyQuest {
+  key: string;
+  /** Stable id used to record a claim in xpTransactions.sourceId. */
+  claimId: string;
+  title: string;
+  icon: string;
+  xp: number;
+  target: number;
+  progress: number;
+  done: boolean;
+  claimed: boolean;
+}
+
+const activeHabits = (input: ProgressInput) => input.habits.filter((h) => h.status === 'active');
+const habitsDoneOn = (input: ProgressInput, day: string) =>
+  new Set(input.habitCompletions.filter((c) => c.date === day && !c.skipped).map((c) => c.habitId)).size;
+const minutesOn = (input: ProgressInput, day: string) =>
+  input.timeEntries.filter((t) => dateKey(t.startTime) === day).reduce((sum, t) => sum + t.durationMinutes, 0);
+const metricNamed = (input: ProgressInput, name: string) => input.metricDefinitions.find((m) => m.name === name && !m.archived);
+
+const QUEST_POOL: QuestTemplate[] = [
+  {
+    key: 'habits3',
+    family: 'habit',
+    title: 'Complete {n} habits',
+    icon: 'Flame',
+    xp: 60,
+    target: (input) => Math.min(3, activeHabits(input).length),
+    progress: habitsDoneOn,
+    available: (input) => activeHabits(input).length >= 2,
+  },
+  {
+    key: 'habits5',
+    family: 'habit',
+    title: 'Complete {n} habits',
+    icon: 'Flame',
+    xp: 90,
+    target: () => 5,
+    progress: habitsDoneOn,
+    available: (input) => activeHabits(input).length >= 6,
+  },
+  {
+    key: 'focus25',
+    family: 'time',
+    title: 'Focus for {n} minutes',
+    icon: 'Brain',
+    xp: 50,
+    target: () => 25,
+    progress: minutesOn,
+    available: () => true,
+  },
+  {
+    key: 'track60',
+    family: 'time',
+    title: 'Track {n} minutes of time',
+    icon: 'Timer',
+    xp: 70,
+    target: () => 60,
+    progress: minutesOn,
+    available: () => true,
+  },
+  {
+    key: 'metrics3',
+    family: 'metric',
+    title: 'Log {n} metrics',
+    icon: 'LineChart',
+    xp: 45,
+    target: () => 3,
+    progress: (input, day) => input.metricLogs.filter((l) => l.date === day).length,
+    available: (input) => input.metricDefinitions.some((m) => !m.archived),
+  },
+  {
+    key: 'mood',
+    family: 'metric',
+    title: 'Check in on your mood',
+    icon: 'Smile',
+    xp: 30,
+    target: () => 1,
+    progress: (input, day) => {
+      const mood = metricNamed(input, 'Mood');
+      return mood ? input.metricLogs.filter((l) => l.metricId === mood.id && l.date === day).length : 0;
+    },
+    available: (input) => Boolean(metricNamed(input, 'Mood')),
+  },
+  {
+    key: 'water4',
+    family: 'metric',
+    title: 'Drink {n} cups of water',
+    icon: 'Droplets',
+    xp: 35,
+    target: () => 4,
+    progress: (input, day) => {
+      const water = metricNamed(input, 'Water intake');
+      if (!water) return 0;
+      return input.metricLogs
+        .filter((l) => l.metricId === water.id && l.date === day)
+        .reduce((sum, l) => sum + (Number(l.value) || 0), 0);
+    },
+    available: (input) => Boolean(metricNamed(input, 'Water intake')),
+  },
+  {
+    key: 'todos2',
+    family: 'planner',
+    title: 'Finish {n} to-dos',
+    icon: 'ListChecks',
+    xp: 60,
+    target: () => 2,
+    progress: (input, day) => input.todoItems.filter((t) => t.completedAt && dateKey(t.completedAt) === day).length,
+    available: (input) => input.todoItems.some((t) => t.status !== 'completed' && t.status !== 'archived'),
+  },
+  {
+    key: 'block1',
+    family: 'planner',
+    title: 'Complete a timetable block',
+    icon: 'CalendarClock',
+    xp: 40,
+    target: () => 1,
+    progress: (input, day) => input.timetableBlocks.filter((b) => b.date === day && b.status === 'completed').length,
+    available: (input, day) => input.timetableBlocks.some((b) => b.date === day),
+  },
+  {
+    key: 'plan',
+    family: 'planner',
+    title: 'Plan tomorrow',
+    icon: 'CalendarCheck',
+    xp: 35,
+    target: () => 1,
+    progress: (input, day) => {
+      const tomorrow = addDaysToKey(day, 1);
+      const madeToday = (iso: string) => dateKey(iso) === day;
+      return (
+        input.todoItems.filter((t) => (t.dueDate === tomorrow || t.scheduledDate === tomorrow) && madeToday(t.createdAt)).length +
+        input.timetableBlocks.filter((b) => b.date === tomorrow && madeToday(b.createdAt)).length
+      );
+    },
+    available: () => true,
+  },
+];
+
+export const PERFECT_DAY_XP = 100;
+export const WEEKLY_QUEST_XP = 200;
+export const WEEKLY_QUEST_DAYS = 5;
+
+/** Small deterministic PRNG so the same date always gets the same quests. */
+function seeded(seed: string) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
+}
+
+export function isClaimed(xpTransactions: XPTransaction[], claimId: string) {
+  return xpTransactions.some((x) => x.sourceType === 'quest' && x.sourceId === claimId);
+}
+
+export function dailyQuests(input: ProgressInput, day = todayKey()): DailyQuest[] {
+  const rng = seeded(`lifexp:${day}`);
+  const pool = QUEST_POOL.filter((q) => q.available(input, day))
+    .map((q) => ({ q, r: rng() }))
+    .sort((a, b) => a.r - b.r)
+    .map(({ q }) => q);
+
+  // Prefer three different kinds of work, then fill from what is left.
+  const picked: QuestTemplate[] = [];
+  const families = new Set<QuestFamily>();
+  for (const q of pool) {
+    if (picked.length < 3 && !families.has(q.family)) {
+      picked.push(q);
+      families.add(q.family);
+    }
+  }
+  for (const q of pool) if (picked.length < 3 && !picked.includes(q)) picked.push(q);
+
+  return picked.map((q) => {
+    const target = Math.max(1, q.target(input));
+    const progress = Math.min(target, Math.floor(q.progress(input, day)));
+    const claimId = `${day}:${q.key}`;
+    return {
+      key: q.key,
+      claimId,
+      title: q.title.replace('{n}', String(target)),
+      icon: q.icon,
+      xp: q.xp,
+      target,
+      progress,
+      done: progress >= target,
+      claimed: isClaimed(input.xpTransactions, claimId),
+    };
+  });
+}
+
+export function perfectDay(input: ProgressInput, quests: DailyQuest[], day = todayKey()) {
+  const claimId = `${day}:perfect`;
+  return { claimId, xp: PERFECT_DAY_XP, ready: quests.length > 0 && quests.every((q) => q.done), claimed: isClaimed(input.xpTransactions, claimId) };
+}
+
+export function weeklyQuest(input: ProgressInput, active: Set<string>, weekStartsOn: 'sunday' | 'monday' = 'sunday', today = todayKey()) {
+  const start = startOfWeekKey(today, weekStartsOn);
+  const days = Array.from({ length: 7 }, (_, i) => addDaysToKey(start, i));
+  const progress = Math.min(WEEKLY_QUEST_DAYS, days.filter((d) => active.has(d)).length);
+  const claimId = `${start}:week${WEEKLY_QUEST_DAYS}`;
+  return {
+    claimId,
+    title: `Show up on ${WEEKLY_QUEST_DAYS} days this week`,
+    xp: WEEKLY_QUEST_XP,
+    target: WEEKLY_QUEST_DAYS,
+    progress,
+    done: progress >= WEEKLY_QUEST_DAYS,
+    claimed: isClaimed(input.xpTransactions, claimId),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Awards: the stored achievements, unlocked from the logs             */
+/* ------------------------------------------------------------------ */
+
+interface ConditionContext {
+  input: ProgressInput;
+  streak: StreakInfo;
+  active: Set<string>;
+}
+
+type Evaluator = (ctx: ConditionContext) => { value: number; target: number };
+
+const completions = (input: ProgressInput) => input.habitCompletions.filter((c) => !c.skipped);
+const totalMinutes = (input: ProgressInput) => input.timeEntries.reduce((sum, t) => sum + t.durationMinutes, 0);
+const categoryIds = (input: ProgressInput, name: string) => new Set(input.categories.filter((c) => c.name === name).map((c) => c.id));
+const logsOf = (input: ProgressInput, metricName: string) => {
+  const ids = new Set(input.metricDefinitions.filter((m) => m.name === metricName).map((m) => m.id));
+  return input.metricLogs.filter((l) => ids.has(l.metricId)).length;
+};
+const timeIn = (input: ProgressInput, category: string) => {
+  const ids = categoryIds(input, category);
+  return input.timeEntries.filter((t) => ids.has(t.categoryId)).length;
+};
+const isSunday = (iso: string) => new Date(iso).getDay() === 0;
+
+const CONDITIONS: Record<string, Evaluator> = {
+  habit_completed_1: ({ input }) => ({ value: completions(input).length, target: 1 }),
+  habit_completed_100: ({ input }) => ({ value: completions(input).length, target: 100 }),
+  time_entry_1: ({ input }) => ({ value: input.timeEntries.length, target: 1 }),
+  time_600: ({ input }) => ({ value: totalMinutes(input), target: 600 }),
+  time_6000: ({ input }) => ({ value: totalMinutes(input), target: 6000 }),
+  metric_log_1: ({ input }) => ({ value: input.metricLogs.length, target: 1 }),
+  poop_log_1: ({ input }) => ({ value: logsOf(input, 'Poop frequency'), target: 1 }),
+  streak_7: ({ streak }) => ({ value: streak.best, target: 7 }),
+  streak_30: ({ streak }) => ({ value: streak.best, target: 30 }),
+  fitness_10: ({ input }) => {
+    const ids = categoryIds(input, 'Fitness');
+    const habitIds = new Set(input.habits.filter((h) => ids.has(h.categoryId)).map((h) => h.id));
+    return { value: completions(input).filter((c) => habitIds.has(c.habitId)).length + timeIn(input, 'Fitness'), target: 10 };
+  },
+  research_10: ({ input }) => ({ value: timeIn(input, 'Research'), target: 10 }),
+  coding_5: ({ input }) => ({ value: timeIn(input, 'Coding'), target: 5 }),
+  sleep_7: ({ input }) => ({ value: logsOf(input, 'Sleep hours'), target: 7 }),
+  water_7: ({ input }) => ({ value: logsOf(input, 'Water intake'), target: 7 }),
+  weight_5: ({ input }) => ({ value: logsOf(input, 'Weight'), target: 5 }),
+  body_5: ({ input }) => {
+    const ids = categoryIds(input, 'Body Metrics');
+    const metricIds = new Set(input.metricDefinitions.filter((m) => ids.has(m.categoryId)).map((m) => m.id));
+    return { value: input.metricLogs.filter((l) => metricIds.has(l.metricId)).length, target: 5 };
+  },
+  no_zero_day: ({ active }) => ({ value: active.size, target: 1 }),
+  sunday_plan: ({ input }) => ({
+    value: input.todoItems.filter((t) => isSunday(t.createdAt)).length + input.timetableBlocks.filter((b) => isSunday(b.createdAt)).length,
+    target: 1,
+  }),
+  backup_1: ({ input }) => ({ value: input.settings?.lastBackupAt ? 1 : 0, target: 1 }),
+  export_1: ({ input }) => ({ value: input.settings?.lastBackupAt ? 1 : 0, target: 1 }),
+  comeback: ({ active }) => {
+    const days = [...active].sort();
+    const returned = days.some((d, i) => i > 0 && !active.has(addDaysToKey(d, -1)));
+    return { value: returned ? 1 : 0, target: 1 };
+  },
+};
+
+export function awardProgress(achievement: Achievement, ctx: ConditionContext) {
+  const evaluate = CONDITIONS[achievement.condition];
+  if (!evaluate) return undefined;
+  const { value, target } = evaluate(ctx);
+  return { value: Math.min(value, target), target, met: value >= target };
+}
+
+export function buildContext(input: ProgressInput): ConditionContext {
+  const active = activityDates(input);
+  return { input, active, streak: computeStreak(active, input.settings?.weekStartsOn) };
+}
+
+/** Stored achievements whose condition the logs now meet but which are still locked. */
+export function newlyEarned(achievements: Achievement[], ctx: ConditionContext) {
+  return achievements.filter((a) => !a.unlockedAt && awardProgress(a, ctx)?.met);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mastery tracks: tiered, derived, no extra XP                       */
+/* ------------------------------------------------------------------ */
+
+export const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum'] as const;
+export type TierName = (typeof TIERS)[number];
+
+export interface MasteryTrack {
+  id: string;
+  name: string;
+  icon: string;
+  unit: string;
+  value: number;
+  thresholds: number[];
+  /** Index into TIERS of the highest tier reached, or -1. */
+  tier: number;
+  next?: number;
+}
+
+export function masteryTracks(ctx: ConditionContext): MasteryTrack[] {
+  const { input, streak } = ctx;
+  const plannerDone =
+    input.todoItems.filter((t) => t.status === 'completed').length +
+    input.timetableBlocks.filter((b) => b.status === 'completed').length;
+  const focusSessions = input.timeEntries.filter((t) => t.mode === 'focus' || t.mode === 'pomodoro').length;
+  const rows: Omit<MasteryTrack, 'tier' | 'next'>[] = [
+    { id: 'habits', name: 'Habit hero', icon: 'Flame', unit: 'habits done', value: completions(input).length, thresholds: [10, 50, 200, 500] },
+    { id: 'time', name: 'Time keeper', icon: 'Timer', unit: 'hours tracked', value: Math.floor(totalMinutes(input) / 60), thresholds: [5, 25, 100, 300] },
+    { id: 'metrics', name: 'Data scientist', icon: 'LineChart', unit: 'metric logs', value: input.metricLogs.length, thresholds: [10, 50, 200, 500] },
+    { id: 'planner', name: 'Planner', icon: 'ListChecks', unit: 'plans finished', value: plannerDone, thresholds: [5, 25, 100, 250] },
+    { id: 'focus', name: 'Deep focus', icon: 'Brain', unit: 'focus sessions', value: focusSessions, thresholds: [1, 10, 50, 150] },
+    { id: 'streak', name: 'Consistency', icon: 'CalendarCheck', unit: 'day best streak', value: streak.best, thresholds: [3, 7, 30, 100] },
+  ];
+  return rows.map((row) => {
+    let tier = -1;
+    row.thresholds.forEach((t, i) => {
+      if (row.value >= t) tier = i;
+    });
+    return { ...row, tier, next: row.thresholds[tier + 1] };
+  });
+}
+
+/** Ids like "habits:1" for every tier reached, used to spot new ones. */
+export function reachedTierIds(tracks: MasteryTrack[]) {
+  return tracks.flatMap((t) => Array.from({ length: t.tier + 1 }, (_, i) => `${t.id}:${i}`));
+}

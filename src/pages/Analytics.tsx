@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLifeData } from '../hooks/useLifeData';
+import { axisTick, tooltipStyle } from '../utils/chart';
 import { averageMetric, compareThisWeekLastWeek, dailySeries, habitCompletionRate, metricTrend, streakForHabit, sumTimeByCategory } from '../utils/analytics';
 
 export function Analytics() {
@@ -32,22 +33,22 @@ export function Analytics() {
   return (
     <main className="page-grid">
       <section className="panel span-2">
-        <div className="panel-title"><div><h2>Analytics</h2><p>Useful patterns, careful wording. LifeXP shows associations, not magic causes.</p></div></div>
+        <div className="panel-title"><div><h2>What the last 30 days show</h2><p>Patterns, not causes. LifeXP shows what moves together.</p></div></div>
         <div className="insight-grid">
           {insights.map((insight) => <article key={insight}><strong>Insight</strong><p>{insight}</p></article>)}
         </div>
       </section>
 
       <ChartPanel title="XP over time" subtitle="Daily XP transactions">
-        <ResponsiveContainer width="100%" height={260}><LineChart data={series}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="date" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Line dataKey="xp" stroke="#6d5dfc" strokeWidth={3} dot={false} /></LineChart></ResponsiveContainer>
+        <ResponsiveContainer width="100%" height={260}><LineChart data={series}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} /><YAxis tick={axisTick} tickLine={false} axisLine={false} /><Tooltip contentStyle={tooltipStyle} /><Line dataKey="xp" stroke="var(--accent)" strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer>
       </ChartPanel>
 
       <ChartPanel title="Time by category" subtitle="Hours tracked by life area">
-        <ResponsiveContainer width="100%" height={260}><PieChart><Pie data={categories} dataKey="minutes" nameKey="name" innerRadius={54} outerRadius={92}>{categories.map((entry) => <Cell key={entry.id} fill={entry.color} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer>
+        <ResponsiveContainer width="100%" height={260}><PieChart><Pie data={categories} dataKey="minutes" nameKey="name" innerRadius={54} outerRadius={92}>{categories.map((entry) => <Cell key={entry.id} fill={entry.color} />)}</Pie><Tooltip contentStyle={tooltipStyle} /></PieChart></ResponsiveContainer>
       </ChartPanel>
 
       <ChartPanel title="Habit completion rate" subtitle="Last 30 days">
-        <ResponsiveContainer width="100%" height={300}><BarChart data={habitRates}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" tick={{ fontSize: 10 }} /><YAxis /><Tooltip /><Bar dataKey="rate" fill="#f97316" radius={[8, 8, 0, 0]} /></BarChart></ResponsiveContainer>
+        <ResponsiveContainer width="100%" height={300}><BarChart data={habitRates}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={false} /><YAxis /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="rate" fill="var(--streak)" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer>
       </ChartPanel>
 
       <ChartPanel title="Productivity heatmap" subtitle="Habits, time, metrics per day">
@@ -55,15 +56,15 @@ export function Analytics() {
       </ChartPanel>
 
       <ChartPanel title="Weight trend" subtitle="If available">
-        <MiniLine data={weightTrend} color="#f59e0b" />
+        <MiniLine data={weightTrend} color="var(--xp)" />
       </ChartPanel>
 
       <ChartPanel title="Sleep trend" subtitle="Sleep hours">
-        <MiniLine data={sleepTrend} color="#64748b" />
+        <MiniLine data={sleepTrend} color="var(--steel)" />
       </ChartPanel>
 
       <ChartPanel title="Poop frequency trend" subtitle="Normal body data, usefully summarized">
-        <MiniLine data={poopTrend} color="#a16207" />
+        <MiniLine data={poopTrend} color="var(--text-3)" />
       </ChartPanel>
 
       <section className="panel">
@@ -82,5 +83,5 @@ function ChartPanel({ title, subtitle, children }: { title: string; subtitle: st
 
 function MiniLine({ data, color }: { data: { date: string; value: number }[]; color: string }) {
   if (!data.length) return <div className="empty-state">No data yet.</div>;
-  return <ResponsiveContainer width="100%" height={240}><LineChart data={data}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="date" tick={{ fontSize: 11 }} /><YAxis /><Tooltip /><Line dataKey="value" stroke={color} strokeWidth={3} dot={false} /></LineChart></ResponsiveContainer>;
+  return <ResponsiveContainer width="100%" height={240}><LineChart data={data}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} /><YAxis /><Tooltip contentStyle={tooltipStyle} /><Line dataKey="value" stroke={color} strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer>;
 }

@@ -1,12 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { Archive, Check, Flame, Pause, Plus, Search, Trash2 } from 'lucide-react';
-import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
+import { Archive, Check, Flame, Pause, Play, Plus, Search, SkipForward, Trash2 } from 'lucide-react';
+import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { Icon } from '../components/Icon';
+import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toast';
-import type { HabitDifficulty, HabitStatus } from '../types';
+import type { Habit, HabitDifficulty, HabitStatus } from '../types';
 import { habitCompletionRate, streakForHabit } from '../utils/analytics';
-import { todayKey } from '../utils/dates';
+import { logHabit } from '../utils/actions';
+import { difficultyMultiplier } from '../utils/gamification';
+import { lastNDays, todayKey } from '../utils/dates';
+
+const ICONS = ['Flame', 'BookOpen', 'PenLine', 'Dumbbell', 'Droplets', 'Moon', 'Code2', 'CalendarCheck', 'Home', 'Phone', 'PiggyBank', 'NotebookPen', 'Music', 'Leaf', 'Brain', 'Footprints'];
+const COLORS = ['#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#6d5dfc', '#0ea5e9', '#14b8a6', '#22c55e', '#f59e0b', '#64748b'];
+const BASE_XP = 20;
 
 export function Habits() {
   const data = useLifeData();
@@ -14,24 +21,38 @@ export function Habits() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState('due');
-  const [form, setForm] = useState({ name: '', categoryId: '', difficulty: 'easy' as HabitDifficulty, unit: 'times', targetCount: 1, xpReward: 20, icon: 'Flame', color: '#f97316' });
+  const [showPaused, setShowPaused] = useState(true);
+  const [form, setForm] = useState({ name: '', categoryId: '', difficulty: 'easy' as HabitDifficulty, unit: 'times', targetCount: 1, xpReward: BASE_XP, icon: 'Flame', color: '#f97316' });
+  const [open, setOpen] = useState(false);
   if (!data) return null;
 
-  const habits = (() => {
-    let rows = data.habits.filter((habit) => habit.status !== 'archived');
-    if (query) rows = rows.filter((habit) => habit.name.toLowerCase().includes(query.toLowerCase()) || habit.description.toLowerCase().includes(query.toLowerCase()));
-    if (category !== 'all') rows = rows.filter((habit) => habit.categoryId === category);
-    return rows.sort((a, b) => {
-      if (sort === 'streak') return streakForHabit(b, data.habitCompletions).current - streakForHabit(a, data.habitCompletions).current;
-      if (sort === 'category') return a.categoryId.localeCompare(b.categoryId);
-      if (sort === 'completion') return habitCompletionRate(b, data.habitCompletions) - habitCompletionRate(a, data.habitCompletions);
-      return Number(todayDone(data.habitCompletions, a.id)) - Number(todayDone(data.habitCompletions, b.id));
-    });
-  })();
+  const today = todayKey();
+  const week = lastNDays(7);
+  const doneOn = (habitId: string, day: string) => data.habitCompletions.some((c) => c.habitId === habitId && c.date === day && !c.skipped);
+  const skippedOn = (habitId: string, day: string) => data.habitCompletions.some((c) => c.habitId === habitId && c.date === day && c.skipped);
+
+  const visible = data.habits.filter((habit) => habit.status !== 'archived' && (showPaused || habit.status === 'active'));
+  const active = data.habits.filter((h) => h.status === 'active');
+  const doneToday = active.filter((h) => doneOn(h.id, today)).length;
+  const streaks = new Map(visible.map((h) => [h.id, streakForHabit(h, data.habitCompletions)]));
+  const rates = new Map(visible.map((h) => [h.id, habitCompletionRate(h, data.habitCompletions)]));
+  const bestRunning = Math.max(0, ...[...streaks.values()].map((s) => s.current));
+  const avgRate = active.length ? Math.round(active.reduce((s, h) => s + (rates.get(h.id) ?? 0), 0) / active.length) : 0;
+
+  let rows = visible;
+  if (query) rows = rows.filter((habit) => habit.name.toLowerCase().includes(query.toLowerCase()) || habit.description.toLowerCase().includes(query.toLowerCase()));
+  if (category !== 'all') rows = rows.filter((habit) => habit.categoryId === category);
+  rows = [...rows].sort((a, b) => {
+    if (sort === 'streak') return (streaks.get(b.id)?.current ?? 0) - (streaks.get(a.id)?.current ?? 0);
+    if (sort === 'category') return a.categoryId.localeCompare(b.categoryId);
+    if (sort === 'completion') return (rates.get(b.id) ?? 0) - (rates.get(a.id) ?? 0);
+    const rank = (h: Habit) => (h.status === 'paused' ? 3 : doneOn(h.id, today) ? 2 : skippedOn(h.id, today) ? 1 : 0);
+    return rank(a) - rank(b);
+  });
 
   const createHabit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!form.name.trim()) return toast('Habit name is required.', 'warning');
+    if (!form.name.trim()) return toast('Give the habit a name first.', 'warning');
     if (data.habits.some((habit) => habit.name.toLowerCase() === form.name.trim().toLowerCase() && habit.status !== 'archived')) {
       return toast('That habit already exists.', 'warning');
     }
@@ -41,10 +62,10 @@ export function Habits() {
       description: '',
       categoryId: form.categoryId || data.categories[0]?.id,
       frequency: { type: 'daily' },
-      targetCount: Number(form.targetCount),
-      unit: form.unit,
+      targetCount: Math.max(1, Number(form.targetCount)),
+      unit: form.unit || 'times',
       difficulty: form.difficulty,
-      xpReward: Number(form.xpReward),
+      xpReward: Math.max(0, Number(form.xpReward)),
       icon: form.icon,
       color: form.color,
       status: 'active',
@@ -52,91 +73,124 @@ export function Habits() {
       updatedAt: new Date().toISOString(),
     });
     setForm((current) => ({ ...current, name: '' }));
-    toast('Habit created.');
+    setOpen(false);
+    toast(`${form.name.trim()} added to your habits.`);
   };
 
-  const completeHabit = async (habitId: string, count = 1, skipped = false) => {
-    const habit = data.habits.find((item) => item.id === habitId);
-    if (!habit) return;
-    const date = todayKey();
-    const xpEarned = skipped ? 0 : habit.xpReward;
-    await db.habitCompletions.add({
-      id: uuid('hc_'),
-      habitId,
-      date,
-      completedAt: skipped ? undefined : new Date().toISOString(),
-      count,
-      notes: skipped ? 'Skipped without breaking streak.' : '',
-      skipped,
-      xpEarned,
-      createdAt: new Date().toISOString(),
-    });
-    if (!skipped) {
-      await addXP(xpEarned, 'habit', habitId, `Completed ${habit.name}`);
-      await updateStats({ habitsCompleted: (data.stats?.habitsCompleted ?? 0) + 1 });
-    }
-    toast(skipped ? `${habit.name} skipped.` : `${habit.name} complete. +${xpEarned} XP`);
+  const log = async (habit: Habit, options: { count?: number; skipped?: boolean } = {}) => {
+    const xp = await logHabit(habit, options);
+    toast(options.skipped ? `${habit.name} skipped. Your streak is safe.` : `${habit.name} ${options.count === 1 && habit.targetCount > 1 ? '+1' : 'done'}. +${xp} XP`);
   };
 
   const setStatus = async (habitId: string, status: HabitStatus) => {
     await db.habits.update(habitId, { status, updatedAt: new Date().toISOString() });
-    toast(status === 'archived' ? 'Habit archived.' : 'Habit updated.');
+    toast(status === 'archived' ? 'Habit archived.' : status === 'paused' ? 'Habit paused.' : 'Habit resumed.');
+  };
+
+  const remove = async (habit: Habit) => {
+    if (!window.confirm(`Delete ${habit.name} and all of its history? This cannot be undone.`)) return;
+    await Promise.all([db.habits.delete(habit.id), db.habitCompletions.where('habitId').equals(habit.id).delete()]);
+    toast('Habit deleted.');
   };
 
   return (
-    <main className="page-stack">
-      <section className="panel">
-        <div className="panel-title">
-          <div><h2>Habit Tracker</h2><p>Create habits, complete them, skip kindly, and watch streaks build.</p></div>
-        </div>
-        <form className="form-grid" onSubmit={createHabit}>
-          <label>Habit name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Practice guitar" /></label>
-          <label>Category<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
-          <label>Difficulty<select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value as HabitDifficulty })}><option>easy</option><option>medium</option><option>hard</option><option>heroic</option></select></label>
-          <label>Target<input type="number" min="1" value={form.targetCount} onChange={(e) => setForm({ ...form, targetCount: Number(e.target.value) })} /></label>
-          <label>Unit<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>
-          <label>XP reward<input type="number" min="0" value={form.xpReward} onChange={(e) => setForm({ ...form, xpReward: Number(e.target.value) })} /></label>
-          <button className="btn primary"><Plus size={16} /> Add habit</button>
-        </form>
+    <main className="page">
+      <section className="summary-strip">
+        <div><span>Done today</span><strong>{doneToday}<small>/{active.length}</small></strong></div>
+        <div><span>Longest running streak</span><strong>{bestRunning}<small> days</small></strong></div>
+        <div><span>30-day completion</span><strong>{avgRate}<small>%</small></strong></div>
+        <button className="btn primary" onClick={() => setOpen((v) => !v)} aria-expanded={open}><Plus size={16} /> New habit</button>
       </section>
 
-      <section className="panel">
+      {open ? (
+        <section className="card">
+          <header className="card-head"><h2>New habit</h2></header>
+          <form className="form-grid" onSubmit={createHabit}>
+            <label className="span-3">Name<input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Practice guitar" /></label>
+            <label>Category<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
+            <label>Difficulty
+              <select value={form.difficulty} onChange={(e) => {
+                const difficulty = e.target.value as HabitDifficulty;
+                setForm({ ...form, difficulty, xpReward: Math.round(BASE_XP * difficultyMultiplier(difficulty)) });
+              }}>
+                <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="heroic">Heroic</option>
+              </select>
+            </label>
+            <label>XP reward<input type="number" min="0" value={form.xpReward} onChange={(e) => setForm({ ...form, xpReward: Number(e.target.value) })} /></label>
+            <label>Daily target<input type="number" min="1" value={form.targetCount} onChange={(e) => setForm({ ...form, targetCount: Number(e.target.value) })} /></label>
+            <label>Unit<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>
+            <fieldset className="span-3 picker">
+              <legend>Icon</legend>
+              {ICONS.map((name) => (
+                <button type="button" key={name} className={form.icon === name ? 'on' : ''} aria-pressed={form.icon === name} aria-label={name} onClick={() => setForm({ ...form, icon: name })}>
+                  <Icon name={name} size={18} />
+                </button>
+              ))}
+            </fieldset>
+            <fieldset className="span-3 picker swatches">
+              <legend>Colour</legend>
+              {COLORS.map((color) => (
+                <button type="button" key={color} className={form.color === color ? 'on' : ''} aria-pressed={form.color === color} aria-label={`Colour ${color}`} style={{ background: color }} onClick={() => setForm({ ...form, color })} />
+              ))}
+            </fieldset>
+            <div className="form-actions span-3">
+              <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
+              <button className="btn primary"><Plus size={16} /> Add habit</button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      <section className="card">
         <div className="toolbar">
-          <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search habits" /></label>
-          <select value={category} onChange={(e) => setCategory(e.target.value)}><option value="all">All categories</option>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select>
-          <select value={sort} onChange={(e) => setSort(e.target.value)}><option value="due">Due today</option><option value="streak">Streak</option><option value="category">Category</option><option value="completion">Completion rate</option></select>
+          <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search habits" aria-label="Search habits" /></label>
+          <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="all">All categories</option>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select>
+          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort"><option value="due">To do first</option><option value="streak">Streak</option><option value="category">Category</option><option value="completion">Completion rate</option></select>
+          <label className="switch"><input type="checkbox" checked={showPaused} onChange={(e) => setShowPaused(e.target.checked)} /><span>Show paused</span></label>
         </div>
-        <div className="habit-list">
-          {habits.map((habit) => {
-            const streak = streakForHabit(habit, data.habitCompletions);
-            const rate = habitCompletionRate(habit, data.habitCompletions);
-            const done = todayDone(data.habitCompletions, habit.id);
+        <ul className="list habit-list-full">
+          {rows.map((habit) => {
+            const streak = streaks.get(habit.id) ?? { current: 0, best: 0 };
+            const rate = rates.get(habit.id) ?? 0;
+            const done = doneOn(habit.id, today);
+            const paused = habit.status === 'paused';
+            const categoryName = data.categories.find((cat) => cat.id === habit.categoryId)?.name;
             return (
-              <article key={habit.id} className={`habit-row card-row ${done ? 'complete' : ''}`}>
-                <span className="habit-icon" style={{ background: habit.color }}><Icon name={habit.icon} size={20} /></span>
-                <div>
-                  <strong>{habit.name}</strong>
-                  <small>{data.categories.find((cat) => cat.id === habit.categoryId)?.name} · {habit.targetCount} {habit.unit} · {habit.difficulty} · {habit.xpReward} XP</small>
-                  <div className="mini-stats"><span><Flame size={14} /> {streak.current} current</span><span>{streak.best} best</span><span>{rate}% 30d rate</span></div>
-                </div>
-                <div className="row-actions">
-                  <button className="icon-btn" title="Complete" onClick={() => completeHabit(habit.id, habit.targetCount)}><Check size={17} /></button>
-                  <button className="icon-btn" title="Increment count" onClick={() => completeHabit(habit.id, 1)}><Plus size={17} /></button>
-                  <button className="icon-btn" title="Skip without breaking streak" onClick={() => completeHabit(habit.id, 0, true)}>Skip</button>
-                  <button className="icon-btn" title="Pause" onClick={() => setStatus(habit.id, habit.status === 'paused' ? 'active' : 'paused')}><Pause size={17} /></button>
-                  <button className="icon-btn" title="Archive" onClick={() => setStatus(habit.id, 'archived')}><Archive size={17} /></button>
-                  <button className="icon-btn danger" title="Delete" onClick={() => window.confirm('Delete this habit and its history?') && Promise.all([db.habits.delete(habit.id), db.habitCompletions.where('habitId').equals(habit.id).delete()]).then(() => toast('Habit deleted.'))}><Trash2 size={17} /></button>
-                </div>
-              </article>
+              <li key={habit.id} className={`row tall ${done ? 'is-done' : ''} ${paused ? 'is-paused' : ''}`}>
+                <span className="row-icon lg" style={{ color: habit.color }}><Icon name={habit.icon} size={20} /></span>
+                <span className="row-main">
+                  <strong>{habit.name}{paused ? <em className="tag">Paused</em> : null}</strong>
+                  <small>{categoryName} · {habit.targetCount} {habit.unit} · {habit.difficulty} · {habit.xpReward} XP</small>
+                  <span className="habit-meta">
+                    <span className={`streak-mini ${streak.current ? 'lit' : ''}`}><Flame size={13} /> {streak.current} <i>best {streak.best}</i></span>
+                    <span className="dots7" aria-label="Last 7 days">
+                      {week.map((day) => <i key={day} className={doneOn(habit.id, day) ? 'on' : skippedOn(habit.id, day) ? 'skip' : ''} title={day} />)}
+                    </span>
+                    <span className="rate" title="Days done in the last 30"><span className="bar"><span style={{ width: `${rate}%` }} /></span>{rate}%</span>
+                  </span>
+                </span>
+                <span className="row-side">
+                  {habit.targetCount > 1 && !paused ? (
+                    <button className="icon-btn" title="Log one" aria-label={`Log one ${habit.unit} of ${habit.name}`} onClick={() => log(habit, { count: 1 })}><Plus size={17} /></button>
+                  ) : null}
+                  <RowMenu
+                    items={[
+                      ...(paused ? [] : [{ label: 'Skip today', icon: <SkipForward size={16} />, onSelect: () => log(habit, { count: 0, skipped: true }) }]),
+                      { label: paused ? 'Resume' : 'Pause', icon: paused ? <Play size={16} /> : <Pause size={16} />, onSelect: () => setStatus(habit.id, paused ? 'active' : 'paused') },
+                      { label: 'Archive', icon: <Archive size={16} />, onSelect: () => setStatus(habit.id, 'archived') },
+                      { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onSelect: () => remove(habit) },
+                    ]}
+                  />
+                  <button className={`check ${done ? 'on' : ''}`} disabled={paused} onClick={() => (done && !window.confirm(`${habit.name} is already done today. Log it again?`) ? undefined : log(habit))} aria-label={done ? `${habit.name} done. Log again` : `Complete ${habit.name}`}>
+                    <Check size={18} strokeWidth={3} />
+                  </button>
+                </span>
+              </li>
             );
           })}
-          {!habits.length ? <div className="empty-state">No habits match this filter. Create a tiny one. Tiny counts.</div> : null}
-        </div>
+        </ul>
+        {!rows.length ? <div className="empty"><p>No habits match. Try another filter, or add a small one.</p></div> : null}
       </section>
     </main>
   );
-}
-
-function todayDone(completions: { habitId: string; date: string; skipped?: boolean }[], habitId: string) {
-  return completions.some((completion) => completion.habitId === habitId && completion.date === todayKey() && !completion.skipped);
 }

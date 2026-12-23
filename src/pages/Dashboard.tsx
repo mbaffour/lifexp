@@ -1,258 +1,349 @@
 import { Link } from 'react-router-dom';
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarCheck, FileText, Flame, ListChecks, NotebookPen, Plus, Sparkles, Timer } from 'lucide-react';
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
+import { Brain, Check, ChevronRight, Gift, Plus, Snowflake, Timer } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
+import { claimQuest } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
-import { StatCard } from '../components/StatCard';
+import { useProgress } from '../hooks/useProgress';
 import { XPBar } from '../components/XPBar';
 import { Icon } from '../components/Icon';
+import { ProgressRing } from '../components/ProgressRing';
+import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
-import { compareThisWeekLastWeek, dailySeries, sumTimeByCategory } from '../utils/analytics';
-import { todayKey, lastNDays, dateKey } from '../utils/dates';
+import { dailySeries, streakForHabit } from '../utils/analytics';
+import { tooltipStyle } from '../utils/chart';
+import { completeTodo, finishBlock, isTapMetric, logHabit, logMetric } from '../utils/actions';
+import { playChime } from '../utils/sound';
+import { todayKey } from '../utils/dates';
+import type { Habit } from '../types';
 
 export function Dashboard() {
   const data = useLifeData();
+  const progress = useProgress(data);
   const toast = useToast();
-  if (!data?.settings?.setupComplete || !data.stats) return null;
+  if (!data?.settings?.setupComplete || !data.stats || !progress) return null;
 
   const today = todayKey();
-  const todayCompletions = data.habitCompletions.filter((completion) => completion.date === today && !completion.skipped);
-  const todayTime = data.timeEntries.filter((entry) => entry.startTime.slice(0, 10) === today);
-  const todayMetrics = data.metricLogs.filter((log) => log.date === today);
-  const todayTodos = data.todoItems.filter((todo) => todo.dueDate === today || todo.scheduledDate === today);
-  const completedTodos = data.todoItems.filter((todo) => todo.completedAt?.slice(0, 10) === today);
-  const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort((a, b) => a.startTime.localeCompare(b.startTime));
-  const completedBlocks = todayBlocks.filter((block) => block.status === 'completed');
+  const doneHabitIds = new Set(data.habitCompletions.filter((c) => c.date === today && !c.skipped).map((c) => c.habitId));
+  const skippedHabitIds = new Set(data.habitCompletions.filter((c) => c.date === today && c.skipped).map((c) => c.habitId));
   const activeHabits = data.habits.filter((habit) => habit.status === 'active');
-  const dueHabits = activeHabits.slice(0, 8);
-  const activeHabitCount = activeHabits.filter(habit => todayCompletions.some(c => c.habitId === habit.id)).length;
-  const series = dailySeries(7, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs);
-  const byCategory = sumTimeByCategory(todayTime, data.categories);
+  const habitsLeft = activeHabits.filter((h) => !doneHabitIds.has(h.id) && !skippedHabitIds.has(h.id));
+  const orderedHabits = [...habitsLeft, ...activeHabits.filter((h) => doneHabitIds.has(h.id) || skippedHabitIds.has(h.id))];
+
+  const todayTodos = data.todoItems.filter((todo) => (todo.dueDate === today || todo.scheduledDate === today) && todo.status !== 'archived');
+  const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const planItems = todayBlocks.length + todayTodos.length;
+  const planDone = todayBlocks.filter((b) => b.status !== 'planned').length + todayTodos.filter((t) => t.status === 'completed').length;
+
+  const totalItems = activeHabits.length + planItems;
+  const doneItems = doneHabitIds.size + skippedHabitIds.size + planDone;
+  const dayPct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
+
   const xpToday = data.xpTransactions.filter((xp) => xp.createdAt.slice(0, 10) === today).reduce((sum, xp) => sum + xp.amount, 0);
+  const minutesToday = data.timeEntries.filter((e) => e.startTime.slice(0, 10) === today).reduce((s, e) => s + e.durationMinutes, 0);
+  const series = dailySeries(7, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs).map((d) => ({
+    ...d,
+    day: new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' }),
+  }));
+  const tapMetrics = data.metricDefinitions.filter(isTapMetric).slice(0, 4);
+  const { streak, quests, perfect, weekly, level } = progress;
+  const questsDone = quests.filter((q) => q.done).length;
 
-  const completeHabit = async (habitId: string) => {
-    const habit = data.habits.find((item) => item.id === habitId);
-    if (!habit) return;
-    const duplicate = await db.habitCompletions.where({ habitId, date: today }).first();
-    if (duplicate && !window.confirm('This habit is already logged today. Add another completion anyway?')) return;
-    await db.habitCompletions.add({
-      id: uuid('hc_'),
-      habitId,
-      date: today,
-      completedAt: new Date().toISOString(),
-      count: habit.targetCount,
-      notes: '',
-      xpEarned: habit.xpReward,
-      createdAt: new Date().toISOString(),
-    });
-    await addXP(habit.xpReward, 'habit', habitId, `Completed ${habit.name}`);
-    await updateStats({ habitsCompleted: (data.stats?.habitsCompleted ?? 0) + 1 });
-    toast(`${habit.name} completed. +${habit.xpReward} XP`);
+  const doHabit = async (habit: Habit) => {
+    if (doneHabitIds.has(habit.id) && !window.confirm(`${habit.name} is already done today. Log it again?`)) return;
+    const xp = await logHabit(habit);
+    toast(`${habit.name} done. +${xp} XP`);
   };
 
-  const quickLogMetric = async () => {
-    const metric = data.metricDefinitions.find((item) => item.quickLogEnabled && item.name === 'Water intake') ?? data.metricDefinitions[0];
-    if (!metric) return;
-    await db.metricLogs.add({
-      id: uuid('ml_'),
-      metricId: metric.id,
-      timestamp: new Date().toISOString(),
-      date: today,
-      value: metric.name === 'Water intake' ? 1 : Number(metric.defaultValue ?? 1),
-      note: 'Quick logged from dashboard',
-      tags: ['quick-log'],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    await addXP(8, 'metric', metric.id, `Logged ${metric.name}`);
-    await updateStats({ metricsLogged: (data.stats?.metricsLogged ?? 0) + 1 });
-    toast(`${metric.name} logged.`);
+  const claim = async (claimId: string, xp: number, title: string, kind: 'quest' | 'perfect' = 'quest') => {
+    const result = await claimQuest(claimId, xp, title);
+    if (result.claimed && data.settings?.soundEnabled) playChime(kind === 'perfect' ? 'level' : 'quest');
+    toast(result.message, result.claimed ? 'success' : 'info');
   };
 
-  const activityDates = new Set([
-    ...data.habitCompletions.filter(c => !c.skipped).map(c => c.date),
-    ...data.timeEntries.map(t => dateKey(t.startTime)),
-    ...data.metricLogs.map(m => m.date),
-    ...data.todoItems.flatMap(t => t.completedAt ? [dateKey(t.completedAt)] : []),
-    ...data.timetableBlocks.filter(t => t.status === 'completed').map(t => t.date),
-  ]);
-  const days = lastNDays(28);
-  const activeWeeks = days.slice(-7).filter(day => activityDates.has(day)).length;
-  const activeToday = todayCompletions.length + todayTime.length + todayMetrics.length + completedTodos.length + completedBlocks.length > 0;
+  const streakLine = streak.activeToday
+    ? `Today counts. ${streak.current} day${streak.current === 1 ? '' : 's'} and going.`
+    : streak.current > 0
+      ? streak.freezes
+        ? `Log anything today to keep your ${streak.current}-day streak. A freeze covers you if you miss.`
+        : `Log anything today to keep your ${streak.current}-day streak.`
+      : 'Log anything today to start a streak.';
 
   return (
-    <motion.main className="page-grid today-dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-      <section className="dashboard-hero panel">
-        <div>
-          <p className="micro">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
-          <h2>Track your life. Level it up.</h2>
-          <p>Build honest feedback loops across habits, focus, body signals, goals, and the everyday stuff that quietly matters.</p>
-        </div>
-        <XPBar totalXP={data.stats.totalXP} />
-      </section>
+    <motion.main className="page today" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+      <div className="today-grid">
+        <div className="today-main">
+          <section className="card day-card">
+            <ProgressRing value={dayPct} size={108} stroke={10} label={`${dayPct}% of today done`}>
+              <strong>{dayPct}%</strong>
+              <span>today</span>
+            </ProgressRing>
+            <div className="day-copy">
+              <h2>{totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
+              <p>{streakLine}</p>
+              <div className="day-facts">
+                <span><b>{xpToday}</b> XP today</span>
+                <span><b>{doneHabitIds.size}</b>/{activeHabits.length} habits</span>
+                <span><b>{Math.round((minutesToday / 60) * 10) / 10}</b> h tracked</span>
+              </div>
+            </div>
+            <div className="day-actions">
+              <Link className="btn primary" to="/app/focus"><Brain size={16} /> Start focus</Link>
+              <Link className="btn" to="/app/time"><Timer size={16} /> Timer</Link>
+            </div>
+          </section>
 
-      <section className="panel span-2 consistency-card">
-        <div className="panel-title"><div><p className="micro">Your momentum</p><h3>Small wins add up</h3><p>{activeWeeks} of the last 7 days with activity. Rest days are welcome.</p></div><Link className="btn small ghost" to="/app/calendar">Calendar</Link></div>
-        <div className="momentum-days" role="group" aria-label="Activity during the past 28 days">
-          {days.map(day => <span key={day} className={['momentum-day', activityDates.has(day) ? 'recorded' : '', day === today ? 'today' : ''].join(' ')} title={day + (activityDates.has(day) ? ': activity logged' : ': no activity logged')} aria-label={day + (activityDates.has(day) ? ': activity logged' : ': no activity logged')}>{Number(day.slice(-2))}</span>)}
+          <section className="card">
+            <header className="card-head">
+              <h2>Habits</h2>
+              <span className="count">{doneHabitIds.size} of {activeHabits.length}</span>
+              <Link className="link" to="/app/habits">Manage <ChevronRight size={15} /></Link>
+            </header>
+            {orderedHabits.length ? (
+              <ul className="list">
+                {orderedHabits.slice(0, 10).map((habit) => {
+                  const done = doneHabitIds.has(habit.id);
+                  const skipped = !done && skippedHabitIds.has(habit.id);
+                  const habitStreak = streakForHabit(habit, data.habitCompletions).current;
+                  return (
+                    <li key={habit.id} className={`row ${done ? 'is-done' : ''} ${skipped ? 'is-skipped' : ''}`}>
+                      <span className="row-icon" style={{ color: habit.color }}><Icon name={habit.icon} size={18} /></span>
+                      <span className="row-main">
+                        <strong>{habit.name}</strong>
+                        <small>
+                          {skipped ? 'Skipped today' : `${habit.targetCount} ${habit.unit}`}
+                          {habitStreak > 1 ? <span className="row-streak"> · {habitStreak} day streak</span> : null}
+                        </small>
+                      </span>
+                      <span className="row-xp">+{habit.xpReward}</span>
+                      <button className={`check ${done ? 'on' : ''}`} onClick={() => doHabit(habit)} aria-label={done ? `${habit.name} done. Log again` : `Complete ${habit.name}`}>
+                        <Check size={18} strokeWidth={3} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <Empty text="No active habits yet." to="/app/habits" action="Add a habit" />
+            )}
+          </section>
+
+          <section className="card">
+            <header className="card-head">
+              <h2>Plan for today</h2>
+              <span className="count">{planDone} of {planItems}</span>
+              <Link className="link" to="/app/planner">Planner <ChevronRight size={15} /></Link>
+            </header>
+            {planItems ? (
+              <ul className="list">
+                {todayBlocks.map((block) => {
+                  const done = block.status === 'completed';
+                  return (
+                    <li key={block.id} className={`row ${done ? 'is-done' : ''} ${block.status === 'skipped' ? 'is-skipped' : ''}`}>
+                      <span className="row-time">{block.startTime}</span>
+                      <span className="row-main">
+                        <strong>{block.title}</strong>
+                        <small>{block.startTime} to {block.endTime}{block.status === 'skipped' ? ' · skipped' : ''}</small>
+                      </span>
+                      <span className="row-xp">+{block.xpReward}</span>
+                      <button
+                        className={`check ${done ? 'on' : ''}`}
+                        disabled={block.status !== 'planned'}
+                        onClick={async () => toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`)}
+                        aria-label={done ? `${block.title} done` : `Complete ${block.title}`}
+                      >
+                        <Check size={18} strokeWidth={3} />
+                      </button>
+                    </li>
+                  );
+                })}
+                {todayTodos.map((todo) => {
+                  const done = todo.status === 'completed';
+                  return (
+                    <li key={todo.id} className={`row ${done ? 'is-done' : ''}`}>
+                      <span className={`row-flag p-${todo.priority}`} aria-hidden="true" />
+                      <span className="row-main">
+                        <strong>{todo.title}</strong>
+                        <small>
+                          {todo.checklist.length ? `${todo.completedChecklist.length}/${todo.checklist.length} steps · ` : ''}
+                          {todo.priority === 'normal' ? 'To-do' : `${todo.priority[0].toUpperCase()}${todo.priority.slice(1)} priority`}
+                        </small>
+                      </span>
+                      <span className="row-xp">+{todo.xpReward}</span>
+                      <button
+                        className={`check ${done ? 'on' : ''}`}
+                        disabled={done}
+                        onClick={async () => toast(`${todo.title} done. +${await completeTodo(todo)} XP`)}
+                        aria-label={done ? `${todo.title} done` : `Complete ${todo.title}`}
+                      >
+                        <Check size={18} strokeWidth={3} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <Empty text="No blocks or to-dos for today." to="/app/planner" action="Plan the day" />
+            )}
+          </section>
+
+          {tapMetrics.length ? (
+            <section className="card">
+              <header className="card-head">
+                <h2>Quick log</h2>
+                <Link className="link" to="/app/metrics">All metrics <ChevronRight size={15} /></Link>
+              </header>
+              <div className="tap-grid">
+                {tapMetrics.map((metric) => {
+                  const todayTotal = data.metricLogs
+                    .filter((l) => l.metricId === metric.id && l.date === today)
+                    .reduce((s, l) => s + (Number(l.value) || 0), 0);
+                  return (
+                    <button
+                      key={metric.id}
+                      className="tap"
+                      onClick={async () => toast(`${metric.name} logged. +${await logMetric(metric, 1, 'Quick logged from Today')} XP`)}
+                    >
+                      <span className="tap-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
+                      <span className="tap-text">
+                        <strong>{metric.name}</strong>
+                        <small><b>{todayTotal}</b> {metric.unit} today</small>
+                      </span>
+                      <Plus size={18} className="tap-plus" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
         </div>
-        <p className="micro momentum-caption"><span>Past 28 days</span><span><i/> Activity logged</span></p>
-      </section>
-      <div className="stat-grid">
-        <StatCard title="XP today" value={xpToday} detail="Earned from real actions" icon="Sparkles" tone="gold" />
-        <StatCard title="Habits done" value={`${activeHabitCount}/${activeHabits.length}`} detail="Active habits logged today" icon="Flame" tone="coral" />
-        <StatCard title="Time tracked" value={`${Math.round(todayTime.reduce((sum, entry) => sum + entry.durationMinutes, 0) / 60 * 10) / 10}h`} detail="Today" icon="Timer" tone="cyan" />
-        <StatCard title="Metrics logged" value={todayMetrics.length} detail="Private and local" icon="LineChart" tone="emerald" />
+
+        <aside className="today-aside">
+          <Link to="/app/achievements" className="card level-card">
+            <RankCrest level={level.level} size={56} />
+            <div className="level-copy">
+              <p className="eyebrow">{level.currentRank}</p>
+              <h2>Level {level.level}</h2>
+            </div>
+            <XPBar totalXP={data.stats.totalXP} />
+          </Link>
+
+          <section className="card">
+            <header className="card-head">
+              <h2>Daily quests</h2>
+              <span className="count">{questsDone} of {quests.length}</span>
+            </header>
+            {!progress.xpEnabled ? <p className="note">XP is turned off in Settings, so quests show progress only.</p> : null}
+            <ul className="quests">
+              {quests.map((quest) => (
+                <li key={quest.key} className={`quest ${quest.claimed ? 'claimed' : quest.done ? 'ready' : ''}`}>
+                  <span className="quest-icon"><Icon name={quest.icon} size={17} /></span>
+                  <span className="quest-main">
+                    <strong>{quest.title}</strong>
+                    <span className="bar"><span style={{ width: `${(quest.progress / quest.target) * 100}%` }} /></span>
+                  </span>
+                  {quest.claimed ? (
+                    <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
+                  ) : quest.done && progress.xpEnabled ? (
+                    <button className="btn small xp" onClick={() => claim(quest.claimId, quest.xp, quest.title)}>Claim {quest.xp}</button>
+                  ) : (
+                    <span className="quest-state">{quest.progress}/{quest.target}</span>
+                  )}
+                </li>
+              ))}
+              <li className={`quest bonus ${perfect.claimed ? 'claimed' : perfect.ready ? 'ready' : ''}`}>
+                <span className="quest-icon"><Gift size={17} /></span>
+                <span className="quest-main">
+                  <strong>Perfect day</strong>
+                  <small>Finish all three for a bonus</small>
+                </span>
+                {perfect.claimed ? (
+                  <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
+                ) : perfect.ready && progress.xpEnabled ? (
+                  <button className="btn small xp" onClick={() => claim(perfect.claimId, perfect.xp, 'Perfect day', 'perfect')}>Claim {perfect.xp}</button>
+                ) : (
+                  <span className="quest-state">+{perfect.xp}</span>
+                )}
+              </li>
+            </ul>
+            <div className={`weekly ${weekly.claimed ? 'claimed' : ''}`}>
+              <div>
+                <p className="eyebrow">This week</p>
+                <strong>{weekly.title}</strong>
+              </div>
+              {weekly.claimed ? (
+                <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
+              ) : weekly.done && progress.xpEnabled ? (
+                <button className="btn small xp" onClick={() => claim(weekly.claimId, weekly.xp, weekly.title)}>Claim {weekly.xp}</button>
+              ) : (
+                <span className="quest-state">{weekly.progress}/{weekly.target}</span>
+              )}
+            </div>
+          </section>
+
+          <section className="card streak-card">
+            <header className="card-head">
+              <h2>Streak</h2>
+              {streak.freezes ? <span className="freeze-pill" title="A freeze covers one missed day"><Snowflake size={13} /> {streak.freezes} freeze{streak.freezes > 1 ? 's' : ''}</span> : null}
+            </header>
+            <div className="streak-hero">
+              <span className={`flame ${streak.activeToday ? 'lit' : ''}`}><FlameMark /></span>
+              <div>
+                <strong>{streak.current}</strong>
+                <span>day{streak.current === 1 ? '' : 's'} · best {streak.best}</span>
+              </div>
+            </div>
+            <div className="week-dots" role="list" aria-label="This week">
+              {streak.weekDays.map((d) => (
+                <span
+                  key={d.date}
+                  role="listitem"
+                  className={`wd ${d.active ? 'on' : ''} ${d.frozen ? 'frozen' : ''} ${d.isToday ? 'today' : ''} ${d.future ? 'future' : ''}`}
+                  aria-label={`${d.date}${d.active ? ': active' : d.frozen ? ': covered by a freeze' : ''}`}
+                >
+                  <i>{d.frozen ? <Snowflake size={11} /> : d.active ? <Check size={11} strokeWidth={3.5} /> : null}</i>
+                  <small>{new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</small>
+                </span>
+              ))}
+            </div>
+            <p className="note">You earn a freeze for every 7 active days, up to 2. Rest days are fine.</p>
+          </section>
+
+          <section className="card">
+            <header className="card-head">
+              <h2>XP this week</h2>
+              <span className="count">{series.reduce((s, d) => s + d.xp, 0).toLocaleString()} XP</span>
+            </header>
+            <div className="chart-sm">
+              <ResponsiveContainer width="100%" height={140}>
+                <BarChart data={series} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: 'var(--text-3)' }} />
+                  <Tooltip cursor={{ fill: 'var(--surface-2)' }} contentStyle={tooltipStyle} formatter={(value) => [`${value} XP`, 'Earned']} labelFormatter={(_, payload) => payload?.[0]?.payload?.date ?? ''} />
+                  <Bar dataKey="xp" fill="var(--accent)" radius={[6, 6, 2, 2]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+        </aside>
       </div>
-
-      <section className="panel span-2">
-        <div className="panel-title">
-          <div><h3>Today’s habits</h3><p>One tap, small win, XP lands.</p></div>
-          <Link className="btn small ghost" to="/app/habits"><Plus size={16} /> Manage</Link>
-        </div>
-        <div className="habit-list compact">
-          {dueHabits.map((habit) => {
-            const complete = todayCompletions.some((completion) => completion.habitId === habit.id);
-            return (
-              <button key={habit.id} className={`habit-row ${complete ? 'complete' : ''}`} onClick={() => completeHabit(habit.id)}>
-                <span className="habit-icon" style={{ background: habit.color }}><Icon name={habit.icon} size={18} /></span>
-                <span><strong>{habit.name}</strong><small>{habit.targetCount} {habit.unit} · {habit.xpReward} XP</small></span>
-                <span>{complete ? 'Done' : 'Complete'}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><div><h3>Quick actions</h3><p>Fast logs for low-friction tracking.</p></div></div>
-        <div className="action-grid">
-          <Link className="quick-action" to="/app/time"><Timer /> Start timer</Link>
-          <Link className="quick-action" to="/app/planner"><ListChecks /> Plan day</Link>
-          <button className="quick-action" onClick={() => dueHabits[0] && completeHabit(dueHabits[0].id)}><CalendarCheck /> Complete habit</button>
-          <button className="quick-action" onClick={quickLogMetric}><Plus /> Log metric</button>
-          <Link className="quick-action" to="/app/reports"><FileText /> Generate report</Link>
-          <Link className="quick-action" to="/app/metrics"><NotebookPen /> Add journal note</Link>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-title">
-          <div><h3>Today planner</h3><p>Timetable blocks and to-do quests.</p></div>
-          <Link className="btn small ghost" to="/app/planner">Open</Link>
-        </div>
-        <div className="planner-mini-list">
-          <div className="planner-mini-score">
-            <strong>{completedTodos.length + completedBlocks.length}</strong>
-            <span>planner wins</span>
-          </div>
-          {todayBlocks.slice(0, 3).map((block) => (
-            <Link key={block.id} className={`mini-plan-item ${block.status}`} to="/app/planner">
-              <span>{block.startTime}</span>
-              <strong>{block.title}</strong>
-            </Link>
-          ))}
-          {!todayBlocks.length && todayTodos.slice(0, 3).map((todo) => (
-            <Link key={todo.id} className={`mini-plan-item ${todo.status}`} to="/app/planner">
-              <span>{todo.priority}</span>
-              <strong>{todo.title}</strong>
-            </Link>
-          ))}
-          {!todayBlocks.length && !todayTodos.length ? <EmptyMini text="No timetable or to-dos today. Add one small quest." /> : null}
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><div><h3>Weekly progress</h3><p>Habits, time, metrics, and XP.</p></div></div>
-        <ResponsiveContainer width="100%" height={230}>
-          <AreaChart data={series}>
-            <defs>
-              <linearGradient id="xpGradient" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#6d5dfc" stopOpacity={0.55} />
-                <stop offset="100%" stopColor="#6d5dfc" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip />
-            <Area dataKey="xp" stroke="#6d5dfc" fill="url(#xpGradient)" />
-            <Area dataKey="habits" stroke="#f97316" fill="#f9731622" />
-          </AreaChart>
-        </ResponsiveContainer>
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><div><h3>Time by category</h3><p>Today’s tracked focus spread.</p></div></div>
-        {byCategory.length ? (
-          <ResponsiveContainer width="100%" height={230}>
-            <PieChart>
-              <Pie data={byCategory} dataKey="minutes" nameKey="name" innerRadius={54} outerRadius={86} paddingAngle={4}>
-                {byCategory.map((entry) => <Cell key={entry.id} fill={entry.color} />)}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-        ) : <EmptyMini text="Start a timer and this chart wakes up." />}
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><div><h3>Life metrics today</h3><p>Normal, private, useful.</p></div><Link className="btn small ghost" to="/app/metrics">Open</Link></div>
-        <div className="metric-pills">
-          {todayMetrics.slice(0, 8).map((log) => {
-            const metric = data.metricDefinitions.find((item) => item.id === log.metricId);
-            return <span key={log.id}>{metric?.name}: <strong>{String(log.value)} {metric?.unit}</strong></span>;
-          })}
-          {!todayMetrics.length ? <EmptyMini text="No metrics today. Mood, water, sleep, poop, all fair game." /> : null}
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><div><h3>Today’s quest</h3><p>Optional motivation, adjustable in Settings.</p></div></div>
-        <div className="quest-card">
-          <Sparkles />
-          <div>
-            <strong>{data.quests.find((quest) => quest.type === 'daily')?.title ?? 'Log one meaningful action'}</strong>
-            <span>{data.quests.find((quest) => quest.type === 'daily')?.description ?? 'Log something meaningful when you are ready.'}</span>
-          </div>
-        </div>
-        <div className={`quest-card ${activeToday ? 'success' : ''}`}>
-          <Flame />
-          <div>
-            <strong>{activeToday ? 'Today’s activity recorded' : 'A fresh opportunity'}</strong>
-            <span>{activeToday ? 'You already made today count.' : 'There is no penalty for taking a day off.'}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="panel span-2">
-        <div className="panel-title"><div><h3>Helpful insights</h3><p>No causality overclaims, just pattern clues.</p></div></div>
-        <div className="insight-grid">
-          <article><strong>What you’ve been consistent with</strong><p>{todayCompletions[0] ? `${data.habits.find((habit) => habit.id === todayCompletions[0].habitId)?.name} is already checked today.` : 'Complete a habit and LifeXP will highlight consistency.'}</p></article>
-          <article><strong>What needs attention</strong><p>{dueHabits.find((habit) => !todayCompletions.some((completion) => completion.habitId === habit.id))?.name ?? 'Nothing urgent. Nice.'}</p></article>
-          <article><strong>Week comparison</strong><p>{compareThisWeekLastWeek(data.timeEntries)}</p></article>
-          <article><strong>Most active category</strong><p>{byCategory[0] ? `${byCategory[0].name} leads today with ${byCategory[0].hours} hours.` : 'Track time and your category balance appears here.'}</p></article>
-        </div>
-      </section>
-
-      <section className="panel span-2">
-        <div className="panel-title"><div><h3>Last 7 days activity</h3><p>Fast scan of your personal data trail.</p></div></div>
-        <ResponsiveContainer width="100%" height={240}>
-          <BarChart data={series}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip />
-            <Bar dataKey="time" fill="#06b6d4" radius={[8, 8, 0, 0]} />
-            <Bar dataKey="metrics" fill="#22c55e" radius={[8, 8, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </section>
     </motion.main>
   );
 }
 
-function EmptyMini({ text }: { text: string }) {
-  return <div className="empty-mini">{text}</div>;
+function FlameMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
+      <path d="M12 2.5c.6 3-1.2 4.6-2.6 6.2C8 10.3 7 11.8 7 14a5 5 0 0 0 10 0c0-2.1-.9-3.6-1.9-4.8-.3 1.2-1 2-2 2.3.5-3.3-.1-6.4-1.1-9Z" fill="currentColor" />
+      <path d="M12 21a3 3 0 0 1-3-3c0-1.5 1-2.4 1.8-3.3.2 1 .8 1.6 1.6 1.8-.1-1 .3-2 .9-2.7.9 1 1.7 2.2 1.7 4.2a3 3 0 0 1-3 3Z" fill="#fff" opacity=".55" />
+    </svg>
+  );
+}
+
+function Empty({ text, to, action }: { text: string; to: string; action: string }) {
+  return (
+    <div className="empty">
+      <p>{text}</p>
+      <Link className="btn small" to={to}><Plus size={15} /> {action}</Link>
+    </div>
+  );
 }
