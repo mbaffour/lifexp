@@ -4,6 +4,7 @@ import { useProgress } from '../hooks/useProgress';
 import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
 import { NextUpRow } from '../components/NextUpRow';
+import { medalArt } from '../utils/art';
 import { RankCrest } from '../components/RankCrest';
 import { XPBar } from '../components/XPBar';
 import { plural, unitFor } from '../utils/format';
@@ -25,7 +26,7 @@ export function Achievements() {
   return (
     <main className="page">
       <section className="card hero-progress">
-        <RankCrest level={level.level} size={88} />
+        <RankCrest level={level.level} size={104} />
         <div className="hero-progress-copy">
           <p className="eyebrow">{level.currentRank}</p>
           <h2>Level {level.level}</h2>
@@ -65,7 +66,7 @@ export function Achievements() {
             return (
               <li key={rank} className={`${reached ? 'reached' : ''} ${currentRank ? 'current' : ''}`}>
                 <span className="road-crest" style={{ color: rankColors[index] }}>
-                  {reached ? <RankCrest level={startLevel} size={36} title={`${rank}, from level ${startLevel}`} /> : <Lock size={16} />}
+                  {reached ? <RankCrest level={startLevel} size={44} title={`${rank}, from level ${startLevel}`} /> : <Lock size={16} />}
                 </span>
                 <strong>{rank}</strong>
                 <small>Level {startLevel}</small>
@@ -84,7 +85,7 @@ export function Achievements() {
             const pct = next ? Math.min(100, ((track.value - floor) / (next - floor)) * 100) : 100;
             return (
               <article key={track.id} className={`mastery tier-${track.tier}`}>
-                <span className="medal-sm"><Icon name={track.icon} size={20} /></span>
+                <span className={`medal-sm ${track.tier >= 0 ? `medal-art tone-${track.tier}` : ''}`} style={track.tier >= 0 ? { backgroundImage: `url(${medalArt(track.tier)})` } : undefined}><Icon name={track.icon} size={20} /></span>
                 <div>
                   <strong>{track.name}</strong>
                   <small>{track.tier >= 0 ? TIERS[track.tier] : 'Not started'} · {track.value.toLocaleString()} {track.unit}</small>

@@ -566,22 +566,30 @@ a.level-card { display: grid; grid-template-columns: auto 1fr; gap: 14px 14px; a
 .award.unlocked .medal-sm { background: var(--xp-soft); color: var(--xp-ink); }
 .award:not(.unlocked) { background: transparent; }
 .award:not(.unlocked) strong { color: var(--text-2); }
-.mastery.tier-0 .medal-sm { background: rgba(176, 118, 63, 0.15); color: #b0763f; }
-.mastery.tier-1 .medal-sm { background: rgba(142, 154, 168, 0.2); color: #7d8896; }
-.mastery.tier-2 .medal-sm { background: rgba(212, 160, 23, 0.18); color: #c08f0b; }
-.mastery.tier-3 .medal-sm { background: rgba(80, 165, 190, 0.18); color: #3f93ab; }
 .pips { display: grid; gap: 4px; align-content: start; padding-top: 4px; }
 .pips i { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
 .pips i.on.t0 { background: #b0763f; }
 .pips i.on.t1 { background: #8e9aa8; }
 .pips i.on.t2 { background: #d4a017; }
 .pips i.on.t3 { background: #50a5be; }
-.rank-crest { display: block; flex: none; }
+.rank-crest { position: relative; flex: none; display: block; width: var(--crest); height: var(--crest); font-size: var(--crest); line-height: 1; }
+.rank-crest img { display: block; width: 100%; height: 100%; }
+.rank-crest .crest-load { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.rank-crest > i { position: absolute; inset: 0; background-size: 2000% 100%; animation: crest-spin 1.1s steps(19) forwards; }
+.rank-crest.spin > img { visibility: hidden; }
+.rank-crest > b { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 0.32em; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-shadow: 0 0.04em 0.1em rgb(0 0 0 / 0.55); }
+.rank-crest.wait > b, .rank-crest.spin > b { opacity: 0; }
+@keyframes crest-spin { from { background-position: 0 0; } to { background-position: 100% 0; } }
+.medal.medal-art, .medal-sm.medal-art { border-radius: 0; background: center / contain no-repeat; box-shadow: none; }
+.medal.medal-art { width: 140px; height: 140px; }
+.medal-sm.medal-art { width: 50px; height: 50px; margin: -4px; }
+.mastery .medal-art.tone-0, .medal-art.tone-0 { color: #4a2209; } .mastery .medal-art.tone-1, .medal-art.tone-1 { color: #323a47; }
+.mastery .medal-art.tone-2, .medal-art.tone-2 { color: #573a02; } .mastery .medal-art.tone-3, .medal-art.tone-3 { color: #12504b; }
 
 /* ---------- Celebration ---------- */
 .celebrate-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(8, 8, 14, 0.5); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 16px; }
 .celebrate-card { width: min(380px, 100%); background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 26px 22px 20px; text-align: center; box-shadow: var(--shadow-lg); display: grid; justify-items: center; gap: 6px; }
-.celebrate-art { position: relative; height: 112px; width: 100%; display: grid; place-items: center; margin-bottom: 6px; }
+.celebrate-art { position: relative; height: 144px; width: 100%; display: grid; place-items: center; margin-bottom: 6px; }
 .celebrate-card h2 { font-size: 1.45rem; font-weight: 750; letter-spacing: -0.02em; }
 .celebrate-sub { color: var(--text-2); font-size: 0.92rem; }
 .celebrate-also { list-style: none; margin: 8px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 4px; width: 100%; color: var(--text-2); font-size: 0.86rem; }
@@ -871,7 +879,7 @@ pre { white-space: pre-wrap; word-break: break-word; background: var(--surface-2
   .span-2 { grid-column: auto; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-progress { grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
-  .hero-progress .rank-crest { width: 64px; height: 64px; }
+  .hero-progress .rank-crest { --crest: 80px !important; }
   .hero-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tap-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .timer-inputs { flex-direction: column; }

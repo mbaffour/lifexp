@@ -5,6 +5,7 @@ import type { Progress } from '../hooks/useProgress';
 import { FLAMES, reachedTierIds, TIERS } from '../utils/progression';
 import { ranks, rankIndexForLevel } from '../utils/gamification';
 import { buzz, playChime } from '../utils/sound';
+import { medalArt } from '../utils/art';
 import { RankCrest } from './RankCrest';
 import { FlameMark } from './FlameMark';
 import { Icon } from './Icon';
@@ -17,6 +18,7 @@ interface Moment {
   kind: 'level' | 'award' | 'tier' | 'flame';
   flame?: { id: string; index: number };
   level?: number;
+  tier?: number;
   title: string;
   subtitle: string;
   icon?: string;
@@ -111,6 +113,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     } else {
       next = {
         kind: 'tier',
+        tier: Math.max(...newTiers.map((id) => Number(id.split(':')[1]))),
         icon: progress.tracks.find((t) => t.id === newTiers[0].split(':')[0])?.icon,
         title: tierLabels.length === 1 ? tierLabels[0] : `${tierLabels.length} mastery tiers reached`,
         subtitle: 'Mastery tiers grow with everything you log.',
@@ -174,15 +177,15 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
           ) : null}
           {moment.kind === 'level' && moment.level ? (
             <motion.div initial={{ rotate: -8, scale: 0.6 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
-              <RankCrest level={moment.level} size={96} />
+              <RankCrest level={moment.level} size={136} spin />
             </motion.div>
           ) : moment.flame ? (
             <motion.span className={`flame flame-xl lit flame-${moment.flame.id}`} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
               <FlameMark stage={moment.flame.index} size={60} />
             </motion.span>
           ) : (
-            <motion.span className={`medal medal-${moment.kind}`} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
-              <Icon name={moment.icon ?? 'Award'} size={40} />
+            <motion.span className={`medal medal-art tone-${moment.tier ?? 2}`} style={{ backgroundImage: `url(${medalArt(moment.tier ?? 2)})` }} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
+              <Icon name={moment.icon ?? 'Award'} size={46} />
             </motion.span>
           )}
         </div>

@@ -1,19 +1,20 @@
-import { getLevelInfo, rankColors, rankIndexForLevel, ranks } from '../utils/gamification';
+import { useState, type CSSProperties } from 'react';
+import { getLevelInfo, rankIndexForLevel, ranks } from '../utils/gamification';
+import { crestArt, crestSpin } from '../utils/art';
 
-/** The level as a faceted crest, coloured by rank. */
-export function RankCrest({ level, size = 56, title }: { level: number; size?: number; title?: string }) {
+/** The level on its rank's crest, a 3D model rendered in Blender (see tools/art). */
+export function RankCrest({ level, size = 56, title, spin = false }: { level: number; size?: number; title?: string; spin?: boolean }) {
   const index = rankIndexForLevel(level);
-  const color = rankColors[index];
   const label = title ?? `Level ${level}, ${ranks[index]}`;
+  // The still crest is always underneath, so a spin that cannot load leaves it in place.
+  const [phase, setPhase] = useState<'wait' | 'spin' | 'rest'>(() => (spin && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'wait' : 'rest'));
   return (
-    <svg className="rank-crest" viewBox="0 0 64 64" width={size} height={size} role="img" aria-label={label}>
-      <path d="M32 2.5 58 17v30L32 61.5 6 47V17Z" fill={color} />
-      <path d="M32 2.5 58 17 32 32 6 17Z" fill="#fff" opacity=".16" />
-      <path d="M32 9.5 51.5 20.5v23L32 54.5 12.5 43.5v-23Z" fill="none" stroke="#fff" strokeOpacity=".38" strokeWidth="1.5" />
-      <text x="32" y="39" textAnchor="middle" fontSize={level > 99 ? 15 : 19} fontWeight="750" fill="#fff" style={{ fontVariantNumeric: 'tabular-nums' }}>
-        {level}
-      </text>
-    </svg>
+    <span className={`rank-crest ${phase}`} style={{ '--crest': `${size}px` } as CSSProperties} role="img" aria-label={label}>
+      <img src={crestArt(index)} alt="" width={320} height={320} />
+      {phase !== 'rest' ? <img className="crest-load" src={crestSpin(index)} alt="" onLoad={() => setPhase((now) => (now === 'wait' ? 'spin' : now))} onError={() => setPhase('rest')} /> : null}
+      {phase === 'spin' ? <i style={{ backgroundImage: `url(${crestSpin(index)})` }} onAnimationEnd={() => setPhase('rest')} /> : null}
+      <b style={level > 99 ? { fontSize: '0.24em' } : undefined}>{level}</b>
+    </span>
   );
 }
 

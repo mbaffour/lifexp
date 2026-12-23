@@ -61,3 +61,10 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 - Point, tap or use the arrow keys to read a value. It shows in the figure above the chart, always in the same place.
 - The dashed line is the average. No gradients, glow or second y-axis. Reduced motion turns the drawing-in off.
 - Ideas came from looking at evilcharts.com, beui.dev, uiarc.dev and bencho.dev. No code from those sites is included.
+
+## 3D art
+
+- 3D is for rewards only: rank crests and earned medals. Charts, buttons and icons stay flat.
+- Rendered in Blender by `tools/art/`. Transparent, no shadow, and readable in light and dark.
+- A spin plays once, on a new rank or level, and lands on the still image. With reduced motion, or if the frames cannot load, only the still shows.
+- The level number is live text over the crest, never part of the picture.
