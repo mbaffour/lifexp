@@ -247,8 +247,8 @@ export async function editMetricLog(log: MetricLog, { value, note = '', at = new
 const KG = 0.45359237;
 /** Change the unit weight is kept in, and convert what is already logged. */
 export async function changeWeightUnit(to: WeightUnit) {
-  const metrics = await db.metricDefinitions.filter((metric) => /^(lbs?|kgs?)$/i.test(metric.unit) && metric.unit !== to).toArray();
-  await db.transaction('rw', db.metricDefinitions, db.metricLogs, db.settings, async () => {
+  return db.transaction('rw', db.metricDefinitions, db.metricLogs, db.settings, async () => {
+    const metrics = await db.metricDefinitions.filter((metric) => /^(lbs?|kgs?)$/i.test(metric.unit) && metric.unit !== to).toArray();
     await db.settings.update('settings', { weightUnit: to });
     for (const metric of metrics) {
       const from = /^k/i.test(metric.unit) ? 'kg' : 'lbs';
@@ -256,8 +256,8 @@ export async function changeWeightUnit(to: WeightUnit) {
       await db.metricDefinitions.update(metric.id, { unit: to, ...(metric.targetMax ? { targetMin: convert(metric.targetMax), targetMax: convert(metric.targetMax) } : {}) });
       await db.metricLogs.where('metricId').equals(metric.id).modify((log) => { if (Number.isFinite(Number(log.value)) && log.value !== '') log.value = convert(Number(log.value)); });
     }
+    return metrics.length;
   });
-  return metrics.length;
 }
 
 /** The metrics to offer on Today: what this person logs most, then the everyday ones. */

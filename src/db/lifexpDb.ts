@@ -37,6 +37,8 @@ import type {
 import { getLevelInfo } from '../utils/gamification';
 import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
 import { tellLocal } from '../utils/timer';
+import { addUp, baseNow } from '../sync/tidy';
+import { tracking, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
 
 export const APP_VERSION = '1.7.2';
 export const SCHEMA_VERSION = 3;
@@ -61,6 +63,9 @@ export class LifeXPDatabase extends Dexie {
   reports!: Table<ReportRecord, string>;
   dayNotes!: Table<DayNote, string>;
   rewards!: Table<Reward, string>;
+  /** Sync: this device's side of it, the other devices, and the changes still to be sent. */
+  syncState!: Table<SyncState | SyncDevice, string>;
+  outbox!: Table<Waiting, string>;
 
   constructor() {
     super('LifeXP');
@@ -103,6 +108,8 @@ export class LifeXPDatabase extends Dexie {
     // Only what is new needs naming. Every other table stays as it is.
     this.version(3).stores({ dayNotes: 'date' });
     this.version(4).stores({ rewards: 'id' });
+    this.version(5).stores({ syncState: 'id', outbox: 'key' });
+    this.use(tracking);
   }
 }
 
@@ -545,6 +552,9 @@ export function validateBackupPayload(payload: unknown): BackupPayload {
  * A backup from another device has its own ids, so merging it as it is would leave two of
  * everything. Records with the same name become the ones already here.
  */
+/** Settings for a device that joins a sync before it was ever set up. */
+export const makeSyncSettings = () => makeSettings(true);
+
 async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
   const ids = new Map<string, string>();
   const match = <T extends { id: string; name: string; updatedAt?: string }>(mine: T[], theirs: T[] = [], alike: (a: T, b: T) => boolean = () => true) => {
@@ -570,6 +580,7 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
   const mine = await db.achievements.toArray();
   const achievements = (payload.achievements ?? []).flatMap((row) => {
     const own = mine.find((item) => item.condition === row.condition && item.name === row.name);
+    if (own && own.id !== row.id) ids.set(row.id, own.id);
     return own ? [{ ...own, unlockedAt: own.unlockedAt ?? row.unlockedAt }] : [row];
   });
   // The same reward on both sides was taken as often as the two lists say together.
@@ -666,6 +677,11 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
       await db.userStats.put({ ...stats, coins: Math.max(0, stats.coins + Math.max(0, Math.floor((totalXP - stats.totalXP) / 10)) - Math.max(0, (await spent()) - spentBefore)), totalXP, currentLevel: level, currentRank, updatedAt: now() });
     }
   });
+  // With sync on, the totals are added up from the records, so what came before them goes along.
+  if (await db.syncState.get('sync')) {
+    if (mode === 'replace') await db.settings.update('settings', { syncBase: await baseNow() });
+    else await addUp();
+  }
   // Only once the new records are in: a failed restore changes nothing.
   if (mode === 'replace') forgetLocalState();
 }
