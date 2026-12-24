@@ -5,7 +5,9 @@ import { Download, FileJson, Printer } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { downloadBlob, toCsv } from '../utils/export';
+import { HealthReport } from '../components/HealthReport';
 import { sumTimeByCategory } from '../utils/analytics';
+import { allMarks, contextOf, isQuit, rateOf } from '../utils/habits';
 import { addDaysToKey, dateKey, prettyDate, todayKey } from '../utils/dates';
 import { useToast } from '../components/Toast';
 
@@ -22,8 +24,9 @@ export function Reports() {
     // Accept the two dates in either order.
     const [start, end] = isCustom ? [custom.start, custom.end].sort() : [addDaysToKey(todayKey(), 1 - preset), todayKey()];
     const days = isCustom ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : preset;
-    const activeHabits = data.habits.filter((habit) => habit.status === 'active').length;
-    const habits = data.habitCompletions.filter((item) => item.date >= start && item.date <= end && !item.skipped);
+    const ctx = contextOf(data), marks = allMarks(data.habits, data.habitCompletions);
+    const own = data.habits.filter((habit) => habit.status === 'active' && !isQuit(habit)).flatMap((habit) => { const rate = rateOf(habit, marks.get(habit.id)!, ctx, days, end); return rate ? [{ habit, rate }] : []; });
+    const asked = own.reduce((sum, item) => sum + item.rate.asked, 0), done = own.reduce((sum, item) => sum + item.rate.done, 0);
     const time = data.timeEntries.filter((item) => dateKey(item.startTime) >= start && dateKey(item.startTime) <= end);
     const metrics = data.metricLogs.filter((item) => item.date >= start && item.date <= end);
     const todos = data.todoItems.filter((item) => dateKey(item.createdAt) <= end && (item.dueDate ?? item.scheduledDate ?? dateKey(item.createdAt)) >= start);
@@ -37,7 +40,8 @@ export function Reports() {
       start,
       end,
       totalXP: xp.reduce((sum, item) => sum + item.amount, 0),
-      habitCompletionRate: activeHabits ? Math.min(100, Math.round((habits.length / (activeHabits * days)) * 100)) : 0,
+      habitCompletionRate: asked ? Math.round((done / asked) * 100) : 0,
+      habitSummary: own.map(({ habit, rate }) => `${habit.name}: ${rate.done} of ${rate.asked} (${rate.pct}%)`),
       timeMinutes: time.reduce((sum, item) => sum + item.durationMinutes, 0),
       todoCompletionRate: todos.length ? Math.round((completedTodos.length / todos.length) * 100) : 0,
       timetableCompletionRate: timetableBlocks.length ? Math.round((completedBlocks.length / timetableBlocks.length) * 100) : 0,
@@ -53,10 +57,12 @@ export function Reports() {
         return [`${subject.name}: ${amount(average, subject.unit)}${subject.way === 'measure' ? ' on average' : ` a day on average, ${amount(total, subject.unit)} in all`}`];
       }),
       achievements: data.achievements.filter((item) => item.unlockedAt && dateKey(item.unlockedAt) >= start && dateKey(item.unlockedAt) <= end),
-      weakSpots: data.habits.filter((habit) => !habits.some((completion) => completion.habitId === habit.id)).slice(0, 5).map((habit) => habit.name),
-      focus: categories[0]?.name ? `Keep investing in ${categories[0].name}, then pick one neglected habit to revive.` : 'Track one time block and one metric tomorrow.',
+      weakSpots: own.filter(({ rate }) => rate.pct < 50).sort((x, y) => x.rate.pct - y.rate.pct).slice(0, 5).map(({ habit }) => habit.name),
+      focus: categories[0]?.name ? `Most of your time went to ${categories[0].name}. Pick one habit to give a little more room next.` : 'Log one thing tomorrow. That is enough to start a picture.',
     };
   })();
+
+  if (range === 'health') return <HealthReport data={data} onBack={setRange} />;
 
   const saveReport = async () => {
     await db.reports.add({ id: uuid('report_'), title: report.title, rangeStart: report.start, rangeEnd: report.end, payload: report, createdAt: new Date().toISOString() });
@@ -68,7 +74,7 @@ export function Reports() {
       <section className="panel">
         <div className="panel-title">
           <div><h2>Build a report</h2><p>Daily, weekly, monthly or custom summaries to print or export.</p></div>
-          <select value={range} onChange={(e) => setRange(e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom date range</option></select>
+          <select value={range} onChange={(e) => setRange(e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom date range</option><option value="health">For a doctor</option></select>
         </div>
         {range === 'custom' ? (
           <div className="form-grid report-range">
@@ -95,6 +101,8 @@ export function Reports() {
           <div><span>To-do rate</span><strong>{report.todoCompletionRate}%</strong></div>
           <div><span>Timetable rate</span><strong>{report.timetableCompletionRate}%</strong></div>
         </div>
+        <h2>Habits</h2>
+        {report.habitSummary.length ? <ul>{report.habitSummary.map((line) => <li key={line}>{line}</li>)}</ul> : <p>No habits were due in this range.</p>}
         <h2>Time by category</h2>
         <ul>{report.categories.map((item) => <li key={item.id}>{item.name}: {item.hours}h</li>)}</ul>
         <h2>Top activities</h2>
@@ -103,8 +111,8 @@ export function Reports() {
         {report.metricSummary.length ? <ul>{report.metricSummary.map((line) => <li key={line}>{line}</li>)}</ul> : <p>Nothing logged in this range.</p>}
         <h2>Planner summary</h2>
         <p>{report.completedTodos} to-dos completed and {report.completedBlocks} timetable blocks checked off in this range.</p>
-        <h2>Weak spots</h2>
-        <p>{report.weakSpots.length ? report.weakSpots.join(', ') : 'No obvious weak spots in this range.'}</p>
+        <h2>Could use more room</h2>
+        <p>{report.weakSpots.length ? report.weakSpots.join(', ') : 'Nothing stands out. Every habit was done at least half the time.'}</p>
         <h2>Suggested focus</h2>
         <p>{report.focus}</p>
       </section>

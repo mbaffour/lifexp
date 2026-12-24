@@ -1,19 +1,62 @@
 import { useState } from 'react';
-import { Flame, ListChecks, ShieldCheck, Trophy } from 'lucide-react';
+import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
 import { db, initializeLifeXP } from '../db/lifexpDb';
+import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
+import { makeCategories, makeMetricDefinitions } from '../data/seed';
+import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
+import { keepStorage } from '../utils/backup';
+import { scheduleLabel } from '../utils/habits';
+import { targetLabel } from '../utils/format';
+
+const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', 'Stress', 'Water intake', 'Caffeine', 'Screen time', 'Money spent'];
 
 export function Setup() {
   const toast = useToast();
+  const [step, setStep] = useState<'hello' | 'pick'>('hello');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [seeds] = useState(() => { const categories = makeCategories(); return { categories, habits: [...HABIT_IDEAS, ...QUIT_IDEAS].map((idea) => makeHabit(idea, categories)), metrics: makeMetricDefinitions(categories).filter((metric) => EVERYDAY.includes(metric.name)).sort((a, b) => EVERYDAY.indexOf(a.name) - EVERYDAY.indexOf(b.name)) }; });
+  const [picked, setPicked] = useState(new Set(['Drink water', 'Exercise', 'Weight', 'Mood']));
+  const flip = (item: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(item)) next.add(item); return next; });
+  const habits = seeds.habits.filter((habit) => picked.has(habit.name));
+
   const start = async (mode: 'fresh' | 'demo') => {
     setBusy(true);
-    await initializeLifeXP(mode);
+    if (mode === 'demo') await initializeLifeXP('demo');
+    else await initializeLifeXP('fresh', seeds.categories, { habits, metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name) });
     if (name.trim()) await db.userProfile.update('local_profile', { displayName: name.trim(), updatedAt: new Date().toISOString() });
-    toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. Your first habit is one tap away.');
+    if (mode === 'fresh') void keepStorage();
+    toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };
+  const chip = (label: string, icon: string, color: string, hint?: string) => (
+    <button type="button" key={label} aria-pressed={picked.has(label)} onClick={() => flip(label)}>
+      {picked.has(label) ? <Check size={16} strokeWidth={3} /> : <Icon name={icon} size={16} style={{ color }} />}<span>{label}{hint ? <small>{hint}</small> : null}</span>
+    </button>
+  );
 
+  if (step === 'pick') {
+    const build = seeds.habits.filter((habit) => habit.kind !== 'quit'), breaking = seeds.habits.filter((habit) => habit.kind === 'quit');
+    return (
+      <main className="setup-screen">
+        <section className="setup-card picks">
+          <h1>What do you want to keep an eye on?</h1>
+          <p>Two or three is plenty. You can add your own, change these or drop them at any time.</p>
+          <h2>Habits to build</h2>
+          <div className="ideas" role="group" aria-label="Habits to build">{build.map((habit) => chip(habit.name, habit.icon, habit.color, habit.targetCount > 1 ? targetLabel(habit.targetCount, habit.unit) : scheduleLabel(habit)))}</div>
+          <h2>Habits to break</h2>
+          <div className="ideas" role="group" aria-label="Habits to break">{breaking.map((habit) => chip(habit.name, habit.icon, habit.color))}</div>
+          <h2>Things to measure</h2>
+          <div className="ideas" role="group" aria-label="Things to measure">{seeds.metrics.map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
+          {habits.length > 5 ? <p className="note" role="status">{habits.length} habits is a lot to begin with. People who start with a few tend to keep them.</p> : null}
+          <div className="setup-actions sticky">
+            <button className="btn primary lg" disabled={busy} onClick={() => start('fresh')}>{picked.size ? `Start with ${picked.size}` : 'Start empty'}</button>
+            <button className="btn ghost lg" disabled={busy} onClick={() => setStep('hello')}>Back</button>
+          </div>
+        </section>
+      </main>
+    );
+  }
   return (
     <main className="setup-screen">
       <section className="setup-card">
@@ -21,14 +64,14 @@ export function Setup() {
         <h1>Welcome to LifeXP</h1>
         <p>Habits, plans, time and the small numbers of your day, in one place that rewards you for showing up.</p>
         <ul className="setup-points">
-          <li><Flame size={18} /> Streaks that forgive a missed day</li>
-          <li><ListChecks size={18} /> Daily quests that change every day</li>
-          <li><Trophy size={18} /> Levels, ranks and awards that unlock as you go</li>
-          <li><ShieldCheck size={18} /> Everything stays in this browser</li>
+          <li><Flame size={18} /> Habits on your schedule, not only daily ones</li>
+          <li><Undo2 size={18} /> A missed day never sends you back to zero</li>
+          <li><HeartPulse size={18} /> Weight, mood, sleep, poops and anything else you count</li>
+          <li><ShieldCheck size={18} /> No account. Everything stays in this browser</li>
         </ul>
         <label className="setup-name">What should we call you?<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your first name (optional)" autoComplete="given-name" /></label>
         <div className="setup-actions">
-          <button className="btn primary lg" disabled={busy} onClick={() => start('fresh')}>Get started</button>
+          <button className="btn primary lg" disabled={busy} onClick={() => { setStep('pick'); window.scrollTo(0, 0); }}>Get started</button>
           <button className="btn ghost lg" disabled={busy} onClick={() => start('demo')}>Try it with sample data</button>
         </div>
       </section>

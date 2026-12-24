@@ -3,8 +3,9 @@
  * database and no React, so tools/test-insights.mjs can check them.
  */
 import { differenceInCalendarDays, getDay, parseISO } from 'date-fns';
-import type { Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
-import { addDaysToKey, dateKey, todayKey } from './dates';
+import type { DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
+import { addDaysToKey, dateKey, prettyTime, todayKey } from './dates';
+import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart } from './habits';
 import { unitFor } from './format';
 
 /**
@@ -28,6 +29,11 @@ export interface Subject {
   weight: boolean;
   stool: boolean;
   goal?: number;
+  /** Get to it, stay under it, or (for weight) head towards it. */
+  goalKind?: 'reach' | 'limit' | 'weight';
+  /** Set for habits, so rates and streaks follow the schedule. */
+  habit?: { habit: Habit; marks: HabitDays; ctx: HabitContext };
+  quit?: QuitInfo;
   path: string;
   /** Every day with a known value, oldest first. */
   days: DayPoint[];
@@ -40,6 +46,8 @@ export interface InsightData {
   habitCompletions: HabitCompletion[];
   metricDefinitions: MetricDefinition[];
   metricLogs: MetricLog[];
+  dayNotes?: DayNote[];
+  settings?: { weekStartsOn?: WeekStart };
 }
 
 const WEIGHT_UNIT = /^(lbs?|kgs?|st|stone)$/i;
@@ -79,6 +87,13 @@ const between = (from: string, to: string) => {
   return out;
 };
 
+function goalOf(metric: MetricDefinition, way: Way): Pick<Subject, 'goal' | 'goalKind'> {
+  if (WEIGHT_UNIT.test(metric.unit)) return metric.targetMax ? { goal: metric.targetMax, goalKind: 'weight' } : {};
+  if (way === 'measure') return {};
+  return metric.targetMax !== undefined ? { goal: metric.targetMax, goalKind: 'limit' } : metric.targetMin ? { goal: metric.targetMin, goalKind: 'reach' } : {};
+}
+export const goalMet = (subject: Subject, value: number) => (subject.goalKind === 'limit' ? value <= (subject.goal as number) : value >= (subject.goal as number));
+
 export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
   const logsBy = new Map<string, MetricLog[]>();
   const opened = new Set<string>();
@@ -102,7 +117,7 @@ export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
     const dates = way === 'event' && known.length ? between(known[0], today).filter((day) => byDay.has(day) || (day !== today && opened.has(day))) : known;
     return {
       id: metric.id, name: metric.name, icon: metric.icon, color: metric.color, unit: metric.unit, way, logs,
-      weight: WEIGHT_UNIT.test(metric.unit), stool: isStool(metric.name), goal: metric.targetMax, path: `/app/metrics/${metric.id}`,
+      weight: WEIGHT_UNIT.test(metric.unit), stool: isStool(metric.name), ...goalOf(metric, way), path: `/app/metrics/${metric.id}`,
       days: dates.map((date) => {
         const values = byDay.get(date) ?? [0];
         return { date, value: way === 'measure' ? mean(values) : values.reduce((sum, value) => sum + value, 0) };
@@ -110,21 +125,24 @@ export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
     };
   });
 
-  const doneBy = new Map<string, Map<string, boolean>>();
-  data.habitCompletions.forEach((row) => {
-    const own = doneBy.get(row.habitId) ?? new Map<string, boolean>();
-    own.set(row.date, own.get(row.date) || !row.skipped);
-    doneBy.set(row.habitId, own);
-  });
+  const ctx = contextOf(data, today), marksBy = allMarks(data.habits, data.habitCompletions);
+  const slips = data.habitCompletions.filter((row) => row.slip);
   const habits = data.habits.filter((habit) => habit.status !== 'archived').map((habit): Subject => {
-    const own = doneBy.get(habit.id) ?? new Map<string, boolean>();
-    const start = [dateKey(habit.createdAt), ...own.keys()].sort()[0];
-    // Skipped days are rests, so they are left out. Today counts only once it is done.
-    const dates = between(start, today).filter((day) => own.get(day) !== false && (day !== today || own.get(day)));
-    return {
-      id: habit.id, name: habit.name, icon: habit.icon, color: habit.color, unit: 'days', way: 'done', weight: false, stool: false, logs: [],
-      path: `/app/habits/${habit.id}`, days: dates.map((date) => ({ date, value: own.get(date) ? 1 : 0 })),
-    };
+    const marks = marksBy.get(habit.id) as HabitDays;
+    const base = { id: habit.id, name: habit.name, icon: habit.icon, color: habit.color, weight: false, stool: false, path: `/app/habits/${habit.id}`, habit: { habit, marks, ctx } };
+    if (isQuit(habit)) {
+      // Its records are slips, so it reads like something that happens and is better at 0.
+      const quit = quitInfo(habit, marks, today), start = quit.runs[0].from;
+      return {
+        ...base, unit: 'slips', way: 'event', quit, days: between(start, today).map((date) => ({ date, value: marks.get(date)?.slips ?? 0 })),
+        logs: slips.filter((row) => row.habitId === habit.id && row.date >= start).map((row): MetricLog => ({ id: row.id, metricId: habit.id, timestamp: row.completedAt ?? row.createdAt, date: row.date, value: 1, note: row.notes, tags: row.completedAt ? ['event'] : ['daily-summary'], createdAt: row.createdAt, updatedAt: row.createdAt })).sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+      };
+    }
+    // Days it was not asked for are left out unless it was done anyway. Flexible schedules ask for no day in particular, so every day counts here.
+    const start = [dateKey(habit.createdAt), ...marks.keys()].sort()[0];
+    const chosen = habit.frequency.type === 'specificDays' ? new Set(asked(habit, marks, ctx).map((row) => row.date)) : undefined;
+    const dates = between(start, today).filter((day) => marks.get(day)?.done || (day !== today && !marks.get(day)?.skipped && !ctx.off.has(day) && (!chosen || chosen.has(day))));
+    return { ...base, unit: 'days', way: 'done', logs: [], days: dates.map((date) => ({ date, value: marks.get(date)?.done ? 1 : 0 })) };
   });
   return [...metrics, ...habits];
 }
@@ -198,13 +216,6 @@ export function byWeekday(days: DayPoint[]) {
   return rows.map((values) => (values.length ? mean(values) : null));
 }
 
-/** Running and best streak. Days left out (skips, and today until it is done) do not break one. */
-export function streaks(days: DayPoint[]) {
-  let current = 0, best = 0;
-  days.forEach((day) => { current = day.value ? current + 1 : 0; best = Math.max(best, current); });
-  return { current, best };
-}
-
 export const STOOL_TYPES = ['Hard lumps', 'Lumpy log', 'Cracked log', 'Smooth', 'Soft blobs', 'Mushy', 'Liquid'];
 export const stoolType = (log: MetricLog) => Number(log.tags?.find((tag) => /^type:[1-7]$/.test(tag))?.slice(5)) || undefined;
 export function stoolCounts(logs: MetricLog[]) {
@@ -215,16 +226,23 @@ export function stoolCounts(logs: MetricLog[]) {
 
 /** The headline for one thing: today's count for what happens, the latest reading for what is measured. */
 export function headline(subject: Subject): { value: string; note: string } {
+  if (subject.habit && !subject.quit) {
+    const rate = rateOf(subject.habit.habit, subject.habit.marks, subject.habit.ctx, 30);
+    return rate ? { value: `${rate.pct}%`, note: `${rate.done} of ${rate.asked} in 30 days` } : { value: 'New', note: 'Tick it off once to start' };
+  }
   const recent = lastDays(subject.days, 30), latest = subject.days[subject.days.length - 1];
   if (!latest) return { value: 'Nothing yet', note: 'Log one to start' };
   const average = averageOf(fullDays(subject, recent));
-  if (subject.way === 'done') {
-    const done = recent.filter((day) => day.value).length;
-    return { value: recent.length ? `${Math.round((done / recent.length) * 100)}%` : '0%', note: `${done} of the last ${recent.length} days` };
-  }
+  if (subject.quit) return { value: `${subject.quit.days} ${unitFor(subject.quit.days, 'days')}`, note: subject.quit.slips ? `Since the last slip. Best ${subject.quit.best}` : 'No slips so far' };
   if (subject.way === 'event') {
     const today = latest.date === todayKey() ? latest.value : 0;
-    return { value: `${amount(today, subject.unit === 'times' ? '' : subject.unit)} today`, note: average === undefined ? '' : `${amount(average, '')} a day on average` };
+    const unit = subject.unit === 'times' ? '' : subject.unit;
+    if (subject.goal !== undefined) {
+      const over = today - subject.goal;
+      const left = subject.goalKind === 'limit' ? (over > 0 ? `${amount(over, '')} over your limit` : over === 0 ? 'At your limit' : `${amount(-over, '')} left before your limit`) : over >= 0 ? 'Goal met' : `${amount(-over, '')} to go`;
+      return { value: `${round(today)} of ${amount(subject.goal, unit)} today`, note: left };
+    }
+    return { value: `${amount(today, unit)} today`, note: average === undefined ? '' : `${amount(average, '')} a day on average` };
   }
   return { value: amount(latest.value, subject.unit), note: ago(latest.date) };
 }
@@ -238,6 +256,17 @@ const change = (now: number | undefined, before: number | undefined, unit: strin
 /** The numbers that matter for this kind of thing, for the chosen range. */
 export function statsFor(subject: Subject, range: number, today = todayKey()): Stat[] {
   const days = lastDays(subject.days, range, today);
+  if (subject.habit && !subject.quit) {
+    const { habit, marks, ctx } = subject.habit, streak = streakOf(habit, marks, ctx), rate = rateOf(habit, marks, ctx, range), strength = strengthOf(habit, marks, ctx).score;
+    const total = [...marks.values()].filter((mark) => mark.done).length, before = range ? rateOf(habit, marks, ctx, range, addDaysToKey(today, -range)) : undefined;
+    if (!total) return [];
+    return [
+      { label: 'Strength', value: `${strength}%`, note: 'A miss only dips it' },
+      ...(rate ? [{ label: 'Done', value: `${rate.pct}%`, note: before && before.asked >= 3 ? `${before.pct}% in the period before` : `${rate.done} of ${rate.asked}` }] : []),
+      { label: 'Streak', value: streakLabel(streak), note: streak.current && streak.current === streak.best ? 'Your best yet' : `Best ${streak.best}` },
+      { label: 'Times done', value: total.toLocaleString(), note: 'These never go away' },
+    ];
+  }
   if (!days.length) return [];
   const full = fullDays(subject, days, today), average = averageOf(full) as number;
   const earlier = range ? fullDays(subject, daysBefore(subject.days, range, today), today) : [];
@@ -245,12 +274,14 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
   const logs = subject.logs.filter((log) => !range || log.date > addDaysToKey(today, -range));
   const values = days.map((day) => day.value), latest = days[days.length - 1];
 
-  if (subject.way === 'done') {
-    const { current, best } = streaks(subject.days), done = values.filter(Boolean).length;
+  if (subject.quit) {
+    const { quit } = subject, slips = values.reduce((sum, value) => sum + value, 0), time = usualTime(logs);
     return [
-      { label: 'Done', value: `${Math.round((done / days.length) * 100)}%`, note: `${done} of ${days.length} days` },
-      { label: 'Streak', value: `${current} ${unitFor(current, 'days')}`, note: current && current === best ? 'Your best yet' : `Best ${best}` },
-      ...(before === undefined ? [] : [{ label: 'Period before', value: `${Math.round(before * 100)}%` }]),
+      { label: 'Days since', value: String(quit.days), note: quit.next ? `Next: ${milestoneName(quit.next)}` : 'Past every milestone' },
+      { label: 'Best run', value: `${quit.best} ${unitFor(quit.best, 'days')}`, note: quit.days && quit.days === quit.best ? 'This one' : undefined },
+      { label: 'Slips', value: String(slips), note: before === undefined ? 'In this range' : `${round(before * range)} in the period before` },
+      ...(quit.saved ? [{ label: 'Saved', value: quit.saved.toLocaleString(undefined, { maximumFractionDigits: 2 }), note: `Over ${quit.clean} days without` }] : []),
+      ...(time ? [{ label: 'Hardest time', value: time.name, note: time.note }] : []),
     ];
   }
   if (subject.way === 'measure') {
@@ -263,9 +294,11 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
       ...(subject.weight && subject.goal ? [{ label: 'Goal', value: amount(subject.goal, subject.unit), note: Math.abs(latest.value - subject.goal) < 0.05 ? 'You are there' : `${amount(Math.abs(latest.value - subject.goal), subject.unit)} to go` }] : []),
     ];
   }
-  const total = values.reduce((sum, value) => sum + value, 0);
+  const total = values.reduce((sum, value) => sum + value, 0), met = full.filter((day) => subject.goal !== undefined && goalMet(subject, day.value)).length;
+  const goal: Stat[] = subject.goal === undefined ? [] : [{ label: subject.goalKind === 'limit' ? 'Within your limit' : 'Goal met', value: `${Math.round((met / full.length) * 100)}%`, note: `${met} of ${full.length} ${unitFor(full.length, 'days')}` }];
   if (subject.way === 'daily') {
     return [
+      ...goal,
       { label: 'Latest', value: amount(latest.value, subject.unit), note: ago(latest.date, today) },
       { label: 'A day, on average', value: amount(average, subject.unit), note: change(average, before, subject.unit) },
       { label: 'Range', value: `${round(Math.min(...values))} to ${round(Math.max(...values))}`, note: 'Lowest and highest day' },
@@ -274,8 +307,9 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
   }
   const last = logs[logs.length - 1], time = usualTime(logs), gap = longestGap(days);
   return [
+    ...goal,
     { label: 'A day, on average', value: round(average), note: change(average, before, subject.unit) },
-    ...(last ? [{ label: 'Last one', value: ago(last.date, today), note: last.tags?.includes('daily-summary') ? undefined : parseISO(last.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }] : []),
+    ...(last ? [{ label: 'Last one', value: ago(last.date, today), note: last.tags?.includes('daily-summary') ? undefined : prettyTime(last.timestamp) }] : []),
     ...(time ? [{ label: 'Usual time', value: time.name, note: time.note }] : []),
     ...(gap ? [{ label: 'Longest wait', value: `${gap} ${unitFor(gap, 'days')}`, note: gap === 1 ? 'Every day so far' : 'From one to the next' }] : []),
     { label: 'Most in a day', value: round(Math.max(...values)), note: `${round(total)} in all` },
@@ -315,7 +349,7 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
       if (a === b) continue;
       const strength = error ? Math.abs(a - b) / error : 99;
       const unit = effect.subject.unit, { name } = cause.subject;
-      const when = cause.subject.way === 'done' ? `On days you do “${name}”` : `On days ${name} is above ${amount(middle, cause.subject.unit)}`;
+      const when = cause.subject.way === 'done' ? `On days you do “${name}”` : cause.subject.quit ? `On days you slip on “${name}”` : `On days ${name} is above ${amount(middle, cause.subject.unit)}`;
       found.push({
         ids: [cause.subject.id, effect.subject.id], pair: [cause.subject.id, effect.subject.id].sort().join(), strength,
         text: `${when}, ${effect.subject.name} averages ${amount(a, unit)}. On other days it is ${amount(b, unit)}.`,

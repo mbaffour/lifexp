@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { format } from 'date-fns';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
-import { db } from '../db/lifexpDb';
-import { editMetricLog, logMetric } from '../utils/actions';
+import { deleteMetricLog, editMetricLog, logMetric } from '../utils/actions';
+import { dayOf, momentOn, todayKey } from '../utils/dates';
 import { STOOL_TYPES, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
 import { unitFor } from '../utils/format';
 import type { MetricDefinition, MetricLog } from '../types';
@@ -16,7 +16,7 @@ const local = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
  * The one place to log or fix a metric. The input fits the metric: 1 to 10 for a scale,
  * yes or no, a shape for poops, and otherwise a number that starts at the last one.
  */
-export function LogSheet({ metric, last, log, onClose }: { metric: MetricDefinition; last?: MetricLog; log?: MetricLog; onClose: () => void }) {
+export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricDefinition; last?: MetricLog; log?: MetricLog; date?: string; onClose: () => void }) {
   const toast = useToast();
   const ref = useRef<HTMLDialogElement>(null);
   const way = wayOf(metric), stool = isStool(metric.name);
@@ -29,7 +29,7 @@ export function LogSheet({ metric, last, log, onClose }: { metric: MetricDefinit
   const [value, setValue] = useState(first);
   const [note, setNote] = useState(log?.note ?? '');
   const [type, setType] = useState(log ? stoolType(log) : undefined);
-  const [at, setAt] = useState(local(log ? new Date(log.timestamp) : new Date()));
+  const [at, setAt] = useState(local(log ? new Date(log.timestamp) : date ? momentOn(date) : new Date()));
   const [opened] = useState(at);
   const [error, setError] = useState('');
 
@@ -43,7 +43,7 @@ export function LogSheet({ metric, last, log, onClose }: { metric: MetricDefinit
     const text = metric.type === 'text' || metric.type === 'time';
     const parsed = metric.type === 'boolean' ? value === 'yes' : text ? value.trim() : Number(value.replace(',', '.'));
     if (value.trim() === '' || (typeof parsed === 'number' && !Number.isFinite(parsed))) return setError(picks ? 'Pick a number first.' : 'Enter a number first.');
-    const when = at === opened && !log ? new Date() : new Date(at || opened);
+    const when = at === opened && !log && !date ? new Date() : new Date(at || opened);
     if (when.getTime() > Date.now() + 60000) return setError('That is in the future. Pick now or earlier.');
     const draft = { value: parsed, note: note.trim(), at: at === opened && log ? new Date(log.timestamp) : when, tags: type ? [`type:${type}`] : [] };
     if (log) {
@@ -51,13 +51,13 @@ export function LogSheet({ metric, last, log, onClose }: { metric: MetricDefinit
       toast(`${metric.name} updated.`);
     } else {
       const xp = await logMetric(metric, draft);
-      toast(xp ? `${metric.name} logged. +${xp} XP` : `${metric.name} logged for ${format(when, 'MMM d')}.`);
+      toast(xp ? `${metric.name} logged. +${xp} XP` : dayOf(when) === todayKey() ? `${metric.name} logged.` : `${metric.name} logged for ${format(new Date(`${dayOf(when)}T12:00:00`), 'MMM d')}.`);
     }
     ref.current?.close();
   };
   const remove = async () => {
     if (!log) return;
-    await db.metricLogs.delete(log.id);
+    await deleteMetricLog(log);
     toast('Entry deleted.');
     ref.current?.close();
   };

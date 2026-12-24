@@ -22,6 +22,7 @@ import {
 import { undoLastAction, unlockAchievements } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
+import { todayKey } from '../utils/dates';
 import { newlyEarned } from '../utils/progression';
 import { useToast } from './Toast';
 import { RankCrest } from './RankCrest';
@@ -83,7 +84,8 @@ export function AppShell() {
   const profile = data?.profile;
   const stats = data?.stats;
 
-  const current = nav.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to))) ?? nav[0];
+  // A single day belongs to the calendar.
+  const current = location.pathname.startsWith('/app/day') ? nav.find((item) => item.to === '/app/calendar')! : nav.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to))) ?? nav[0];
   const isToday = current.to === '/app';
   const firstName = profile?.displayName && profile.displayName !== 'Life Adventurer' ? profile.displayName.split(' ')[0] : '';
   const title = isToday ? `${greeting(new Date().getHours())}${firstName ? `, ${firstName}` : ''}` : current.label;
@@ -145,7 +147,7 @@ export function AppShell() {
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-title">
-            {isToday ? <p className="topbar-date">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p> : null}
+            {isToday ? <p className="topbar-date">{new Date(`${todayKey()}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p> : null}
             <h1>{title}</h1>
           </div>
           <div className="topbar-actions">

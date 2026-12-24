@@ -29,6 +29,7 @@ export function useProgress(data: LifeData) {
       xpTransactions: data.xpTransactions,
       categories: data.categories,
       settings: data.settings,
+      dayNotes: data.dayNotes,
     };
     const ctx = buildContext(input);
     const quests = dailyQuests(input);

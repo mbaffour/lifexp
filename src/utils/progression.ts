@@ -8,6 +8,7 @@
 import type {
   Achievement,
   Category,
+  DayNote,
   Habit,
   HabitCompletion,
   MetricDefinition,
@@ -19,6 +20,7 @@ import type {
   XPTransaction,
 } from '../types';
 import { addDaysToKey, dateKey, todayKey } from './dates';
+import { contextOf, doneDays, isDue, isQuit, marksOf, offDays } from './habits';
 
 export interface ProgressInput {
   habits: Habit[];
@@ -31,6 +33,7 @@ export interface ProgressInput {
   xpTransactions: XPTransaction[];
   categories: Category[];
   settings?: Settings;
+  dayNotes?: DayNote[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -45,6 +48,7 @@ export function activityDates(input: ProgressInput) {
     ...input.metricLogs.map((m) => m.date),
     ...input.todoItems.flatMap((t) => (t.completedAt ? [dateKey(t.completedAt)] : [])),
     ...input.timetableBlocks.filter((b) => b.status === 'completed').map((b) => b.date),
+    ...(input.dayNotes ?? []).filter((n) => n.text.trim()).map((n) => n.date),
   ]);
 }
 
@@ -65,7 +69,7 @@ export interface StreakInfo {
   weekDays: { date: string; active: boolean; frozen: boolean; isToday: boolean; future: boolean }[];
 }
 
-export function computeStreak(active: Set<string>, weekStartsOn: 'sunday' | 'monday' = 'sunday', today = todayKey()): StreakInfo {
+export function computeStreak(active: Set<string>, weekStartsOn: 'sunday' | 'monday' = 'sunday', today = todayKey(), off = new Set<string>()): StreakInfo {
   const frozenDays: string[] = [];
   let current = 0;
   let best = 0;
@@ -84,6 +88,8 @@ export function computeStreak(active: Set<string>, weekStartsOn: 'sunday' | 'mon
           freezes = Math.min(MAX_FREEZES, freezes + 1);
           sinceEarn = 0;
         }
+      } else if (off.has(day)) {
+        // A day off was planned, so it costs nothing and earns nothing.
       } else if (current > 0 && freezes > 0) {
         freezes -= 1;
         frozenDays.push(day);
@@ -144,7 +150,7 @@ interface QuestTemplate {
   title: string;
   icon: string;
   xp: number;
-  target: (input: ProgressInput) => number;
+  target: (input: ProgressInput, day: string) => number;
   progress: (input: ProgressInput, day: string) => number;
   available: (input: ProgressInput, day: string) => boolean;
 }
@@ -162,9 +168,12 @@ export interface DailyQuest {
   claimed: boolean;
 }
 
-const activeHabits = (input: ProgressInput) => input.habits.filter((h) => h.status === 'active');
-const habitsDoneOn = (input: ProgressInput, day: string) =>
-  new Set(input.habitCompletions.filter((c) => c.date === day && !c.skipped).map((c) => c.habitId)).size;
+/** Habits asked for on the day. Quests should never ask for more than there is to do. */
+const dueHabits = (input: ProgressInput, day: string) => {
+  const ctx = contextOf(input, day);
+  return input.habits.filter((h) => h.status === 'active' && !isQuit(h) && isDue(h, marksOf(h, input.habitCompletions), day, ctx));
+};
+const habitsDoneOn = (input: ProgressInput, day: string) => doneDays(input.habits, input.habitCompletions.filter((c) => c.date === day)).length;
 const minutesOn = (input: ProgressInput, day: string) =>
   input.timeEntries.filter((t) => dateKey(t.startTime) === day).reduce((sum, t) => sum + t.durationMinutes, 0);
 const metricNamed = (input: ProgressInput, name: string) => input.metricDefinitions.find((m) => m.name === name && !m.archived);
@@ -176,9 +185,9 @@ const QUEST_POOL: QuestTemplate[] = [
     title: 'Complete {n} habits',
     icon: 'Flame',
     xp: 60,
-    target: (input) => Math.min(3, activeHabits(input).length),
+    target: (input, day) => Math.min(3, dueHabits(input, day).length),
     progress: habitsDoneOn,
-    available: (input) => activeHabits(input).length >= 2,
+    available: (input, day) => dueHabits(input, day).length >= 2,
   },
   {
     key: 'habits5',
@@ -188,7 +197,7 @@ const QUEST_POOL: QuestTemplate[] = [
     xp: 90,
     target: () => 5,
     progress: habitsDoneOn,
-    available: (input) => activeHabits(input).length >= 6,
+    available: (input, day) => dueHabits(input, day).length >= 6,
   },
   {
     key: 'focus25',
@@ -327,7 +336,7 @@ export function dailyQuests(input: ProgressInput, day = todayKey()): DailyQuest[
   for (const q of pool) if (picked.length < 3 && !picked.includes(q)) picked.push(q);
 
   return picked.map((q) => {
-    const target = Math.max(1, q.target(input));
+    const target = Math.max(1, q.target(input, day));
     const progress = Math.min(target, Math.floor(q.progress(input, day)));
     const claimId = `${day}:${q.key}`;
     return {
@@ -377,7 +386,7 @@ interface ConditionContext {
 
 type Evaluator = (ctx: ConditionContext) => { value: number; target: number };
 
-const completions = (input: ProgressInput) => input.habitCompletions.filter((c) => !c.skipped);
+const completions = (input: ProgressInput) => doneDays(input.habits, input.habitCompletions);
 const totalMinutes = (input: ProgressInput) => input.timeEntries.reduce((sum, t) => sum + t.durationMinutes, 0);
 const categoryIds = (input: ProgressInput, name: string) => new Set(input.categories.filter((c) => c.name === name).map((c) => c.id));
 const logsOf = (input: ProgressInput, metricName: string) => {
@@ -438,7 +447,7 @@ export function awardProgress(achievement: Achievement, ctx: ConditionContext) {
 
 export function buildContext(input: ProgressInput): ConditionContext {
   const active = activityDates(input);
-  return { input, active, streak: computeStreak(active, input.settings?.weekStartsOn) };
+  return { input, active, streak: computeStreak(active, input.settings?.weekStartsOn, todayKey(), offDays(input.dayNotes)) };
 }
 
 /** Stored achievements whose condition the logs now meet but which are still locked. */

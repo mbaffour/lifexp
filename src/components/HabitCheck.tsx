@@ -1,0 +1,90 @@
+import { useState } from 'react';
+import { Check, Minus, Plus, Trash2 } from 'lucide-react';
+import type { Habit } from '../types';
+import { clearHabitDay, logHabit, logSlip } from '../utils/actions';
+import { longDay, todayKey } from '../utils/dates';
+import type { DayMark } from '../utils/habits';
+import { closeSheet } from '../utils/dom';
+import { unitFor } from '../utils/format';
+import { Icon } from './Icon';
+import { Sheet } from './Sheet';
+import { useToast } from './Toast';
+
+/** Up to this many, one tap adds one. Above it (30 minutes, 20 pages) a tap asks how many. */
+const TAPS = 12;
+
+/**
+ * The check for one habit on one day. Tap to do it, tap again to take it back. With a target
+ * such as 8 cups each tap adds one, and the ring fills until the day is done.
+ */
+export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }: { habit: Habit; mark?: DayMark; date?: string; disabled?: boolean }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const count = mark?.count ?? 0, done = Boolean(mark?.done), many = habit.targetCount > 1, part = many && !done;
+
+  const tap = async () => {
+    if (many && (done || habit.targetCount > TAPS)) return setOpen(true);
+    if (done) {
+      await clearHabitDay(habit, date);
+      return toast(`${habit.name} unticked.`, 'info');
+    }
+    const result = await logHabit(habit, { date, count: many ? 1 : undefined });
+    if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`);
+  };
+  const say = done ? `${habit.name}, done. ${many ? 'Change it' : 'Untick'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one'}` : `Complete ${habit.name}`;
+  return (
+    <>
+      <button className={`check ${done ? 'on' : ''} ${part ? 'part' : ''}`} style={part ? { background: `conic-gradient(var(--success) ${(count / habit.targetCount) * 360}deg, var(--border-strong) 0)` } : undefined} disabled={disabled} aria-pressed={done} aria-label={say} title={say} onClick={tap}>
+        {part ? <span>{count || <Plus size={16} strokeWidth={2.5} />}</span> : <Check size={18} strokeWidth={3} />}
+      </button>
+      {open ? <AmountSheet habit={habit} count={count} date={date} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+/** How many, for a habit counted in more than taps. */
+export function AmountSheet({ habit, count, date = todayKey(), onClose }: { habit: Habit; count: number; date?: string; onClose: () => void }) {
+  const toast = useToast();
+  const [value, setValue] = useState(String(Math.max(1, habit.targetCount - count)));
+  const [error, setError] = useState('');
+  const step = habit.targetCount >= 30 ? 5 : 1;
+  const nudge = (by: number) => setValue((now) => String(Math.max(0, (Number(now) || 0) + by * step)));
+  const save = async () => {
+    const amount = Number(value.replace(',', '.'));
+    if (!(amount > 0)) { setError('Enter a number above 0.'); return false; }
+    const result = await logHabit(habit, { date, count: amount });
+    toast(result.xp ? `${habit.name} done. +${result.xp} XP` : result.done ? `${habit.name} done.` : `${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.`);
+  };
+  return (
+    <Sheet title={habit.name} icon={<Icon name={habit.icon} size={20} style={{ color: habit.color }} />} onClose={onClose} onSubmit={save}>
+          <p className="note centre">{count ? `${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)} ${date === todayKey() ? 'today' : `on ${longDay(date)}`}. Add more?` : date === todayKey() ? 'How much today?' : `How much on ${longDay(date)}?`}</p>
+          <div className="stepper">
+            <button type="button" aria-label="Less" onClick={() => nudge(-1)}><Minus size={20} /></button>
+            <label><span className="sr-only">{habit.unit}</span><input autoFocus inputMode="decimal" value={value} onFocus={(e) => e.target.select()} onChange={(e) => { setValue(e.target.value); setError(''); }} /><span aria-hidden="true">{unitFor(Number(value), habit.unit)}</span></label>
+            <button type="button" aria-label="More" onClick={() => nudge(1)}><Plus size={20} /></button>
+          </div>
+          {error ? <p className="form-error" role="alert">{error}</p> : null}
+          <div className="sheet-actions">
+            {count ? <button type="button" className="btn danger lg" onClick={async (e) => { const button = e.currentTarget; await clearHabitDay(habit, date); toast('Cleared.', 'info'); closeSheet(button); }}><Trash2 size={16} /> Clear</button> : null}
+            <button className="btn primary lg">Add</button>
+          </div>
+    </Sheet>
+  );
+}
+
+/** Writing down a slip. It never scolds, and says what is not lost. */
+export function SlipSheet({ habit, best, date = todayKey(), onClose }: { habit: Habit; best: number; date?: string; onClose: () => void }) {
+  const toast = useToast();
+  const [note, setNote] = useState('');
+  const [day, setDay] = useState(date);
+  return (
+    <Sheet title={habit.name} icon={<Icon name={habit.icon} size={20} style={{ color: habit.color }} />} onClose={onClose} onSubmit={async () => { await logSlip(habit, { date: day || date, note: note.trim() }); toast('Written down. The count starts again from here.', 'info'); }}>
+          <p className="note">It happens. Writing it down is how you find out what sets it off.{best ? ` Your best run of ${best} ${unitFor(best, 'days')} stays.` : ''}</p>
+          <div className="log-extra">
+            <label>Day<input type="date" value={day} max={todayKey()} onChange={(e) => setDay(e.target.value)} /></label>
+            <label>What set it off?<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></label>
+          </div>
+          <div className="sheet-actions"><button className="btn primary lg">Log a slip</button></div>
+    </Sheet>
+  );
+}

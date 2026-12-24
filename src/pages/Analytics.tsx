@@ -4,6 +4,7 @@ import { HeatCalendar, ShareRing, TimeChart } from '../components/Charts';
 import { useLifeData } from '../hooks/useLifeData';
 import { compareThisWeekLastWeek, dailySeries, sumTimeByCategory } from '../utils/analytics';
 import { addDaysToKey, todayKey } from '../utils/dates';
+import { doneDays } from '../utils/habits';
 import { headline, patterns, subjectsOf } from '../utils/insights';
 import { startOfWeekKey } from '../utils/progression';
 
@@ -14,7 +15,8 @@ export function Analytics() {
   const subjects = useMemo(() => (data?.settings ? subjectsOf(data) : []), [data]);
   const links = useMemo(() => patterns(subjects), [subjects]);
   if (!data?.settings) return null;
-  const series = dailySeries(30, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs);
+  const done = doneDays(data.habits, data.habitCompletions);
+  const series = dailySeries(30, data.xpTransactions, done, data.timeEntries, data.metricLogs);
   const categories = sumTimeByCategory(data.timeEntries, data.categories);
   // The biggest five keep their own colours. The rest are one grey part.
   const others = categories.slice(5).reduce((acc, item) => acc + item.hours, 0);
@@ -23,13 +25,13 @@ export function Analytics() {
     ...(others > 0 ? [{ id: 'others', name: 'Everything else', value: others, color: 'var(--text-3)' }] : []),
   ];
   const active = new Set(data.habits.filter((habit) => habit.status === 'active').map((habit) => habit.id));
-  const metrics = subjects.filter((subject) => subject.way !== 'done' && subject.days.length).sort((a, b) => b.days.length - a.days.length || a.name.localeCompare(b.name));
-  const habits = subjects.filter((subject) => subject.way === 'done' && active.has(subject.id)).sort((a, b) => parseInt(headline(b).value) - parseInt(headline(a).value));
+  const metrics = subjects.filter((subject) => !subject.habit && subject.days.length).sort((a, b) => b.days.length - a.days.length || a.name.localeCompare(b.name));
+  const habits = subjects.filter((subject) => subject.habit && active.has(subject.id)).sort((a, b) => Number(Boolean(a.quit)) - Number(Boolean(b.quit)) || (parseInt(headline(b).value) || 0) - (parseInt(headline(a).value) || 0));
 
   // Whole weeks, one column each, ending with the current one.
   const today = todayKey();
   const heatStart = addDaysToKey(startOfWeekKey(today, data.settings?.weekStartsOn), -7 * (HEAT_WEEKS - 1));
-  const heat = dailySeries(7 * HEAT_WEEKS, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs).filter((day) => day.date >= heatStart);
+  const heat = dailySeries(7 * HEAT_WEEKS, data.xpTransactions, done, data.timeEntries, data.metricLogs).filter((day) => day.date >= heatStart);
 
   return (
     <main className="page analytics">

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -9,7 +10,7 @@ import { SubjectCard } from '../components/SubjectCard';
 import { useToast } from '../components/Toast';
 import type { MetricDefinition, MetricLog, MetricLogMode, MetricType } from '../types';
 import { STOOL_TYPES, amount, stoolType, subjectsOf, valueOf } from '../utils/insights';
-import { todayKey } from '../utils/dates';
+import { prettyTime, todayKey } from '../utils/dates';
 
 /** Everyday things people like to count, ready to add in one tap. */
 const IDEAS: [name: string, unit: string, icon: string, color: string, more?: Partial<MetricDefinition>][] = [
@@ -28,6 +29,7 @@ const IDEAS: [name: string, unit: string, icon: string, color: string, more?: Pa
 export function LifeMetrics() {
   const data = useLifeData();
   const toast = useToast();
+  const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<MetricLog | null>(null);
   const [showNew, setShowNew] = useState(false);
@@ -46,6 +48,9 @@ export function LifeMetrics() {
   const used = cards.filter((subject) => subject.days.length), unused = cards.filter((subject) => !subject.days.length);
   const names = new Set(data.metricDefinitions.map((metric) => metric.name.toLowerCase()));
   const ideas = IDEAS.filter(([name]) => !names.has(name.toLowerCase()));
+  const show = async (metric: MetricDefinition) => { await db.metricDefinitions.update(metric.id, { archived: false }); setShowNew(false); toast(`${metric.name} added. Tap its plus to log it.`); };
+  // Links from the home screen icon and from calendar reminders open straight on a log sheet.
+  const wanted = params.get('log')?.toLowerCase(), asked = wanted ? data.metricDefinitions.find((metric) => metric.id === wanted || metric.name.toLowerCase().startsWith(wanted)) : undefined;
 
   const add = async (metric: Partial<MetricDefinition> & Pick<MetricDefinition, 'name'>) => {
     if (names.has(metric.name.toLowerCase())) return toast('You already have a metric with that name.', 'warning');
@@ -81,8 +86,9 @@ export function LifeMetrics() {
       {showNew ? (
         <section className="card">
           <header className="card-head"><h2>New metric</h2></header>
-          {ideas.length ? (
+          {ideas.length || hidden.length ? (
             <div className="ideas" role="group" aria-label="Ideas">
+              {hidden.map((metric) => <button type="button" key={metric.id} onClick={() => show(metric)}><Icon name={metric.icon} size={16} style={{ color: metric.color }} />{metric.name}</button>)}
               {ideas.map(([name, unit, icon, color, more]) => <button type="button" key={name} onClick={() => add({ name, unit, icon, color, ...more })}><Icon name={icon} size={16} style={{ color }} />{name}</button>)}
             </div>
           ) : null}
@@ -103,14 +109,14 @@ export function LifeMetrics() {
       <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search metrics" aria-label="Search metrics" /></label>
       {used.length ? <div className="subject-cards">{used.map(card)}</div> : null}
       {unused.length ? <><h2 className="section-name">{used.length ? 'Not logged yet' : 'Pick one to start'}</h2><div className="subject-cards small">{unused.map(card)}</div></> : null}
-      {!cards.length ? <div className="empty"><p>No metrics match.</p></div> : null}
+      {!cards.length ? <div className="empty"><p>{subjects.length ? 'No metrics match.' : 'Nothing here yet. Add the first thing you want to keep an eye on.'}</p></div> : null}
 
       <section className="card">
         <header className="card-head"><h2>Today's logs</h2><span className="count">{todayLogs.length}</span></header>
         <ul className="list">
           {todayLogs.map((log) => {
             const metric = byId.get(log.metricId), value = valueOf(log, metric), type = metric && stoolType(log);
-            const time = new Date(log.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+            const time = prettyTime(log.timestamp);
             return metric ? (
               <li key={log.id} className="row">
                 <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name} from ${time}`}>
@@ -130,6 +136,7 @@ export function LifeMetrics() {
           <ul className="list">{hidden.map((metric) => <li key={metric.id} className="row"><span className="row-main"><strong>{metric.name}</strong></span><button className="btn small" onClick={() => db.metricDefinitions.update(metric.id, { archived: false })}>Show</button></li>)}</ul>
         </details>
       ) : null}
+      {asked ? <LogSheet key={asked.id} metric={asked} last={subjects.find((subject) => subject.id === asked.id)?.logs.at(-1)} onClose={() => setParams({}, { replace: true })} /> : null}
       {editing && byId.get(editing.metricId) ? <LogSheet key={editing.id} metric={byId.get(editing.metricId) as MetricDefinition} log={editing} onClose={() => setEditing(null)} /> : null}
     </main>
   );

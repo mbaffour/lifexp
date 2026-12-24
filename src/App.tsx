@@ -11,6 +11,7 @@ import { Analytics } from './pages/Analytics';
 import { BackupRestore } from './pages/BackupRestore';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
+import { DayPage } from './pages/DayPage';
 import { Feedback } from './pages/Feedback';
 import { FocusMode } from './pages/FocusMode';
 import { Guide } from './pages/Guide';
@@ -47,6 +48,7 @@ export default function App() {
               <Route path="focus" element={<FocusMode />} />
               <Route path="metrics" element={<LifeMetrics />} />
               <Route path="calendar" element={<Calendar />} />
+              <Route path="day/:date" element={<DayPage />} />
               <Route path="analytics" element={<Analytics />} />
               <Route path="achievements" element={<Achievements />} />
               <Route path="reports" element={<Reports />} />

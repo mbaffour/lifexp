@@ -15,7 +15,7 @@ export function LogButton({ metric, subject, className, children }: { metric: Me
   const tap = isTap(metric) && !isStool(metric.name);
   return (
     <>
-      <button className={className} aria-label={`Log ${metric.name}`} title={`Log ${metric.name}`} onClick={async () => (tap ? toast(`${metric.name} logged. +${await logMetric(metric, { value: 1 })} XP`) : setOpen(true))}>{children}</button>
+      <button className={className} aria-label={`Log ${metric.name}`} title={`Log ${metric.name}`} onClick={async () => { if (!tap) return setOpen(true); const xp = await logMetric(metric, { value: 1 }); toast(xp ? `${metric.name} logged. +${xp} XP` : `${metric.name} logged.`); }}>{children}</button>
       {open ? <LogSheet metric={metric} last={subject.logs[subject.logs.length - 1]} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -28,7 +28,7 @@ export function LogTile({ metric, subject }: { metric: MetricDefinition; subject
     <div className="tap">
       <Link to={subject.path} className="tap-link">
         <span className="tap-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
-        <span className="tap-text"><strong>{metric.name}</strong><small><b>{value}</b>{subject.way === 'event' ? null : ` ${note.toLowerCase()}`}</small></span>
+        <span className="tap-text"><strong>{metric.name}</strong><small><b>{value}</b>{subject.way === 'event' && subject.goal === undefined ? null : ` ${note.toLowerCase()}`}</small></span>
       </Link>
       <LogButton metric={metric} subject={subject} className="tap-add"><Plus size={20} /></LogButton>
     </div>

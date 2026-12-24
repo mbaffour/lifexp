@@ -1,4 +1,6 @@
 import type { BackupPayload, Category, Habit, HabitCompletion } from '../types';
+import { dateKey } from './dates';
+import { STOOL_TYPES, stoolType } from './insights';
 
 export function downloadBlob(filename: string, contents: BlobPart, type = 'application/json') {
   const blob = new Blob([contents], { type });
@@ -19,7 +21,9 @@ export function toCsv<T extends Record<string, unknown>>(rows: T[]) {
     return set;
   }, new Set<string>()));
   const escape = (value: unknown) => {
-    const text = Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value ?? '') : String(value ?? '');
+    const plain = Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value ?? '') : String(value ?? '');
+    // A spreadsheet would run a note that starts like a formula, so it gets a quote mark in front.
+    const text = typeof value === 'string' && /^[=+\-@\t]/.test(plain) && !/^-?[\d.]+$/.test(plain) ? `'${plain}` : plain;
     return `"${text.replaceAll('"', '""')}"`;
   };
   return [keys.join(','), ...rows.map((row) => keys.map((key) => escape(row[key])).join(','))].join('\n');
@@ -58,17 +62,23 @@ export function habitHistoryCsv(
   return toCsv(rows);
 }
 
-export function backupSummary(payload: BackupPayload) {
-  return {
-    habits: payload.habits?.length ?? 0,
-    habitCompletions: payload.habitCompletions?.length ?? 0,
-    timeEntries: payload.timeEntries?.length ?? 0,
-    todoItems: payload.todoItems?.length ?? 0,
-    timetableBlocks: payload.timetableBlocks?.length ?? 0,
-    metricDefinitions: payload.metricDefinitions?.length ?? 0,
-    metricLogs: payload.metricLogs?.length ?? 0,
-    achievements: payload.achievements?.length ?? 0,
-    exportedAt: payload.exportedAt,
-    schemaVersion: payload.schemaVersion,
-  };
+/** Everything a person logged, in plain words, a line each. Excel opens it, and LifeXP can read it back. */
+export function entriesCsv(data: BackupPayload) {
+  const habits = new Map((data.habits ?? []).map((habit) => [habit.id, habit])), metrics = new Map((data.metricDefinitions ?? []).map((metric) => [metric.id, metric]));
+  const rows = [
+    ...(data.habitCompletions ?? []).flatMap((row) => { const habit = habits.get(row.habitId); return habit ? [{ date: row.date, time: row.completedAt ? prettyClock24(row.completedAt) : '', kind: row.slip ? 'slip' : 'habit', name: habit.name, value: row.slip ? 1 : row.skipped ? '' : row.count, unit: row.slip ? 'slips' : habit.unit, skipped: row.skipped && !row.slip ? 'yes' : '', note: row.notes ?? '' }] : []; }),
+    ...(data.metricLogs ?? []).flatMap((row) => { const metric = metrics.get(row.metricId); return metric ? [{ date: row.date, time: row.tags.includes('daily-summary') ? '' : prettyClock24(row.timestamp), kind: 'metric', name: metric.name, value: typeof row.value === 'boolean' ? (row.value ? 'yes' : 'no') : row.value, unit: metric.unit, skipped: '', note: [stoolType(row) ? STOOL_TYPES[stoolType(row)! - 1] : '', row.note ?? ''].filter(Boolean).join('. ') }] : []; }),
+    ...(data.timeEntries ?? []).map((row) => ({ date: dateKey(row.startTime), time: prettyClock24(row.startTime), kind: 'time', name: row.title, value: row.durationMinutes, unit: 'minutes', skipped: '', note: row.notes ?? '' })),
+    ...(data.dayNotes ?? []).filter((row) => row.text || row.off).map((row) => ({ date: row.date, time: '', kind: 'note', name: row.off ? 'Day off' : '', value: '', unit: '', skipped: '', note: row.text })),
+  ];
+  return toCsv(rows.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time)));
+}
+const prettyClock24 = (moment: string) => { const at = new Date(moment); return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`; };
+
+/** What is in a backup, in words. */
+export function backupSummary(payload: BackupPayload): [label: string, count: number][] {
+  return ([
+    ['Habits', payload.habits?.length], ['Habit entries', payload.habitCompletions?.length], ['Metrics', payload.metricDefinitions?.length], ['Metric entries', payload.metricLogs?.length],
+    ['Time entries', payload.timeEntries?.length], ['To-dos', payload.todoItems?.length], ['Timetable blocks', payload.timetableBlocks?.length], ['Notes and days off', payload.dayNotes?.length],
+  ] as [string, number | undefined][]).map(([label, count]) => [label, count ?? 0]);
 }

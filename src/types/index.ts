@@ -52,6 +52,12 @@ export interface Habit {
   icon: string;
   color: string;
   status: HabitStatus;
+  /** 'quit' is a habit to break: its records are slips, not completions. */
+  kind?: 'build' | 'quit';
+  /** For a habit to break: the day it was given up, and what a day of it cost. */
+  quitFrom?: string;
+  costPerDay?: number;
+  remindAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -66,6 +72,10 @@ export interface HabitCompletion {
   mood?: number;
   difficultyFelt?: HabitDifficulty;
   skipped?: boolean;
+  /** The target on that day, so changing it later does not rewrite history. */
+  target?: number;
+  /** A slip on a habit to break. Saved with skipped: true, so nothing counts it as done. */
+  slip?: boolean;
   xpEarned: number;
   createdAt: string;
 }
@@ -117,6 +127,14 @@ export interface MetricLog {
   note: string;
   tags: string[];
   createdAt: string;
+  updatedAt: string;
+}
+
+/** What the person wrote about a day, and whether it was a day off. */
+export interface DayNote {
+  date: string;
+  text: string;
+  off?: boolean;
   updatedAt: string;
 }
 
@@ -224,6 +242,9 @@ export interface Settings {
   dateFormat: 'MMM d, yyyy' | 'yyyy-MM-dd' | 'MM/dd/yyyy';
   backupReminderEnabled: boolean;
   lastBackupAt?: string;
+  backupSnoozedUntil?: string;
+  /** Set while the made-up sample data is loaded. */
+  demo?: boolean;
   dailyResetTime: string;
   dashboardWidgets: string[];
 }
@@ -275,4 +296,5 @@ export interface BackupPayload {
   userProfile: UserProfile[];
   userStats: UserStats[];
   reports: ReportRecord[];
+  dayNotes?: DayNote[];
 }

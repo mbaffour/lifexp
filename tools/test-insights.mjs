@@ -9,8 +9,8 @@ let n = 0;
 const test = (name, fn) => { fn(); n += 1; console.log('ok', name); };
 const metric = (id, more = {}) => ({ id, name: id, icon: '', color: '', unit: 'times', type: 'number', logMode: 'both', quickLogEnabled: true, archived: false, ...more });
 const log = (metricId, back, value = 1, hour = 8, tags = []) => { const date = plus(today, -back); return { id: Math.random() + '', metricId, date, value, tags, note: '', timestamp: new Date(`${date}T${String(hour).padStart(2, '0')}:00:00`).toISOString() }; };
-const habit = (id, back) => ({ id, name: id, icon: '', color: '', unit: 'times', status: 'active', createdAt: `${plus(today, -back)}T12:00:00.000Z` });
-const done = (habitId, back, skipped = false) => ({ habitId, date: plus(today, -back), skipped });
+const habit = (id, back) => ({ id, name: id, icon: '', color: '', unit: 'times', targetCount: 1, frequency: { type: 'daily' }, status: 'active', createdAt: `${plus(today, -back)}T12:00:00.000Z` });
+const done = (habitId, back, skipped = false) => ({ habitId, date: plus(today, -back), count: 1, skipped });
 const make = (data) => I.subjectsOf({ habits: [], habitCompletions: [], metricDefinitions: [], metricLogs: [], ...data }, today);
 const stat = (subject, range, label) => I.statsFor(subject, range, today).find((row) => row.label === label);
 const lbs = { unit: 'lbs', logMode: 'dailySummary' }, scale = { type: 'scale', unit: '/10' };
@@ -51,7 +51,7 @@ test('daily totals say nothing about the time of day', () => assert.equal(I.usua
 test('stool types are counted, and logs without one are ignored', () => assert.deepEqual(I.stoolCounts([log('p', 1, 1, 8, ['event', 'type:4']), log('p', 1, 1, 8, ['type:4']), log('p', 1), log('p', 1, 1, 8, ['type:7'])]), [0, 0, 0, 2, 0, 0, 1]));
 test('a new habit is judged on the days it has existed', () => {
   const [h] = make({ habits: [habit('Floss', 4)], habitCompletions: [done('Floss', 4), done('Floss', 3), done('Floss', 1)] });
-  assert.deepEqual([stat(h, 30, 'Done').value, stat(h, 30, 'Done').note], ['75%', '3 of 4 days']);
+  assert.deepEqual([stat(h, 30, 'Done').value, stat(h, 30, 'Done').note], ['75%', '3 of 4']);
 });
 test('a skip or an unfinished today does not break a streak', () => {
   const [h] = make({ habits: [habit('Floss', 5)], habitCompletions: [done('Floss', 4), done('Floss', 3), done('Floss', 2, true), done('Floss', 1)] });

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Brain, Check, ChevronRight, Gift, Plus, Snowflake, Timer } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -13,52 +14,51 @@ import { TimeChart } from '../components/Charts';
 import { ProgressRing } from '../components/ProgressRing';
 import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
-import { dailySeries, streakForHabit } from '../utils/analytics';
-import { completeTodo, finishBlock, logHabit, quickMetrics } from '../utils/actions';
+import { NoteBox } from '../components/NoteBox';
+import { HabitCheck } from '../components/HabitCheck';
+import { QuitRow } from '../components/QuitRow';
+import { TodayNudge } from '../components/TodayNudge';
+import { dailySeries } from '../utils/analytics';
+import { allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords } from '../utils/habits';
+import { completeTodo, finishBlock, quickMetrics } from '../utils/actions';
 import { subjectsOf } from '../utils/insights';
-import { targetLabel } from '../utils/format';
+import { unitFor } from '../utils/format';
 import { playChime } from '../utils/sound';
-import { dateKey, todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, prettyClock, todayKey } from '../utils/dates';
 import type { Habit } from '../types';
 
 export function Dashboard() {
   const data = useLifeData();
   const progress = useProgress(data);
   const toast = useToast();
+  const [showAll, setShowAll] = useState(false);
   if (!data?.settings?.setupComplete || !data.stats || !progress) return null;
 
   const today = todayKey();
-  const doneHabitIds = new Set(data.habitCompletions.filter((c) => c.date === today && !c.skipped).map((c) => c.habitId));
-  const skippedHabitIds = new Set(data.habitCompletions.filter((c) => c.date === today && c.skipped).map((c) => c.habitId));
-  const activeHabits = data.habits.filter((habit) => habit.status === 'active');
-  const habitsLeft = activeHabits.filter((h) => !doneHabitIds.has(h.id) && !skippedHabitIds.has(h.id));
-  const orderedHabits = [...habitsLeft, ...activeHabits.filter((h) => doneHabitIds.has(h.id) || skippedHabitIds.has(h.id))];
+  const marks = allMarks(data.habits, data.habitCompletions), ctx = contextOf(data), dayOff = ctx.off.has(today);
+  const markOf = (habit: Habit) => marks.get(habit.id)?.get(today);
+  const building = data.habits.filter((habit) => habit.status === 'active' && !isQuit(habit)), breaking = data.habits.filter((habit) => habit.status === 'active' && isQuit(habit));
+  const settled = (habit: Habit) => Boolean(markOf(habit)?.done || markOf(habit)?.skipped);
+  const due = building.filter((habit) => markOf(habit)?.skipped || isDue(habit, marks.get(habit.id)!, today, ctx));
+  const orderedHabits = [...due.filter((habit) => !settled(habit)), ...due.filter(settled)], resting = building.filter((habit) => !due.includes(habit));
+  const habitsDone = due.filter((habit) => markOf(habit)?.done).length, habitsSettled = due.filter(settled).length;
 
   const todayTodos = data.todoItems.filter((todo) => (todo.dueDate === today || todo.scheduledDate === today) && todo.status !== 'archived');
   const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const planItems = todayBlocks.length + todayTodos.length;
   const planDone = todayBlocks.filter((b) => b.status !== 'planned').length + todayTodos.filter((t) => t.status === 'completed').length;
 
-  const totalItems = activeHabits.length + planItems;
-  const doneItems = doneHabitIds.size + skippedHabitIds.size + planDone;
+  const totalItems = due.length + planItems;
+  const doneItems = habitsSettled + planDone;
   const dayPct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
 
   const xpToday = data.xpTransactions.filter((xp) => dateKey(xp.createdAt) === today).reduce((sum, xp) => sum + xp.amount, 0);
   const minutesToday = data.timeEntries.filter((e) => dateKey(e.startTime) === today).reduce((s, e) => s + e.durationMinutes, 0);
-  const series = dailySeries(7, data.xpTransactions, data.habitCompletions, data.timeEntries, data.metricLogs).map((d) => ({
-    ...d,
-    day: new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' }),
-  }));
+  const series = dailySeries(7, data.xpTransactions, [], data.timeEntries, data.metricLogs);
   const tapMetrics = quickMetrics(data.metricDefinitions, data.metricLogs);
   const subjects = new Map(subjectsOf({ ...data, habits: [], metricDefinitions: tapMetrics }).map((subject) => [subject.id, subject]));
   const { streak, quests, perfect, weekly, level, flame } = progress;
   const questsDone = quests.filter((q) => q.done).length;
-
-  const doHabit = async (habit: Habit) => {
-    if (doneHabitIds.has(habit.id) && !window.confirm(`${habit.name} is already done today. Log it again?`)) return;
-    const xp = await logHabit(habit);
-    toast(`${habit.name} done. +${xp} XP`);
-  };
 
   const claim = async (claimId: string, xp: number, title: string, kind: 'quest' | 'perfect' = 'quest') => {
     const result = await claimQuest(claimId, xp, title);
@@ -74,21 +74,41 @@ export function Dashboard() {
         : `Log anything today to keep your ${streak.current}-day streak.`
       : 'Log anything today to start a streak.';
 
+  const habitRow = (habit: Habit) => {
+    const mark = markOf(habit), streak = streakOf(habit, marks.get(habit.id)!, ctx), times = perWeek(habit.frequency);
+    const part = mark?.count && !mark.done;
+    return (
+      <li key={habit.id} className={`row ${mark?.done ? 'is-done' : ''} ${mark?.skipped ? 'is-skipped' : ''}`}>
+        <span className="row-icon" style={{ color: habit.color }}><Icon name={habit.icon} size={18} /></span>
+        <span className="row-main">
+          <strong><Link to={`/app/habits/${habit.id}`}>{habit.name}</Link></strong>
+          <small>
+            {mark?.skipped ? 'Skipped today' : part ? `${mark.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}` : times ? `${doneInWeek(marks.get(habit.id)!, today, ctx)} of ${times} this week` : askLabel(habit)}
+            {streak.current > 1 ? <span className="row-streak"> · {streakWords(streak)}</span> : null}
+          </small>
+        </span>
+        {progress.xpEnabled && !mark?.done && habit.xpReward ? <span className="row-xp">+{habit.xpReward}</span> : null}
+        <HabitCheck habit={habit} mark={mark} />
+      </li>
+    );
+  };
+
   return (
     <motion.main className="page today" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
       <div className="today-grid">
         <div className="today-main">
+          <TodayNudge data={data} activeDays={progress.active.size} />
           <section className="card day-card">
             <ProgressRing value={dayPct} size={108} stroke={10} label={`${dayPct}% of today done`}>
               <strong>{dayPct}%</strong>
               <span>today</span>
             </ProgressRing>
             <div className="day-copy">
-              <h2>{totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
-              <p>{streakLine}</p>
+              <h2>{dayOff && doneItems >= totalItems ? 'A day off' : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
+              <p>{dayOff ? 'Nothing counts as missed today. Anything you log still counts.' : streakLine}</p>
               <div className="day-facts">
-                <span><b>{xpToday.toLocaleString()}</b> XP today</span>
-                <span><b>{doneHabitIds.size}</b>/{activeHabits.length} habits</span>
+                {progress.xpEnabled ? <span><b>{xpToday.toLocaleString()}</b> XP today</span> : null}
+                <span><b>{habitsDone}</b>/{due.length} habits</span>
                 <span><b>{Math.round((minutesToday / 60) * 10) / 10}</b> h tracked</span>
               </div>
             </div>
@@ -101,37 +121,22 @@ export function Dashboard() {
           <section className="card">
             <header className="card-head">
               <h2>Habits</h2>
-              <span className="count">{doneHabitIds.size} of {activeHabits.length}</span>
+              <span className="count">{habitsDone} of {due.length}</span>
               <Link className="link" to="/app/habits">Manage <ChevronRight size={15} /></Link>
             </header>
-            {orderedHabits.length ? (
-              <ul className="list">
-                {orderedHabits.slice(0, 10).map((habit) => {
-                  const done = doneHabitIds.has(habit.id);
-                  const skipped = !done && skippedHabitIds.has(habit.id);
-                  const habitStreak = streakForHabit(habit, data.habitCompletions).current;
-                  return (
-                    <li key={habit.id} className={`row ${done ? 'is-done' : ''} ${skipped ? 'is-skipped' : ''}`}>
-                      <span className="row-icon" style={{ color: habit.color }}><Icon name={habit.icon} size={18} /></span>
-                      <span className="row-main">
-                        <strong>{habit.name}</strong>
-                        <small>
-                          {skipped ? 'Skipped today' : targetLabel(habit.targetCount, habit.unit)}
-                          {habitStreak > 1 ? <span className="row-streak"> · {habitStreak} day streak</span> : null}
-                        </small>
-                      </span>
-                      <span className="row-xp">+{habit.xpReward}</span>
-                      <button className={`check ${done ? 'on' : ''}`} onClick={() => doHabit(habit)} aria-label={done ? `${habit.name} done. Log again` : `Complete ${habit.name}`}>
-                        <Check size={18} strokeWidth={3} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <Empty text="No active habits yet." to="/app/habits" action="Add a habit" />
+            {orderedHabits.length ? <ul className="list">{orderedHabits.slice(0, showAll ? undefined : 10).map(habitRow)}</ul> : building.length ? <p className="note">{dayOff ? 'Day off, so nothing is due.' : 'Nothing due today.'}</p> : breaking.length ? null : (
+              <Empty text="No habits yet. One small one is plenty." to="/app/habits" action="Add a habit" />
             )}
+            {!showAll && orderedHabits.length > 10 ? <button className="btn small" onClick={() => setShowAll(true)}>Show {orderedHabits.length - 10} more</button> : null}
+            {resting.length ? <details className="resting"><summary>{resting.length} not due today</summary><ul className="list">{resting.map(habitRow)}</ul></details> : null}
           </section>
+
+          {breaking.length ? (
+            <section className="card">
+              <header className="card-head"><h2>Habits to break</h2></header>
+              <ul className="list">{breaking.map((habit) => <QuitRow key={habit.id} habit={habit} marks={marks.get(habit.id)!} xp={data.xpTransactions} xpEnabled={progress.xpEnabled} />)}</ul>
+            </section>
+          ) : null}
 
           <section className="card">
             <header className="card-head">
@@ -145,10 +150,10 @@ export function Dashboard() {
                   const done = block.status === 'completed';
                   return (
                     <li key={block.id} className={`row ${done ? 'is-done' : ''} ${block.status === 'skipped' ? 'is-skipped' : ''}`}>
-                      <span className="row-time">{block.startTime}</span>
+                      <span className="row-time">{prettyClock(block.startTime)}</span>
                       <span className="row-main">
                         <strong>{block.title}</strong>
-                        <small>{block.startTime} to {block.endTime}{block.status === 'skipped' ? ' · skipped' : ''}</small>
+                        <small>{prettyClock(block.startTime)} to {prettyClock(block.endTime)}{block.status === 'skipped' ? ' · skipped' : ''}</small>
                       </span>
                       <span className="row-xp">+{block.xpReward}</span>
                       <button
@@ -203,6 +208,11 @@ export function Dashboard() {
               </div>
             </section>
           ) : null}
+
+          <section className="card">
+            <header className="card-head"><h2>Note for today</h2><Link className="link" to={`/app/day/${addDaysToKey(today, -1)}`}>Yesterday <ChevronRight size={15} /></Link></header>
+            <NoteBox key={today} date={today} text={data.dayNotes.find((note) => note.date === today)?.text ?? ''} label="How is today going?" rows={2} />
+          </section>
         </div>
 
         <aside className="today-aside">
