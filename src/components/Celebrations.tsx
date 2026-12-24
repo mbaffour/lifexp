@@ -128,7 +128,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
 
   return (
     <AnimatePresence>
-      {moment ? <CelebrationCard moment={moment} confetti={settings.confettiEnabled} onClose={() => setMoment(null)} /> : null}
+      {moment ? <CelebrationCard key={moment.title} moment={moment} confetti={settings.confettiEnabled} onClose={() => setMoment(null)} /> : null}
     </AnimatePresence>
   );
 }
@@ -155,7 +155,7 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
   }, [onClose]);
 
   return (
-    <motion.div className="celebrate-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+    <motion.div className="celebrate-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }} onClick={onClose}>
       <motion.div
         className="celebrate-card"
         role="dialog"
@@ -163,7 +163,7 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
         aria-labelledby="celebrate-title"
         initial={{ opacity: 0, y: 24, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: 0.97 }}
+        exit={{ opacity: 0, y: 12, scale: 0.97, transition: { duration: 0.15 } }}
         transition={{ type: 'spring', stiffness: 320, damping: 24 }}
         onClick={(event) => event.stopPropagation()}
       >

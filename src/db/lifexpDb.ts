@@ -2,7 +2,6 @@ import Dexie, { type Table } from 'dexie';
 import {
   makeAchievements,
   makeCategories,
-  makeDefaultHabits,
   makeMetricDefinitions,
   makeProfile,
   makeQuests,
@@ -12,7 +11,7 @@ import {
   makeTimetableBlocks,
   makeTodoItems,
 } from '../data/seed';
-import { dateKey } from '../utils/dates';
+import { makeDemo } from '../data/demo';
 import type {
   Achievement,
   BackupPayload,
@@ -27,6 +26,7 @@ import type {
   RoutineLog,
   Settings,
   TimetableBlock,
+  DayNote,
   TimeEntry,
   TodoItem,
   UserProfile,
@@ -35,8 +35,8 @@ import type {
 } from '../types';
 import { getLevelInfo } from '../utils/gamification';
 
-export const APP_VERSION = '1.2.0';
-export const SCHEMA_VERSION = 2;
+export const APP_VERSION = '1.4.0';
+export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
   userProfile!: Table<UserProfile, string>;
@@ -56,6 +56,7 @@ export class LifeXPDatabase extends Dexie {
   timetableBlocks!: Table<TimetableBlock, string>;
   settings!: Table<Settings, string>;
   reports!: Table<ReportRecord, string>;
+  dayNotes!: Table<DayNote, string>;
 
   constructor() {
     super('LifeXP');
@@ -95,6 +96,8 @@ export class LifeXPDatabase extends Dexie {
       settings: 'id',
       reports: 'id, createdAt',
     });
+    // Only what is new needs naming. Every other table stays as it is.
+    this.version(3).stores({ dayNotes: 'date' });
   }
 }
 
@@ -125,15 +128,31 @@ export async function ensureBootstrap() {
   });
 }
 
-export async function initializeLifeXP(mode: 'fresh' | 'demo') {
-  const categories = makeCategories();
-  const habits = makeDefaultHabits(categories);
-  const metrics = makeMetricDefinitions(categories);
+/** What someone chose in the setup. Metrics they left out are kept hidden, ready to show later. */
+export interface StartPicks { habits: Habit[]; metrics: string[] }
+
+/**
+ * What this browser remembers outside the database: levels and awards already celebrated, a running
+ * timer, the last welcome back. It belongs to the old records, so it goes when they do.
+ */
+export function forgetLocalState() {
+  try {
+    Object.keys(localStorage).filter((key) => key.startsWith('lifexp.')).forEach((key) => localStorage.removeItem(key));
+  } catch {
+    /* storage blocked: there is nothing to forget */
+  }
+}
+
+export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = makeCategories(), picks?: StartPicks) {
+  const metrics = makeMetricDefinitions(categories).map((metric) => ({ ...metric, archived: mode === 'fresh' && Boolean(picks) && !picks?.metrics.includes(metric.name) }));
   const routines = makeRoutines(categories);
   const quests = makeQuests();
-  const todoItems = makeTodoItems(categories);
-  const timetableBlocks = makeTimetableBlocks(categories, todoItems);
-  const settings = makeSettings(true);
+  const demo = mode === 'demo' ? makeDemo(categories, metrics) : undefined;
+  const habits = demo?.habits ?? picks?.habits ?? [];
+  const todoItems = demo ? makeTodoItems(categories) : [];
+  const timetableBlocks = demo ? makeTimetableBlocks(categories, todoItems) : [];
+  const settings = { ...makeSettings(true), demo: Boolean(demo) };
+  forgetLocalState();
 
   await db.transaction(
     'rw',
@@ -154,6 +173,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo') {
       db.achievements,
       db.todoItems,
       db.timetableBlocks,
+      db.dayNotes,
     ],
     async () => {
       await Promise.all([
@@ -170,6 +190,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo') {
         db.achievements.clear(),
         db.todoItems.clear(),
         db.timetableBlocks.clear(),
+        db.dayNotes.clear(),
       ]);
 
       await db.categories.bulkPut(categories);
@@ -184,88 +205,21 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo') {
       await db.achievements.bulkPut(makeAchievements());
       await db.settings.put(settings);
 
-      if (mode === 'demo') {
-        const today = new Date();
-        const completions: HabitCompletion[] = [];
-        const metricLogs: MetricLog[] = [];
-        const timeEntries: TimeEntry[] = [];
-        for (let dayOffset = 13; dayOffset >= 0; dayOffset -= 1) {
-          const date = new Date(today);
-          date.setDate(today.getDate() - dayOffset);
-          const dateString = dateKey(date);
-          habits.slice(0, 6).forEach((habit, index) => {
-            if ((dayOffset + index) % 3 !== 0) {
-              completions.push({
-                id: uuid('hc_'),
-                habitId: habit.id,
-                date: dateString,
-                completedAt: date.toISOString(),
-                count: habit.targetCount,
-                notes: '',
-                xpEarned: habit.xpReward,
-                createdAt: date.toISOString(),
-              });
-            }
-          });
-          metrics.slice(0, 8).forEach((metric, index) => {
-            metricLogs.push({
-              id: uuid('ml_'),
-              metricId: metric.id,
-              timestamp: date.toISOString(),
-              date: dateString,
-              value:
-                metric.name === 'Weight'
-                  ? 180 - dayOffset * 0.15
-                  : metric.name === 'Sleep hours'
-                    ? 6.5 + ((index + dayOffset) % 4) * 0.35
-                    : metric.name === 'Poop frequency'
-                      ? 1 + ((index + dayOffset) % 3)
-                      : metric.name === 'Water intake'
-                        ? 5 + ((index + dayOffset) % 5)
-                        : 4 + ((index + dayOffset) % 6),
-              note: '',
-              tags: [],
-              createdAt: date.toISOString(),
-              updatedAt: date.toISOString(),
-            });
-          });
-          const start = new Date(date);
-          start.setHours(9 + (dayOffset % 4), 0, 0, 0);
-          const end = new Date(start);
-          end.setMinutes(start.getMinutes() + 45 + (dayOffset % 5) * 25);
-          timeEntries.push({
-            id: uuid('time_'),
-            title: dayOffset % 2 === 0 ? 'Research block' : 'Coding sprint',
-            categoryId: categoryId(categories, dayOffset % 2 === 0 ? 'Research' : 'Coding'),
-            tags: dayOffset % 2 === 0 ? ['deep-work'] : ['build'],
-            startTime: start.toISOString(),
-            endTime: end.toISOString(),
-            durationMinutes: Math.round((end.getTime() - start.getTime()) / 60000),
-            timerMode: 'focus',
-            mode: 'focus',
-            notes: '',
-            energyBefore: 6,
-            energyAfter: 7,
-            focusScore: 8,
-            createdAt: start.toISOString(),
-            updatedAt: end.toISOString(),
-          });
-        }
-        await db.habitCompletions.bulkPut(completions);
-        await db.metricLogs.bulkPut(metricLogs);
-        await db.timeEntries.bulkPut(timeEntries);
+      if (demo) {
+        await db.habitCompletions.bulkPut(demo.completions);
+        await db.metricLogs.bulkPut(demo.logs);
+        await db.timeEntries.bulkPut(demo.time);
+        await db.dayNotes.bulkPut(demo.notes);
         await addXP(725, 'demo_seed', 'demo', 'Loaded demo progress');
       }
     },
   );
 }
 
-const categoryId = (categories: Category[], name: string) =>
-  categories.find((category) => category.name === name)?.id ?? categories[0].id;
-
 export async function addXP(amount: number, sourceType: string, sourceId: string, reason: string) {
   const settings = await db.settings.get('settings');
-  if (settings && !settings.xpEnabled) return;
+  // With XP off the action is still written down, worth nothing, so Undo takes back the right thing.
+  if (settings && !settings.xpEnabled) amount = 0;
   await db.transaction('rw', db.userStats, db.xpTransactions, async () => {
     const stats = (await db.userStats.get('stats')) ?? makeStats();
     const totalXP = Math.max(0, stats.totalXP + amount);
@@ -332,6 +286,12 @@ export function unlockAchievements(ids: string[]) {
   return syncing;
 }
 
+/** The record saved together with this XP, found by when both were written. */
+function writtenWith<T extends { createdAt: string }>(xp: XPTransaction, rows: T[]) {
+  const gap = (row: T) => Math.abs(Date.parse(row.createdAt) - Date.parse(xp.createdAt));
+  return rows.filter((row) => gap(row) < 5000).sort((a, b) => gap(a) - gap(b))[0];
+}
+
 export async function undoLastAction() {
   // Award XP follows from the action that earned it, so Undo reaches past it to that action.
   const xp = (await db.xpTransactions.orderBy('createdAt').reverse().filter((row) => row.sourceType !== 'achievement').first()) ?? null;
@@ -354,19 +314,24 @@ export async function undoLastAction() {
         const completion = await db.habitCompletions
           .where('habitId')
           .equals(xp.sourceId)
-          .reverse()
-          .sortBy('createdAt')
-          .then((rows) => rows.find((row) => !row.skipped));
+          .filter((row) => !row.skipped)
+          .toArray()
+          .then((rows) => writtenWith(xp, rows));
         if (completion) await db.habitCompletions.delete(completion.id);
+      }
+
+      if (xp.sourceType === 'skip' || xp.sourceType === 'slip') {
+        const rows = await db.habitCompletions.where('habitId').equals(xp.sourceId).filter((row) => Boolean(xp.sourceType === 'slip' ? row.slip : row.skipped && !row.slip)).toArray();
+        const row = writtenWith(xp, rows);
+        if (row) await db.habitCompletions.delete(row.id);
       }
 
       if (xp.sourceType === 'metric') {
         const log = await db.metricLogs
           .where('metricId')
           .equals(xp.sourceId)
-          .reverse()
-          .sortBy('createdAt')
-          .then((rows) => rows[0]);
+          .toArray()
+          .then((rows) => writtenWith(xp, rows));
         if (log) await db.metricLogs.delete(log.id);
       }
 
@@ -422,7 +387,7 @@ export async function undoLastAction() {
 
 export async function updateStats(partial: Partial<UserStats>) {
   const stats = (await db.userStats.get('stats')) ?? makeStats();
-  const levelInfo = getLevelInfo(stats.totalXP);
+  const levelInfo = getLevelInfo(partial.totalXP ?? stats.totalXP);
   await db.userStats.put({
     ...stats,
     ...partial,
@@ -451,6 +416,7 @@ export async function exportAllData(): Promise<BackupPayload> {
     reports,
     todoItems,
     timetableBlocks,
+    dayNotes,
   ] = await Promise.all([
     db.habits.toArray(),
     db.habitCompletions.toArray(),
@@ -469,6 +435,7 @@ export async function exportAllData(): Promise<BackupPayload> {
     db.reports.toArray(),
     db.todoItems.toArray(),
     db.timetableBlocks.toArray(),
+    db.dayNotes.toArray(),
   ]);
 
   return {
@@ -492,6 +459,7 @@ export async function exportAllData(): Promise<BackupPayload> {
     reports,
     todoItems,
     timetableBlocks,
+    dayNotes,
   };
 }
 
@@ -514,6 +482,7 @@ const BACKUP_ARRAY_FIELDS = [
   'userProfile',
   'userStats',
   'reports',
+  'dayNotes',
 ] as const satisfies readonly (keyof BackupPayload)[];
 
 /**
@@ -545,7 +514,57 @@ export function validateBackupPayload(payload: unknown): BackupPayload {
   return candidate as unknown as BackupPayload;
 }
 
+/**
+ * A backup from another device has its own ids, so merging it as it is would leave two of
+ * everything. Records with the same name become the ones already here.
+ */
+async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
+  const ids = new Map<string, string>();
+  const match = <T extends { id: string; name: string; updatedAt?: string }>(mine: T[], theirs: T[] = [], alike: (a: T, b: T) => boolean = () => true) => {
+    const known = new Map(mine.map((row) => [row.id, row]));
+    return theirs.filter((row) => {
+      // The same record on both sides: keep whichever changed last.
+      if (known.has(row.id)) return (row.updatedAt ?? '') > (known.get(row.id)?.updatedAt ?? '');
+      const same = mine.find((own) => own.name.trim().toLowerCase() === row.name.trim().toLowerCase() && alike(own, row));
+      if (same) ids.set(row.id, same.id);
+      return !same;
+    });
+  };
+  const categories = match(await db.categories.toArray(), payload.categories);
+  const habits = match(await db.habits.toArray(), payload.habits);
+  // Weight may be in lbs on one device and kg on the other, so its entries are converted to match.
+  const isWeight = (unit: string) => /^(lbs?|kgs?)$/i.test(unit), own = await db.metricDefinitions.toArray();
+  const metricDefinitions = match(own, payload.metricDefinitions, (a, b) => a.unit === b.unit || (isWeight(a.unit) && isWeight(b.unit)));
+  const scale = new Map((payload.metricDefinitions ?? []).flatMap((metric) => {
+    const mine = own.find((item) => item.id === (ids.get(metric.id) ?? metric.id));
+    return mine && isWeight(mine.unit) && isWeight(metric.unit) && mine.unit[0].toLowerCase() !== metric.unit[0].toLowerCase() ? [[metric.id, metric.unit[0].toLowerCase() === 'k' ? 1 / 0.45359237 : 0.45359237] as const] : [];
+  }));
+  const routines = match(await db.routines.toArray(), payload.routines);
+  const mine = await db.achievements.toArray();
+  const achievements = (payload.achievements ?? []).flatMap((row) => {
+    const own = mine.find((item) => item.condition === row.condition && item.name === row.name);
+    return own ? [{ ...own, unlockedAt: own.unlockedAt ?? row.unlockedAt }] : [row];
+  });
+  const to = (id: string) => ids.get(id) ?? id;
+  const cat = <T extends { categoryId: string }>(rows: T[] = []) => rows.map((row) => ({ ...row, categoryId: to(row.categoryId) }));
+  const notes = new Map((await db.dayNotes.toArray()).map((row) => [row.date, row]));
+  // This device keeps its own settings, name and totals. The totals are added up again after the merge.
+  const [settings, userProfile, userStats] = await Promise.all([db.settings.toArray(), db.userProfile.toArray(), db.userStats.toArray()]);
+  return {
+    ...payload, settings: settings.length ? settings : payload.settings, userProfile: userProfile.length ? userProfile : payload.userProfile, userStats: userStats.length ? userStats : payload.userStats, categories, achievements, habits: cat(habits), metricDefinitions: cat(metricDefinitions), routines: cat(routines),
+    timeEntries: cat(payload.timeEntries), todoItems: cat(payload.todoItems), timetableBlocks: cat(payload.timetableBlocks),
+    habitCompletions: (payload.habitCompletions ?? []).map((row) => ({ ...row, habitId: to(row.habitId) })),
+    metricLogs: (payload.metricLogs ?? []).map((row) => ({ ...row, metricId: to(row.metricId), value: scale.has(row.metricId) && typeof row.value === 'number' ? Math.round(row.value * scale.get(row.metricId)! * 10) / 10 : row.value })),
+    xpTransactions: (payload.xpTransactions ?? []).map((row) => ({ ...row, sourceId: to(row.sourceId) })),
+    dayNotes: (payload.dayNotes ?? []).map((row) => {
+      const own = notes.get(row.date);
+      return own?.text.includes(row.text) ? own : own ? { ...row, off: own.off || row.off, text: [own.text, row.text].filter(Boolean).join('\n') } : row;
+    }),
+  };
+}
+
 export async function importBackup(payload: BackupPayload, mode: 'merge' | 'replace') {
+  if (mode === 'replace') forgetLocalState();
   validateBackupPayload(payload);
 
   const tables = [
@@ -566,9 +585,11 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
     db.reports,
     db.todoItems,
     db.timetableBlocks,
+    db.dayNotes,
   ];
 
   await db.transaction('rw', tables, async () => {
+    if (mode === 'merge') payload = await matchByName(payload);
     if (mode === 'replace') {
       await Promise.all(tables.map((table) => table.clear()));
     }
@@ -590,6 +611,13 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
       db.reports.bulkPut(payload.reports ?? []),
       db.todoItems.bulkPut(payload.todoItems ?? []),
       db.timetableBlocks.bulkPut(payload.timetableBlocks ?? []),
+      db.dayNotes.bulkPut(payload.dayNotes ?? []),
     ]);
+    if (mode === 'merge') {
+      const stats = await db.userStats.get('stats') ?? makeStats();
+      const totalXP = Math.max(0, (await db.xpTransactions.toArray()).reduce((sum, row) => sum + row.amount, 0));
+      const { level, currentRank } = getLevelInfo(totalXP);
+      await db.userStats.put({ ...stats, coins: stats.coins + Math.max(0, Math.floor((totalXP - stats.totalXP) / 10)), totalXP, currentLevel: level, currentRank, updatedAt: now() });
+    }
   });
 }

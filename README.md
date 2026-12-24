@@ -6,18 +6,29 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.4:** habits on any schedule, habits to break, any-day editing with notes, time off, a report for a doctor, import from other apps, and safer backups.
 - **1.2 redesign:** a calm, professional interface (neutral surfaces, one accent colour, sentence case, one icon set), a Today screen that holds only today, and a stronger game layer: streaks with freezes, three daily quests with a perfect-day bonus and a weekly quest, awards that unlock on their own, mastery tiers, a rank road and level-up cards. See `DESIGN.md`.
 - Landing page, app dashboard, blog/user guide, and feedback page.
-- Habit tracker with XP, streaks, skips, pause/archive/delete, filters, search, and completion stats.
+- Habits for every day, some days, a number of times a week or every few days, with amounts, skips, pause/archive, and a year view.
+- Strength next to streaks: it climbs when you do a habit and only dips when you miss.
+- Habits to break: days since, best run, slips with what set them off, and money saved.
+- Any past day can be opened, corrected and given a note. Notes are searchable.
+- Time off, so a holiday or an illness does not end a streak.
+- Habit reminders through your own calendar app.
+- Setup asks what you want to track, or shows the app with sample data.
 - Planner with gamified to-do quests, checklist steps, priority-based XP, timetable blocks, overlap warnings, and mark-done tracking.
 - Time tracker with stopwatch, Pomodoro-style sessions, manual entries, tags, notes, overlap warnings, duplicate/delete, and category summaries.
 - Focus Mode with custom focus and break durations.
-- Life Metrics tracker for weight, sleep, mood, water, caffeine, symptoms, expenses, poop frequency, and custom metrics.
-- Event-style and daily-summary metric logging.
+- Life Metrics tracker for weight, sleep, mood, water, caffeine, symptoms, expenses, poops, and anything else you add, with one-tap ideas like coffees, showers and headaches.
+- Logging that fits the thing: one tap for what you count, a number that starts at your last weigh-in, 1 to 10 for mood, and optional shapes for poops. Entries can be edited, deleted or added for a past day.
+- An analytics page for every metric and habit: averages, change, usual time, longest wait, day of the week, time of day, and what tends to go with it, over 7 days to all time.
+- Weight goal, 7-day average line, and lbs or kg with past entries converted.
 - Calendar view for habits, time, planner items, metrics, and XP by day.
-- Analytics dashboard with Recharts charts, heatmaps, weekly comparisons, and careful insight wording.
+- Analytics dashboard with a card for everything you track, links between things logged on the same days, charts and heatmaps, and careful insight wording.
 - Achievements, quests, levels, XP, coins, ranks, and adjustable gamification settings.
+- A plain report for a doctor, with only the metrics you choose.
 - Reports page with daily/weekly/monthly summaries, print/PDF support, JSON export, and CSV export.
+- Import from CSV files laid out like Daylio or Loop Habit Tracker exports, or any sheet with a date column, with a preview and an undo.
 - Data Backup / Restore with full JSON backup, CSV exports, import preview, merge/replace mode, and strong clear-data confirmation.
 - Local profile name/avatar stored only in the browser.
 - Light, dark, neon, forest, ocean, sunset, and minimal themes.
@@ -160,6 +171,7 @@ The full backup includes:
 - `userProfile`
 - `userStats`
 - `reports`
+- `dayNotes`
 
 ## How to Report Bugs
 
@@ -181,12 +193,9 @@ Include:
 
 - More editable category and achievement management.
 - Recurring timetable expansion and richer task scheduling views.
-- Stronger achievement auto-unlock engine.
 - Custom dashboard widget ordering.
 - More report templates.
 - Richer correlation explorer.
-- Optional local notification reminders.
-- Import from common habit/time-tracking CSV formats.
 - Additional accessibility refinements and keyboard shortcuts.
 
 ## Limitations

@@ -1,6 +1,9 @@
+import { useToast } from '../components/Toast';
+import { changeWeightUnit } from '../utils/actions';
+import { prettyClock } from '../utils/dates';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
-import type { Settings as SettingsRecord, ThemeName, Units, WeekStart, WeightUnit } from '../types';
+import type { Settings as SettingsRecord, ThemeName, WeekStart, WeightUnit } from '../types';
 
 const themes: { id: ThemeName; label: string; bg: string; fg: string }[] = [
   { id: 'light', label: 'Light', bg: '#f6f6f8', fg: '#ffffff' },
@@ -15,6 +18,7 @@ const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48
 
 export function Settings() {
   const data = useLifeData();
+  const toast = useToast();
   if (!data?.settings || !data.profile) return null;
 
   const updateSetting = async <K extends keyof SettingsRecord>(key: K, value: SettingsRecord[K]) => {
@@ -62,7 +66,7 @@ export function Settings() {
           <Toggle label="XP, levels and quests" hint="Turn off to track without points." checked={data.settings.xpEnabled} onChange={(value) => updateSetting('xpEnabled', value)} />
           <Toggle label="Sounds" hint="A short chime for level-ups, awards and quests." checked={data.settings.soundEnabled} onChange={(value) => updateSetting('soundEnabled', value)} />
           <Toggle label="Celebration sparks" hint="A small burst on level-ups and awards." checked={data.settings.confettiEnabled} onChange={(value) => updateSetting('confettiEnabled', value)} />
-          <Toggle label="Backup reminder" checked={data.settings.backupReminderEnabled} onChange={(value) => updateSetting('backupReminderEnabled', value)} />
+          <Toggle label="Backup reminder" hint="A note on Today when your last backup is over two weeks old." checked={data.settings.backupReminderEnabled} onChange={(value) => updateSetting('backupReminderEnabled', value)} />
         </div>
       </section>
 
@@ -70,9 +74,8 @@ export function Settings() {
         <header className="card-head"><h2>Units and time</h2></header>
         <div className="settings-stack two">
           <label>Week starts on<select value={data.settings.weekStartsOn} onChange={(e) => updateSetting('weekStartsOn', e.target.value as WeekStart)}><option value="sunday">Sunday</option><option value="monday">Monday</option></select></label>
-          <label>Daily reset time<input type="time" value={data.settings.dailyResetTime} onChange={(e) => updateSetting('dailyResetTime', e.target.value)} /></label>
-          <label>Units<select value={data.settings.units} onChange={(e) => updateSetting('units', e.target.value as Units)}><option value="imperial">Imperial</option><option value="metric">Metric</option></select></label>
-          <label>Weight unit<select value={data.settings.weightUnit} onChange={(e) => updateSetting('weightUnit', e.target.value as WeightUnit)}><option value="lbs">lbs</option><option value="kg">kg</option></select></label>
+          <label>A new day starts at<select value={data.settings.dailyResetTime} onChange={(e) => updateSetting('dailyResetTime', e.target.value)}>{[...new Set(['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00', data.settings.dailyResetTime])].sort().map((time) => <option key={time} value={time}>{time === '00:00' ? 'Midnight' : prettyClock(time)}</option>)}</select><small className="hint">Before then, what you log still counts for the day before.</small></label>
+          <label>Weight unit<select value={data.settings.weightUnit} onChange={async (e) => { const unit = e.target.value as WeightUnit; if (await changeWeightUnit(unit)) toast(`Weight is now in ${unit}. Past entries are converted.`); }}><option value="lbs">lbs</option><option value="kg">kg</option></select></label>
           <label>Time format<select value={data.settings.timeFormat} onChange={(e) => updateSetting('timeFormat', e.target.value as '12h' | '24h')}><option value="12h">12 hour</option><option value="24h">24 hour</option></select></label>
         </div>
       </section>

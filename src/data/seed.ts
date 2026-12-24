@@ -1,7 +1,6 @@
 import type {
   Achievement,
   Category,
-  Habit,
   MetricDefinition,
   Quest,
   Routine,
@@ -52,36 +51,6 @@ export const makeCategories = (): Category[] =>
 
 const categoryId = (categories: Category[], name: string) =>
   categories.find((category) => category.name === name)?.id ?? categories[0].id;
-
-export const makeDefaultHabits = (categories: Category[]): Habit[] =>
-  [
-    ['Read papers', 'Read or annotate research papers.', 'Research', 'BookOpen', '#6d5dfc', 'medium', 35, 'pages'],
-    ['Write', 'Move a draft, note, or outline forward.', 'Writing', 'PenLine', '#f97316', 'hard', 45, 'minutes'],
-    ['Exercise', 'Move with intent: lift, walk, stretch, or train.', 'Fitness', 'Dumbbell', '#ef4444', 'medium', 40, 'minutes'],
-    ['Drink water', 'Keep hydration visible.', 'Health', 'Droplets', '#06b6d4', 'easy', 15, 'cups'],
-    ['Sleep on time', 'Protect tomorrow by winding down tonight.', 'Rest', 'Moon', '#64748b', 'medium', 30, 'times'],
-    ['Code', 'Practice, build, debug, or ship.', 'Coding', 'Code2', '#8b5cf6', 'hard', 50, 'minutes'],
-    ['Plan tomorrow', 'Write a short plan for the next day.', 'Admin', 'CalendarCheck', '#475569', 'easy', 20, 'times'],
-    ['Clean room', 'Reset one physical space.', 'Chores', 'Home', '#84cc16', 'easy', 20, 'times'],
-    ['Call family', 'Send a message, call, or check in.', 'Family', 'Phone', '#0ea5e9', 'easy', 20, 'times'],
-    ['Save money', 'Log or make one financial improvement.', 'Finance', 'PiggyBank', '#22c55e', 'medium', 30, 'dollars'],
-    ['Reflect/journal', 'Capture how the day actually felt.', 'Writing', 'NotebookPen', '#f97316', 'easy', 25, 'entries'],
-  ].map(([name, description, category, icon, color, difficulty, xpReward, unit]) => ({
-    id: id('habit_'),
-    name: String(name),
-    description: String(description),
-    categoryId: categoryId(categories, String(category)),
-    frequency: { type: 'daily' },
-    targetCount: String(unit) === 'cups' ? 8 : 1,
-    unit: String(unit),
-    difficulty: difficulty as Habit['difficulty'],
-    xpReward: Number(xpReward),
-    icon: String(icon),
-    color: String(color),
-    status: 'active',
-    createdAt: now(),
-    updatedAt: now(),
-  }));
 
 export const makeMetricDefinitions = (categories: Category[]): MetricDefinition[] =>
   [

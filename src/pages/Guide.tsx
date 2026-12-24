@@ -18,15 +18,17 @@ const sections = [
   {
     title: 'What you can track',
     body: [
-      'You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, Pomodoro sessions, focus sessions, routines, achievements, reports, and flexible metrics. The default setup includes research, writing, reading, coding, fitness, health, finances, chores, rest, learning, admin, and body metrics.',
+      'You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, Pomodoro sessions, focus sessions, routines, achievements, reports, and flexible metrics. You choose what to start with, and two or three things is plenty. Everything else waits as an idea until you want it.',
       'The metric system is intentionally broad. Weight, poop frequency, sleep hours, bedtime, wake time, water intake, mood, energy, stress, focus, caffeine, alcohol, symptoms, medication, money spent, pages read, words written, coding hours, meditation, and custom metrics can all live side by side.',
     ],
   },
   {
     title: 'How habit tracking works',
     body: [
-      'Habits in LifeXP have categories, icons, colors, frequencies, targets, units, difficulty, XP rewards, notes, and status controls. You can complete a habit in one click, increment counts, add notes, skip kindly, pause, archive, or delete it.',
-      'The point is not to create a perfect streak machine. The point is to make consistency visible. Streaks, completion rates, history, and trends help you see which habits are becoming part of your actual life and which ones need a smaller next step.',
+      'A habit can be for every day, for some days of the week, for a number of times a week, or for every few days. Give it an amount if it has one, such as 8 cups or 20 minutes. Tap to add, tap again to take it back. LifeXP only asks for a habit on the days it is due, and you can skip, pause, archive or delete it.',
+      'The point is not to create a perfect streak machine. The point is to make consistency visible. Streaks, completion rates, history, and trends help you see which habits are becoming part of your actual life and which ones need a smaller next step. Strength climbs each time you do a habit and only dips when you miss, so one bad day never sets you back to zero. Going on holiday or feeling ill? Mark the days as time off and your streaks wait for you.',
+      'You can also break a habit. LifeXP counts the days since, your best run and, if you like, the money saved. If you slip, log it with what set it off. You lose no XP, and your best run stays.',
+      'Forgot something? Open any past day from Today or the Calendar to tick habits, add metrics and write a note. Past days count in your streaks and analytics, but earn no XP. Notes can be searched on the Calendar page.',
     ],
   },
   {
@@ -47,7 +49,7 @@ const sections = [
     title: 'How life metrics work',
     body: [
       'Life metrics are flexible by design. Some metrics make sense once per day, like weight or sleep hours. Others make sense multiple times per day, like mood, symptoms, caffeine, water, or bathroom frequency. LifeXP supports event-style logs, daily summaries, or both.',
-      'That means poop frequency can be tracked with a quick +1 each time or entered as a daily total. Water can be logged cup by cup. Mood can be checked throughout the day. Sleep can be compared with energy. The wording stays normal because this is private health and lifestyle data, not something to be weird about.',
+      'That means a poop can be logged each time, with its shape if you like, or entered as a daily total. Water can be logged cup by cup. Weight starts at your last weigh-in, so you only nudge it. If you forget, pick an earlier time and it goes on the right day. Mood can be checked throughout the day. Sleep can be compared with energy. The wording stays normal because this is private health and lifestyle data, not something to be weird about.',
     ],
   },
   {
@@ -60,15 +62,17 @@ const sections = [
   {
     title: 'How analytics and reports work',
     body: [
-      'Analytics are where the checkmarks turn into insight. LifeXP shows time by category, habit completion rates, XP over time, productivity heatmaps, metric trends, weekly comparisons, and summaries for things like sleep, mood, water, caffeine, weight, and bathroom frequency.',
+      'Analytics are where the checkmarks turn into insight. Tap any metric or habit to see its averages, how it changed, its usual time and day, and what tends to go with it. The Analytics page puts everything you track side by side, with time by category, XP over time and an activity heatmap.',
       'The app is careful about wording. It should say a pattern appears associated with something, not that one thing magically caused another. Personal data is useful, but it should stay humble.',
+      'Seeing a doctor? The report called For a doctor puts the metrics you choose on a plain page, with dates and times, to print or save as a PDF. It says what you logged and draws no conclusions.',
     ],
   },
   {
     title: 'How to export and back up your data',
     body: [
       'LifeXP should never trap your data. The Backup page can export a full JSON backup with your schema version, app version, profile, settings, habits, completions, time entries, to-dos, timetable blocks, metrics, achievements, XP transactions, quests, and reports.',
-      'You can also export individual CSV files for spreadsheet analysis. Imports show a preview before applying, support merge or replace mode, and create a safety backup before restore. If browser storage ever gets cleared, your backup is the lifeboat.',
+      'You can also export individual CSV files for spreadsheet analysis. Imports show a preview before applying, support merge or replace mode, and create a safety backup before restore. If browser storage ever gets cleared, your backup is the lifeboat. Browsers can clear stored data when space runs low or after a long time away. LifeXP asks the browser to keep yours and reminds you to back up.',
+      'Coming from another app? The Backup page can read CSV files laid out like Daylio or Loop Habit Tracker exports, or any sheet with a date column. You see what will come in first, and you can undo it.',
     ],
   },
   {
@@ -93,7 +97,7 @@ const sections = [
   {
     title: 'Future plans',
     body: [
-      'Future improvements could include richer recurring timetable rules, local notification reminders, stronger achievement automation, deeper correlation tools, custom dashboard layouts, more report templates, importers for common CSV formats, and optional encrypted sync if the project ever grows beyond local-only storage.',
+      'Future improvements could include richer recurring timetable rules, deeper correlation tools, custom dashboard layouts, more report templates, and optional encrypted sync if the project ever grows beyond local-only storage.',
       'For now, the priority is the core promise: track your life, understand your patterns, keep your data, and make tiny actions feel visible.',
     ],
   },

@@ -1,0 +1,124 @@
+import { useState, type FormEvent } from 'react';
+import { Plus } from 'lucide-react';
+import { HABIT_IDEAS, QUIT_IDEAS, type HabitIdea } from '../data/ideas';
+import { db, uuid } from '../db/lifexpDb';
+import type { Category, Habit, HabitDifficulty, HabitFrequency } from '../types';
+import { todayKey } from '../utils/dates';
+import { difficultyMultiplier } from '../utils/gamification';
+import { Icon } from './Icon';
+import { useToast } from './Toast';
+
+const ICONS = ['Flame', 'BookOpen', 'PenLine', 'Dumbbell', 'Droplets', 'Moon', 'Code2', 'CalendarCheck', 'Home', 'Phone', 'PiggyBank', 'NotebookPen', 'Music', 'Leaf', 'Brain', 'Footprints', 'Pill', 'Sparkles', 'Bike', 'Salad', 'Dog', 'Languages', 'CigaretteOff', 'WineOff', 'CandyOff', 'Smartphone'];
+const COLORS = ['#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#6d5dfc', '#0ea5e9', '#14b8a6', '#22c55e', '#f59e0b', '#64748b'];
+const BASE_XP = 20;
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SCHEDULES: { type: HabitFrequency['type']; label: string }[] = [{ type: 'daily', label: 'Every day' }, { type: 'specificDays', label: 'Some days' }, { type: 'timesPerWeek', label: 'Times a week' }, { type: 'customInterval', label: 'Every few days' }];
+
+type Draft = Pick<Habit, 'name' | 'categoryId' | 'frequency' | 'targetCount' | 'unit' | 'difficulty' | 'xpReward' | 'icon' | 'color'> & { quit: boolean; quitFrom: string; cost: string };
+const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { type: 'daily' }, targetCount: 1, unit: 'times', difficulty: 'easy', xpReward: BASE_XP, icon: 'Flame', color: '#f97316', quit: false, quitFrom: todayKey(), cost: '' });
+
+/** One form to add a habit or change one: what it is and how often come first, the rest is tucked away. */
+export function HabitForm({ habit, categories, taken, monday, onClose }: { habit?: Habit; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? habit.createdAt.slice(0, 10), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank(categories[0]?.id)));
+  const set = (change: Partial<Draft>) => setForm((now) => ({ ...now, ...change }));
+  const { frequency } = form, order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
+  const ideas = habit ? [] : (form.quit ? QUIT_IDEAS : HABIT_IDEAS).filter((idea) => !taken.has(idea.name.toLowerCase()));
+  const use = (idea: HabitIdea) => set({ name: idea.name, icon: idea.icon, color: idea.color, unit: idea.unit ?? 'times', targetCount: idea.target ?? 1, frequency: idea.frequency ?? { type: 'daily' }, categoryId: categories.find((category) => category.name === idea.category)?.id ?? form.categoryId });
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    const name = form.name.trim(), now = new Date().toISOString();
+    if (!name) return toast('Give the habit a name first.', 'warning');
+    if (taken.has(name.toLowerCase()) && name.toLowerCase() !== habit?.name.toLowerCase()) return toast('That habit already exists.', 'warning');
+    if (!form.quit && frequency.type === 'specificDays' && !frequency.days?.length) return toast('Pick at least one day.', 'warning');
+    const targetCount = Math.max(1, Math.round(Number(form.targetCount)) || 1);
+    const record = {
+      name, categoryId: form.categoryId || categories[0]?.id, unit: form.unit.trim() || 'times', targetCount: form.quit ? 1 : targetCount, frequency: form.quit ? { type: 'daily' as const } : frequency,
+      difficulty: form.difficulty, xpReward: Math.max(0, Number(form.xpReward) || 0), icon: form.icon, color: form.color, updatedAt: now,
+      kind: form.quit ? 'quit' as const : 'build' as const, quitFrom: form.quit ? (form.quitFrom && form.quitFrom <= todayKey() ? form.quitFrom : todayKey()) : undefined, costPerDay: form.quit ? Number(form.cost.replace(',', '.')) || undefined : undefined,
+    };
+    if (habit) {
+      await db.habits.update(habit.id, record);
+      toast('Saved.');
+    } else {
+      await db.habits.add({ id: uuid('habit_'), description: '', status: 'active', createdAt: now, ...record });
+      toast(form.quit ? `${name} added. The count starts now.` : `${name} added to your habits.`);
+    }
+    onClose();
+  };
+
+  return (
+    <section className="card">
+      <header className="card-head"><h2>{habit ? `Edit ${habit.name}` : 'New habit'}</h2></header>
+      <form className="habit-form" onSubmit={save}>
+        {!habit ? (
+          <div className="seg wide" role="group" aria-label="Kind of habit">
+            <button type="button" className={form.quit ? '' : 'on'} aria-pressed={!form.quit} onClick={() => set({ quit: false })}>Build a habit</button>
+            <button type="button" className={form.quit ? 'on' : ''} aria-pressed={form.quit} onClick={() => set({ quit: true, icon: 'CigaretteOff', color: '#64748b' })}>Break a habit</button>
+          </div>
+        ) : null}
+        <label>Name<input autoFocus value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder={form.quit ? 'Smoking' : 'Practice guitar'} /></label>
+        {ideas.length ? <div className="ideas" role="group" aria-label="Ideas">{ideas.map((idea) => <button type="button" key={idea.name} aria-pressed={form.name === idea.name} onClick={() => use(idea)}><Icon name={idea.icon} size={16} style={{ color: idea.color }} />{idea.name}</button>)}</div> : null}
+
+        {form.quit ? (
+          <div className="form-grid">
+            <label>Last time was<input type="date" value={form.quitFrom} max={todayKey()} onChange={(e) => set({ quitFrom: e.target.value })} /></label>
+            <label>What a day of it costs<input inputMode="decimal" value={form.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="Optional, like 8" /></label>
+          </div>
+        ) : (
+          <>
+            <fieldset className="schedule">
+              <legend>How often</legend>
+              <div className="seg wide">
+                {SCHEDULES.map((item) => {
+                  const on = frequency.type === item.type || (item.type === 'timesPerWeek' && frequency.type === 'weekly');
+                  return <button type="button" key={item.type} className={on ? 'on' : ''} aria-pressed={on} onClick={() => set({ frequency: item.type === 'specificDays' ? { type: item.type, days: frequency.days ?? [1, 3, 5] } : item.type === 'timesPerWeek' ? { type: item.type, timesPerWeek: frequency.timesPerWeek ?? 3 } : item.type === 'customInterval' ? { type: item.type, intervalDays: frequency.intervalDays ?? 2 } : { type: 'daily' } })}>{item.label}</button>;
+                })}
+              </div>
+              {frequency.type === 'specificDays' ? (
+                <div className="day-picks">{order.map((day) => { const on = Boolean(frequency.days?.includes(day)); return <button type="button" key={day} aria-pressed={on} onClick={() => set({ frequency: { type: 'specificDays', days: on ? frequency.days?.filter((item) => item !== day) : [...(frequency.days ?? []), day] } })}>{DAYS[day]}</button>; })}</div>
+              ) : null}
+              {frequency.type === 'timesPerWeek' ? <div className="day-picks">{[1, 2, 3, 4, 5, 6].map((times) => <button type="button" key={times} aria-label={`${times} times a week`} aria-pressed={frequency.timesPerWeek === times} onClick={() => set({ frequency: { type: 'timesPerWeek', timesPerWeek: times } })}>{times}×</button>)}</div> : null}
+              {frequency.type === 'customInterval' ? <label className="inline">Every<input type="number" min="2" max="90" value={frequency.intervalDays ?? 2} onChange={(e) => set({ frequency: { type: 'customInterval', intervalDays: Math.min(90, Math.max(1, Number(e.target.value) || 1)) } })} />days</label> : null}
+            </fieldset>
+            <div className="form-grid">
+              <label>How much each time<input type="number" min="1" value={form.targetCount || ''} onChange={(e) => set({ targetCount: Number(e.target.value) })} /></label>
+              <label>Counted in<input value={form.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="times" list="habit-units" /></label>
+              <datalist id="habit-units">{['times', 'minutes', 'cups', 'pages', 'steps', 'hours'].map((unit) => <option key={unit} value={unit} />)}</datalist>
+            </div>
+          </>
+        )}
+
+        <details className="more-options">
+          <summary>More options</summary>
+          <div className="form-grid">
+            <label>Category<select value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>{categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
+            {form.quit ? null : (
+              <>
+                <label>Difficulty
+                  <select value={form.difficulty} onChange={(e) => { const difficulty = e.target.value as HabitDifficulty; set({ difficulty, xpReward: Math.round(BASE_XP * difficultyMultiplier(difficulty)) }); }}>
+                    <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="heroic">Heroic</option>
+                  </select>
+                </label>
+                <label>XP each day<input type="number" min="0" value={form.xpReward} onChange={(e) => set({ xpReward: Number(e.target.value) })} /></label>
+              </>
+            )}
+            <fieldset className="span-3 picker">
+              <legend>Icon</legend>
+              {ICONS.map((name) => <button type="button" key={name} className={form.icon === name ? 'on' : ''} aria-pressed={form.icon === name} aria-label={name} onClick={() => set({ icon: name })}><Icon name={name} size={18} /></button>)}
+            </fieldset>
+            <fieldset className="span-3 picker swatches">
+              <legend>Colour</legend>
+              {COLORS.map((color) => <button type="button" key={color} className={form.color === color ? 'on' : ''} aria-pressed={form.color === color} aria-label={`Colour ${color}`} style={{ background: color }} onClick={() => set({ color })} />)}
+            </fieldset>
+          </div>
+        </details>
+        <div className="form-actions">
+          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary">{habit ? 'Save' : <><Plus size={16} /> Add habit</>}</button>
+        </div>
+      </form>
+    </section>
+  );
+}

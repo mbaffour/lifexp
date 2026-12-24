@@ -7,7 +7,7 @@ import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toast';
 import type { TodoItem, TodoPriority } from '../types';
 import { completeTodo, finishBlock, toMinutes } from '../utils/actions';
-import { dateKey, todayKey } from '../utils/dates';
+import { dateKey, prettyClock, todayKey } from '../utils/dates';
 
 const priorityXp: Record<TodoPriority, number> = { low: 15, normal: 25, high: 40, urgent: 60 };
 const FILTERS = [
@@ -249,7 +249,7 @@ export function Planner() {
               const now = block.status === 'planned' && nowMinutes >= toMinutes(block.startTime) && nowMinutes < toMinutes(block.endTime);
               return (
                 <li key={block.id} className={`tl ${block.status} ${now ? 'now' : ''}`} style={{ '--cat': category?.color ?? 'var(--accent)' } as CSSProperties}>
-                  <span className="tl-time">{block.startTime}<small>{block.endTime}</small></span>
+                  <span className="tl-time">{prettyClock(block.startTime)}<small>{prettyClock(block.endTime)}</small></span>
                   <div className="tl-body">
                     <strong>{block.title}{now ? <em className="tag accent">Now</em> : null}</strong>
                     <small>{category?.name ?? 'Uncategorized'} · +{block.xpReward} XP{block.status === 'skipped' ? ' · skipped' : ''}</small>

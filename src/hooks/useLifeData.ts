@@ -1,6 +1,8 @@
+import { useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/lifexpDb';
-import type { Settings } from '../types';
+import type { DayNote, Settings } from '../types';
+import { applyTimeSettings, todayKey } from '../utils/dates';
 
 const emptyData = {
   profile: undefined,
@@ -19,9 +21,18 @@ const emptyData = {
   todoItems: [],
   timetableBlocks: [],
   reports: [],
+  dayNotes: [] as DayNote[],
+};
+
+/** The current day, so an app left open overnight moves on by itself. */
+const watchDay = (notify: () => void) => {
+  const timer = window.setInterval(notify, 20000);
+  document.addEventListener('visibilitychange', notify);
+  return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', notify); };
 };
 
 export function useLifeData() {
+  const today = useSyncExternalStore(watchDay, todayKey);
   const data = useLiveQuery(async () => {
     const [
       profile,
@@ -40,6 +51,7 @@ export function useLifeData() {
       todoItems,
       timetableBlocks,
       reports,
+      dayNotes,
     ] = await Promise.all([
       db.userProfile.get('local_profile'),
       db.userStats.get('stats'),
@@ -57,7 +69,9 @@ export function useLifeData() {
       db.todoItems.toArray(),
       db.timetableBlocks.toArray(),
       db.reports.toArray(),
+      db.dayNotes.toArray(),
     ]);
+    applyTimeSettings(settings);
 
     return {
       profile,
@@ -76,8 +90,9 @@ export function useLifeData() {
       todoItems,
       timetableBlocks,
       reports,
+      dayNotes,
     };
-  }, [], emptyData);
+  }, [today], emptyData);
 
   return data;
 }

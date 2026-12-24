@@ -1,0 +1,308 @@
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Bell, Check, ChevronLeft, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
+import { TimeChart } from '../components/Charts';
+import { Icon } from '../components/Icon';
+import { LogButton } from '../components/LogTile';
+import { LogSheet } from '../components/LogSheet';
+import { RowMenu } from '../components/RowMenu';
+import { StoolShape } from '../components/StoolShape';
+import { useToast } from '../components/Toast';
+import { db } from '../db/lifexpDb';
+import { useLifeData } from '../hooks/useLifeData';
+import { HabitForm } from '../components/HabitForm';
+import { HabitCheck, SlipSheet } from '../components/HabitCheck';
+import { ReminderSheet } from '../components/ReminderSheet';
+import { YearGrid } from '../components/YearGrid';
+import { clearHabitDay, logHabit } from '../utils/actions';
+import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, todayKey } from '../utils/dates';
+import { plural } from '../utils/format';
+import { offDays, strengthOf, type HabitDays } from '../utils/habits';
+import { STOOL_TYPES, amount, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, statsFor, stoolCounts, stoolType, subjectsOf, valueOf, type Subject } from '../utils/insights';
+import type { Habit, MetricDefinition, MetricLog } from '../types';
+
+const RANGES = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }, { days: 365, label: 'Year' }, { days: 0, label: 'All' }];
+/** "6 AM", or "06:00" on a 24-hour clock. */
+const hourName = (hour: number) => prettyClock(`${hour}:00`).replace(':00 ', ' ');
+const stamp = (log: MetricLog) => `${new Date(`${log.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${log.tags.includes('daily-summary') ? '' : `, ${prettyTime(log.timestamp)}`}`;
+
+/** Everything the logs say about one metric or habit, and every entry behind it. */
+export function SubjectPage() {
+  const { id } = useParams();
+  const data = useLifeData();
+  const [range, setRange] = useState(30);
+  const [editing, setEditing] = useState<MetricLog | null>(null);
+  const [settings, setSettings] = useState(false);
+  const [shown, setShown] = useState(12);
+  const [slip, setSlip] = useState(false);
+  const [remind, setRemind] = useState(false);
+  const toast = useToast();
+  const subjects = useMemo(() => (data?.settings ? subjectsOf(data) : []), [data]);
+  const links = useMemo(() => patterns(subjects, todayKey(), 50), [subjects]);
+  if (!data?.settings) return null;
+
+  const subject = subjects.find((item) => item.id === id);
+  const metric = data.metricDefinitions.find((item) => item.id === id);
+  const habit = data.habits.find((item) => item.id === id);
+  if (!subject) return <main className="page"><section className="card"><div className="empty"><p>This is hidden, archived or no longer here.</p><Link className="btn small" to="/app/metrics">All metrics</Link></div></section></main>;
+
+  const quit = subject.quit, marks: HabitDays = subject.habit?.marks ?? new Map();
+  const back = habit ? '/app/habits' : '/app/metrics';
+  const days = lastDays(subject.days, range), stats = statsFor(subject, range);
+  const start = range ? addDaysToKey(todayKey(), 1 - range) : '';
+  const logs = subject.logs.filter((log) => log.date >= start);
+  const own = links.filter((link) => link.ids.includes(subject.id)).slice(0, 4);
+
+  return (
+    <main className="page subject-page">
+      <header className="subject-head">
+        <Link className="icon-btn" to={back} aria-label={habit ? 'All habits' : 'All metrics'}><ChevronLeft size={20} /></Link>
+        <span className="row-icon lg" style={{ color: subject.color }}><Icon name={subject.icon} size={22} /></span>
+        <h2>{subject.name}</h2>
+        {metric ? <RowMenu items={[
+          { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setSettings(true) },
+          { label: 'Remind me', icon: <Bell size={16} />, onSelect: () => setRemind(true) },
+          { label: 'Hide', icon: <EyeOff size={16} />, onSelect: () => void db.metricDefinitions.update(metric.id, { archived: true }) },
+        ]} /> : null}
+        {habit ? <RowMenu items={[
+          { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setSettings(true) },
+          ...(quit ? [] : [{ label: 'Remind me', icon: <Bell size={16} />, onSelect: () => setRemind(true) }]),
+        ]} /> : null}
+        {quit ? <button className="btn" onClick={() => setSlip(true)}>I slipped</button> : null}
+        {habit && !quit ? <HabitCheck habit={habit} mark={marks.get(todayKey())} disabled={habit.status !== 'active'} /> : null}
+        {metric ? <LogButton metric={metric} subject={subject} className="btn primary"><Plus size={16} /> Log</LogButton> : null}
+      </header>
+
+      {settings && metric ? <MetricForm metric={metric} weight={subject.weight} measure={subject.way === 'measure'} onClose={() => setSettings(false)} /> : null}
+      {settings && habit ? <HabitForm habit={habit} categories={data.categories} taken={new Set(data.habits.filter((item) => item.status !== 'archived').map((item) => item.name.toLowerCase()))} monday={data.settings.weekStartsOn === 'monday'} onClose={() => setSettings(false)} /> : null}
+
+      <div className="seg range-seg" role="group" aria-label="Range">
+        {RANGES.map((item) => <button key={item.days} className={range === item.days ? 'on' : ''} aria-pressed={range === item.days} onClick={() => setRange(item.days)}>{item.label}</button>)}
+      </div>
+
+      {stats.length ? (
+        <dl className="subject-stats">
+          {stats.map((stat) => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd>{stat.note ? <small>{stat.note}</small> : null}</div>)}
+        </dl>
+      ) : (
+        <section className="card"><div className="empty"><p>{subject.days.length ? 'Nothing logged in this range. Try a longer one.' : habit ? 'Tick this habit off once to start its analytics.' : 'Log it once and the analytics start here.'}</p></div></section>
+      )}
+
+      {days.length ? <MainChart subject={subject} days={days} start={start} /> : null}
+      <YearGrid key={subject.id} subject={subject} />
+
+      <div className="subject-grid">
+        <Weekdays subject={subject} days={days} monday={data.settings.weekStartsOn === 'monday'} />
+        {subject.way === 'event' && (!quit || logs.length) ? <Hours logs={logs} color={subject.color} /> : null}
+        {subject.stool ? <Stools logs={logs} /> : null}
+        {quit ? <Runs runs={quit.runs} color={subject.color} /> : null}
+        <section className="card">
+          <header className="card-head"><h2>What goes with it</h2></header>
+          {own.length ? <ul className="patterns">{own.map((link) => <li key={link.text}><p>{link.text}</p><small>{link.note}</small></li>)}</ul>
+            : <p className="note">{subject.weight ? 'Weight drifts slowly, so it would seem to go with almost anything. It is left out here.' : 'Nothing stands out yet. It takes about 3 weeks of logging this and something else on the same days.'}</p>}
+          {own.length ? <p className="note">These happened together. That does not mean one causes the other.</p> : null}
+        </section>
+      </div>
+
+      {habit && !quit ? <PastDays habit={habit} marks={marks} off={offDays(data.dayNotes)} /> : null}
+      {habit && quit && logs.length ? (
+        <section className="card">
+          <header className="card-head"><h2>Slips</h2><span className="count">{logs.length}</span></header>
+          <ul className="list">
+            {[...logs].reverse().slice(0, shown).map((log) => (
+              <li key={log.id} className="row">
+                <span className="row-main"><strong>{stamp(log)}</strong>{log.note ? <small>{log.note}</small> : null}</span>
+                <button className="icon-btn" aria-label={`Remove the slip from ${stamp(log)}`} onClick={async () => { await db.habitCompletions.delete(log.id); toast('Slip removed.', 'info'); }}><Trash2 size={16} /></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {metric ? (
+        <section className="card">
+          <header className="card-head"><h2>Entries</h2><span className="count">{logs.length}</span></header>
+          <ul className="list">
+            {[...logs].reverse().slice(0, shown).map((log) => {
+              const type = subject.stool ? stoolType(log) : undefined, value = valueOf(log, metric);
+              return (
+                <li key={log.id} className="row">
+                  <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name} from ${stamp(log)}`}>
+                    {type ? <StoolShape type={type} size={36} /> : null}
+                    <span className="row-main"><strong>{stamp(log)}</strong>{type || log.note ? <small>{[type ? STOOL_TYPES[type - 1] : '', log.note].filter(Boolean).join(' · ')}</small> : null}</span>
+                    <span className="row-num">{typeof log.value === 'boolean' ? (log.value ? 'Yes' : 'No') : metric.type === 'text' || value === null ? String(log.value) : amount(value, metric.unit)}</span>
+                    <Pencil size={15} className="faint" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {logs.length > shown ? <button className="btn small" onClick={() => setShown((n) => n + 30)}>Show more</button> : null}
+          {!logs.length ? <div className="empty"><p>No entries in this range.</p></div> : null}
+        </section>
+      ) : null}
+      {subject.stool ? <p className="note">Any steady pattern can be normal for you. If yours changes and stays changed, or you see blood, talk to a doctor.</p> : null}
+      {editing && metric ? <LogSheet key={editing.id} metric={metric} log={editing} onClose={() => setEditing(null)} /> : null}
+      {slip && habit && quit ? <SlipSheet habit={habit} best={quit.best} onClose={() => setSlip(false)} /> : null}
+      {remind ? <ReminderSheet id={subject.id} name={subject.name} path={habit ? '/app/habits' : `/app/metrics?log=${subject.id}`} frequency={habit?.frequency ?? { type: 'daily' }} time={habit?.remindAt} onSave={habit ? (remindAt) => db.habits.update(habit.id, { remindAt }) : undefined} onClose={() => setRemind(false)} /> : null}
+    </main>
+  );
+}
+
+function MainChart({ subject, days, start }: { subject: Subject; days: Subject['days']; start: string }) {
+  if (subject.quit && !days.some((day) => day.value)) return null;
+  if (subject.way === 'done') {
+    const strength = subject.habit ? strengthOf(subject.habit.habit, subject.habit.marks, subject.habit.ctx).series.filter((point) => point.date >= start) : [];
+    const weeks = new Map<string, number>();
+    days.forEach((day) => { const key = addDaysToKey(day.date, -((new Date(`${day.date}T12:00:00`).getDay() + 6) % 7)); weeks.set(key, (weeks.get(key) ?? 0) + day.value); });
+    if (weeks.size < 2) return null;
+    return <>{strength.length > 2 ? <section className="card"><header className="card-head"><h2>Strength</h2></header><TimeChart data={strength} unit="%" color={subject.color} average={false} /><p className="note">It climbs each time you do it and dips a little when you miss, so one bad day never sets you back to zero.</p></section> : null}<section className="card"><header className="card-head"><h2>Days done each week</h2></header><TimeChart data={[...weeks].map(([date, value]) => ({ date, value }))} unit="days" color={subject.color} kind="bars" average={false} /></section></>;
+  }
+  const { points, weekly } = forChart(days);
+  const smooth = subject.weight && days.length >= 7;
+  const measure = subject.way === 'measure';
+  return (
+    <section className="card">
+      <header className="card-head"><h2>{weekly ? 'Average a day, by week' : measure ? 'Over time' : 'Each day'}</h2></header>
+      <TimeChart data={smooth && !weekly ? smoothed(days) : points} unit={subject.unit} color={subject.color} height={230} kind={measure ? 'line' : 'bars'} fit={measure} sum={!measure && !weekly && subject.way === 'event'} goal={subject.goalKind === 'weight' || !weekly ? subject.goal : undefined} goalName={subject.goalKind === 'limit' ? 'Limit' : 'Goal'} average={subject.goal === undefined} />
+      {smooth && !weekly ? <p className="note">Dots are your weigh-ins. The line is the 7-day average, which hides the normal ups and downs.</p> : null}
+    </section>
+  );
+}
+
+/** Small columns with the name under each one. Point at or tap a column to read it. */
+function Columns({ values, labels, names, color, say }: { values: (number | null)[]; labels: string[]; names: string[]; color: string; say: (value: number) => string }) {
+  const [at, setAt] = useState<number | null>(null);
+  const top = Math.max(...values.map((value) => value ?? 0)) || 1;
+  const most = values.indexOf(Math.max(...values.map((value) => value ?? 0)));
+  const read = at ?? most;
+  return (
+    <>
+      <div className="readout"><span>{at === null ? `Highest: ${names[read]}` : names[read]}</span><p><b>{values[read] === null ? 'No data' : say(values[read] as number)}</b></p></div>
+      <div className="columns" onPointerLeave={() => setAt(null)}>
+        {values.map((value, i) => (
+          <button type="button" key={i} className={i === read ? 'on' : ''} aria-label={`${names[i]}: ${value === null ? 'no data' : say(value)}`} onPointerEnter={() => setAt(i)} onFocus={() => setAt(i)} onBlur={() => setAt(null)} onClick={() => setAt(i)}>
+            <span><i style={{ height: `${((value ?? 0) / top) * 100}%`, background: color }} /></span><small>{labels[i]}</small>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function Weekdays({ subject, days, monday }: { subject: Subject; days: Subject['days']; monday: boolean }) {
+  const values = byWeekday(fullDays(subject, days));
+  const order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
+  if (subject.weight) return null;
+  return (
+    <Panel title="By day of the week">
+      {values ? <Columns values={order.map((day) => values[day])} labels={order.map((day) => DAY_NAMES[day][0])} names={order.map((day) => DAY_NAMES[day])} color={subject.color} say={(value) => (subject.way === 'done' ? `${Math.round(value * 100)}% done` : amount(value, subject.unit))} />
+        : <p className="note">Shows up after 2 weeks of days in this range.</p>}
+    </Panel>
+  );
+}
+
+function Hours({ logs, color }: { logs: MetricLog[]; color: string }) {
+  const hours = byHour(logs), total = hours.reduce((sum, n) => sum + n, 0);
+  return (
+    <Panel title="Time of day">
+      {total >= 5 ? <Columns values={hours} labels={hours.map((_, hour) => (hour % 6 ? '' : hourName(hour).replace(/:00| /, '').replace(/([AP])M/, (_all, half: string) => half.toLowerCase())))} names={hours.map((_, hour) => `${hourName(hour)} to ${hourName((hour + 1) % 24)}`)} color={color} say={(value) => `${value} of ${total}`} />
+        : <p className="note">Shows up after 5 entries with a time.</p>}
+    </Panel>
+  );
+}
+
+function Stools({ logs }: { logs: MetricLog[] }) {
+  const counts = stoolCounts(logs), total = counts.reduce((sum, n) => sum + n, 0);
+  return (
+    <Panel title="What they are like">
+      {total ? (
+        <ul className="stool-list">
+          {STOOL_TYPES.map((name, i) => <li key={name} className={counts[i] ? '' : 'none'}><StoolShape type={i + 1} size={36} /><span>{name}</span><span className="bar"><span style={{ width: `${(counts[i] / Math.max(...counts)) * 100}%`, background: '#a9713c' }} /></span><b>{counts[i]}</b></li>)}
+        </ul>
+      ) : <p className="note">Pick a shape when you log one and the mix shows here.</p>}
+    </Panel>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="card"><header className="card-head"><h2>{title}</h2></header>{children}</section>;
+}
+
+/** The last four weeks of a habit. Tap a past day to fix it. */
+function PastDays({ habit, marks, off }: { habit: Habit; marks: HabitDays; off: Set<string> }) {
+  const toast = useToast(), today = todayKey();
+  const flip = async (date: string) => {
+    if (marks.get(date)?.done || marks.get(date)?.skipped) {
+      await clearHabitDay(habit, date);
+      return toast(`${longDay(date)} cleared.`, 'info');
+    }
+    const { xp } = await logHabit(habit, { date });
+    toast(xp ? `${habit.name} done. +${xp} XP` : `${longDay(date)} marked done.`);
+  };
+  return (
+    <Panel title="Forgot to tick it off?">
+      <p className="note">Tap a day to change it. Days before today do not earn XP.</p>
+      <div className="past-days">
+        {lastNDays(28).map((date) => {
+          const mark = marks.get(date), rest = mark?.skipped || off.has(date), part = mark?.count && !mark.done;
+          const say = mark?.done ? 'done' : mark?.skipped ? 'skipped' : off.has(date) ? 'day off' : part ? `${mark.count} of ${habit.targetCount}` : 'not done';
+          return (
+            <button type="button" key={date} className={mark?.done ? 'on' : rest ? 'skip' : ''} aria-pressed={Boolean(mark?.done)} aria-label={`${longDay(date)}: ${say}`} onClick={() => flip(date)}>
+              <small>{new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</small><b>{Number(date.slice(8))}</b>{mark?.done ? <Check size={13} strokeWidth={3} /> : <i>{part ? `${mark.count}/${habit.targetCount}` : mark?.skipped ? 'Skip' : off.has(date) ? 'Off' : date === today ? 'Today' : ''}</i>}
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+/** How long each stretch without it lasted, newest first. */
+function Runs({ runs, color }: { runs: { from: string; days: number }[]; color: string }) {
+  const most = Math.max(...runs.map((run) => run.days), 1);
+  return (
+    <Panel title="Every run">
+      <ul className="runs">{[...runs].reverse().slice(0, 8).map((run, i) => <li key={`${run.from}-${i}`}><span>{i ? '' : 'Now, '}from {prettyDate(run.from)}</span><span className="bar"><span style={{ width: `${(run.days / most) * 100}%`, background: color }} /></span><b>{plural(run.days, 'day')}</b></li>)}</ul>
+    </Panel>
+  );
+}
+
+type GoalKind = 'none' | 'reach' | 'limit';
+function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefinition; weight: boolean; measure: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const limit = !weight && metric.targetMax !== undefined;
+  const [form, setForm] = useState({ name: metric.name, unit: metric.unit, goal: String(metric.targetMax ?? metric.targetMin ?? ''), kind: (limit ? 'limit' : metric.targetMin ? 'reach' : 'none') as GoalKind, today: metric.quickLogEnabled });
+  const fixed = ['scale', 'rating', 'boolean', 'text', 'time'].includes(metric.type);
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!form.name.trim()) return toast('Give it a name first.', 'warning');
+    const typed = form.goal.trim() === '' ? undefined : Number(form.goal.replace(',', '.'));
+    if (typed !== undefined && !(typed >= 0)) return toast('The goal needs to be a number.', 'warning');
+    if (!weight && form.kind !== 'none' && typed === undefined) return toast('Type the number for your goal.', 'warning');
+    await db.metricDefinitions.update(metric.id, {
+      name: form.name.trim(), quickLogEnabled: form.today, updatedAt: new Date().toISOString(),
+      ...(weight ? { targetMin: typed || undefined, targetMax: typed || undefined } : { ...(fixed ? {} : { unit: form.unit.trim() }), ...(measure ? {} : { targetMin: form.kind === 'reach' ? typed : undefined, targetMax: form.kind === 'limit' ? typed : undefined }) }),
+    });
+    toast('Saved.');
+    onClose();
+  };
+  return (
+    <section className="card">
+      <form className="form-grid" onSubmit={save}>
+        <label className="span-2">Name<input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+        {weight ? <label>Goal in {metric.unit}<input inputMode="decimal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="Optional" /></label>
+          : <label>Unit<input value={form.unit} disabled={fixed} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>}
+        {weight || measure ? null : (
+          <>
+            <label className="span-2">Daily goal<select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as GoalKind })}><option value="none">No goal</option><option value="reach">At least this much a day</option><option value="limit">No more than this a day</option></select></label>
+            {form.kind === 'none' ? null : <label>{form.kind === 'limit' ? 'Limit' : 'Goal'}<input inputMode="decimal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} /></label>}
+          </>
+        )}
+        <label className="toggle span-3"><span><b>Show on Today</b><small>In Quick log, when it is one of the ones you use most.</small></span><input type="checkbox" role="switch" checked={form.today} onChange={(e) => setForm({ ...form, today: e.target.checked })} /></label>
+        <div className="form-actions span-3"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary">Save</button></div>
+      </form>
+    </section>
+  );
+}
