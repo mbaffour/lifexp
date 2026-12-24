@@ -24,8 +24,12 @@ export function Setup() {
 
   const start = async (mode: 'fresh' | 'demo') => {
     setBusy(true);
-    if (mode === 'demo') await initializeLifeXP('demo', undefined, undefined, name.trim());
-    else await initializeLifeXP('fresh', seeds.categories, { habits, metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name) }, name.trim());
+    try {
+      if (mode === 'demo') await initializeLifeXP('demo', undefined, undefined, name.trim());
+      else await initializeLifeXP('fresh', seeds.categories, { habits, metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name) }, name.trim());
+    } catch {
+      return toast('Your records are already here, so nothing was changed.', 'info');
+    }
     if (mode === 'fresh') void keepStorage();
     toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };

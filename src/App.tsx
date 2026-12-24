@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ToastProvider } from './components/Toast';
+import { ToastProvider, useToast } from './components/Toast';
 import { ensureBootstrap } from './db/lifexpDb';
 import { useLifeData } from './hooks/useLifeData';
 import { Landing } from './pages/Landing';
@@ -82,7 +82,18 @@ function RequireSetup({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(later);
   }, []);
 
-  if (!data) return <main className="setup-screen"><div className="loader">Loading LifeXP...</div></main>;
-  if (!data.settings?.setupComplete) return <Setup />;
+  // "Try it with sample data" on the front page, pressed by someone who has records of their own.
+  const wantsSample = useLocation().search.includes('sample'), navigate = useNavigate(), toast = useToast(), settings = data?.settings;
+  const keep = wantsSample && settings?.setupComplete && !settings.demo;
+  useEffect(() => {
+    if (!keep) return;
+    navigate('/app', { replace: true });
+    toast('You have your own records here, so the sample was not opened.', 'info');
+  }, [keep, navigate, toast]);
+
+  // Until the records have been read nobody knows whether this person is new. Setup must wait for that:
+  // it replaces everything, so showing it a moment too early once cost people their records.
+  if (!data?.settings) return <main className="setup-screen"><div className="loader">Loading LifeXP...</div></main>;
+  if (!data.settings.setupComplete) return <Setup />;
   return children;
 }
