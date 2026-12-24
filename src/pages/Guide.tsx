@@ -34,14 +34,14 @@ const sections = [
   {
     title: 'How planner quests work',
     body: [
-      'LifeXP includes a planner for to-dos and daily timetables. A to-do can have a priority, due date, checklist steps, category, and XP reward. A timetable block gives your day a shape: start time, end time, category, notes, and optional linked tasks.',
-      'When you mark tasks or timetable blocks complete, you earn XP. If a block is not realistic anymore, you can skip it without turning the whole day into a guilt spiral. The goal is to make planning feel like a flexible quest log, not a courtroom transcript.',
+      'Type a to-do the way you would say it, such as Call the bank friday, or Bins every monday, and LifeXP understands the day and the repeat. An exclamation mark makes it high priority. A timetable block gives your day a shape, for today or any other day, and an empty day can copy an earlier one.',
+      'To-dos from earlier days wait at the top as left over, and one tap moves them all to today. If something is not realistic anymore, move it, keep it for someday or skip it. The goal is to make planning feel like a flexible quest log, not a courtroom transcript.',
     ],
   },
   {
     title: 'How time tracking works',
     body: [
-      'The time tracker supports manual entries, stopwatch sessions, Pomodoro-style sessions, focus mode, tags, notes, energy before and after, and focus scores. LifeXP also warns about overlapping entries so your time data stays believable.',
+      'Start a timer, add time you already spent, or run a focus session with a break. Timers keep going when you leave the page or close the app. Started late? Move the start back. Forgot to stop? LifeXP asks when you really finished. Every entry can be edited.',
       'Time tracking is especially useful for questions like: How much research did I actually do this week? Am I spending enough time writing? Where did my evenings go? Do my coding sessions cluster around certain days? You do not need perfect data to get useful answers.',
     ],
   },
@@ -97,7 +97,7 @@ const sections = [
   {
     title: 'Future plans',
     body: [
-      'Future improvements could include richer recurring timetable rules, deeper correlation tools, custom dashboard layouts, more report templates, and optional encrypted sync if the project ever grows beyond local-only storage.',
+      'Future improvements could include deeper correlation tools, custom dashboard layouts, more report templates, and optional encrypted sync if the project ever grows beyond local-only storage.',
       'For now, the priority is the core promise: track your life, understand your patterns, keep your data, and make tiny actions feel visible.',
     ],
   },

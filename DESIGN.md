@@ -15,7 +15,7 @@ turned off in Settings.
 | `--steel` | Streak freezes. |
 | `--streak-ink`, `--danger-ink`, `--steel-ink`, `--xp-ink` | The same colours for small text, which needs 4.5:1. |
 | `--success` | Done: checks, finished quests. |
-| `--danger` | Destructive actions and overdue dates. |
+| `--danger` | Destructive actions. |
 | `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--surface-raised` | Page, cards, inputs and chips, tracks, menus and toasts. |
 | `--text`, `--text-2`, `--text-3` | Reading, supporting, faint. |
 
@@ -67,6 +67,18 @@ Checked by `node tools/test-habits.mjs`.
 - **Coming back** gets one card: time off, fill in days, or carry on. It counts the days and says nothing is lost.
 - **The day starts at the hour in Settings** (4 AM at first), so a log at 1 AM belongs to the evening before.
 - Sheets put the focus on the field marked `data-focus`, so typing and Enter is enough.
+
+## Planner and time (`src/utils/todos.ts`, `src/utils/timer.ts`)
+
+Checked by `node tools/test-todos.mjs`.
+
+- **Left over, not overdue.** To-dos from earlier days sit at the top of Today, in grey, with one button that moves them all. No red and no counting of late days.
+- **A repeat never comes back late.** The next date is always after today.
+- **Quick add reads only the end of the line,** and says what it understood before anything is saved.
+- **Timers live in local storage,** not in a page. `TimerBar` shows them everywhere and ends focus sessions when they should have ended, even if the app was closed.
+- **Say it, do not block it.** An overlap is a line of text in the sheet, not a dialog.
+- After four hours a timer asks when it really ended.
+- Never fill in a number nobody gave, such as a focus score.
 
 ## Metrics and their analytics (`src/utils/insights.ts`)
 

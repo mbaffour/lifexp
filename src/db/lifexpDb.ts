@@ -34,8 +34,10 @@ import type {
   XPTransaction,
 } from '../types';
 import { getLevelInfo } from '../utils/gamification';
+import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
+import { tellLocal } from '../utils/timer';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -141,6 +143,7 @@ export function forgetLocalState() {
   } catch {
     /* storage blocked: there is nothing to forget */
   }
+  tellLocal();
 }
 
 export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = makeCategories(), picks?: StartPicks) {
@@ -210,7 +213,15 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         await db.metricLogs.bulkPut(demo.logs);
         await db.timeEntries.bulkPut(demo.time);
         await db.dayNotes.bulkPut(demo.notes);
-        await addXP(725, 'demo_seed', 'demo', 'Loaded demo progress');
+        // The XP each made-up day would have earned, so its charts and level make sense.
+        const days = new Map<string, number>();
+        const earn = (at: string, amount: number) => days.set(dateKey(at), (days.get(dateKey(at)) ?? 0) + amount);
+        demo.completions.forEach((row) => earn(row.createdAt, row.xpEarned / 2));
+        demo.time.forEach((row) => earn(row.startTime, Math.round(row.durationMinutes / 5)));
+        const rows = [...days].map(([day, amount]) => ({ id: uuid('xp_'), sourceType: 'demo_seed', sourceId: 'demo', amount: Math.round(amount), reason: 'Sample day', createdAt: momentOn(day).toISOString() }));
+        await db.xpTransactions.bulkPut(rows);
+        const totalXP = rows.reduce((sum, row) => sum + row.amount, 0), level = getLevelInfo(totalXP);
+        await db.userStats.put({ ...makeStats(), totalXP, currentLevel: level.level, currentRank: level.currentRank, coins: Math.floor(totalXP / 10) });
       }
     },
   );
@@ -268,11 +279,13 @@ export function unlockAchievements(ids: string[]) {
   // One transaction, so several awards earned at once land as one change and one celebration.
   syncing = db.transaction('rw', [db.achievements, db.userStats, db.xpTransactions, db.settings], async () => {
     const names: string[] = [];
+    // The sample arrives with its awards already won. Only what the person does themselves is news.
+    const sample = (await db.settings.get('settings'))?.demo && !(await db.achievements.filter((row) => Boolean(row.unlockedAt)).count());
     for (const id of ids) {
       const achievement = await db.achievements.get(id);
       if (!achievement || achievement.unlockedAt) continue;
-      await db.achievements.update(id, { unlockedAt: now() });
-      if (achievement.xpReward > 0) await addXP(achievement.xpReward, 'achievement', id, `Award: ${achievement.name}`);
+      await db.achievements.update(id, { unlockedAt: sample ? momentOn(addDaysToKey(todayKey(), -1)).toISOString() : now() });
+      if (achievement.xpReward > 0 && !sample) await addXP(achievement.xpReward, 'achievement', id, `Award: ${achievement.name}`);
       names.push(achievement.name);
     }
     if (names.length) {
@@ -351,6 +364,7 @@ export async function undoLastAction() {
             completedAt: undefined,
             updatedAt: now(),
           });
+          await db.todoItems.filter((next) => next.follows === todo.id && next.status === 'open').delete();
         }
       }
 
