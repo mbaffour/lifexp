@@ -12,7 +12,7 @@ import {
 } from '../utils/progression';
 import { getLevelInfo } from '../utils/gamification';
 import { todayKey } from '../utils/dates';
-import { keepQuestPicks, questPicks } from '../utils/questPicks';
+import { db } from '../db/lifexpDb';
 
 type LifeData = ReturnType<typeof useLifeData>;
 
@@ -34,7 +34,7 @@ export function useProgress(data: LifeData) {
       dayNotes: data.dayNotes,
     };
     const ctx = buildContext(input), today = todayKey();
-    const quests = dailyQuests(input, today, questPicks(today));
+    const quests = dailyQuests(input, today, data.settings.questPicks?.day === today ? data.settings.questPicks.keys : []);
     const tracks = masteryTracks(ctx);
     return {
       input,
@@ -52,7 +52,10 @@ export function useProgress(data: LifeData) {
       xpEnabled: data.settings.xpEnabled,
     };
   }, [data]);
-  useEffect(() => { if (progress) keepQuestPicks(progress.today, progress.quests.map((quest) => quest.key)); }, [progress]);
+  // Which quests today started with, so they stay put while the day fills up, on every device.
+  const day = progress?.today, keys = progress?.quests.map((quest) => quest.key).join(','), saved = progress?.input.settings?.questPicks;
+  const known = saved?.day === day && saved?.keys.join(',') === keys;
+  useEffect(() => { if (day && keys !== undefined && !known) void db.settings.update('settings', { questPicks: { day, keys: keys.split(',').filter(Boolean) } }); }, [day, keys, known]);
   return progress;
 }
 

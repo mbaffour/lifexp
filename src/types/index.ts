@@ -253,6 +253,10 @@ export interface Settings {
   backupSnoozedUntil?: string;
   /** Set while the made-up sample data is loaded. */
   demo?: boolean;
+  /** Today's quests, so they stay put and are the same on every device. */
+  questPicks?: { day: string; keys: string[] };
+  /** XP and coins from before records of them were kept, so every device adds up to the same. */
+  syncBase?: { xp: number; coins: number; family?: string };
   dailyResetTime: string;
   dashboardWidgets: string[];
 }

@@ -5,6 +5,7 @@ import { ToastProvider, useToast } from './components/Toast';
 import { ensureBootstrap } from './db/lifexpDb';
 import { useLifeData } from './hooks/useLifeData';
 import { Landing } from './pages/Landing';
+import { bring } from './sync/server';
 import { fetchQuietly } from './utils/freshPages';
 import { applyLook } from './utils/look';
 
@@ -12,7 +13,11 @@ import { applyLook } from './utils/look';
 const loaders: (() => Promise<unknown>)[] = [];
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   loaders.push(load);
-  return lazy(() => load().then((module) => ({ default: module[name] })));
+  return lazy(() => load().then((module) => {
+    // While pages are fetched ahead, one that fails to load comes back empty.
+    if (!module) throw new Error('Load failed');
+    return { default: module[name] };
+  }));
 }
 const AppShell = page(() => import('./components/AppShell'), 'AppShell');
 const Dashboard = page(() => import('./pages/Dashboard'), 'Dashboard');
@@ -82,9 +87,14 @@ function RequireSetup({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(later);
   }, []);
 
+  const { search } = useLocation(), navigate = useNavigate(), toast = useToast(), settings = data?.settings;
+  // A link from another device brings a sync code. Take it out of the address before anything else.
+  const joining = search.includes('join='), ready = settings ? Boolean(settings.setupComplete) : undefined;
+  useEffect(() => {
+    if (joining && ready !== undefined && bring(search)) navigate(ready ? '/app/settings#sync' : '/app', { replace: true });
+  }, [joining, ready, search, navigate]);
   // "Try it with sample data" on the front page, pressed by someone who has records of their own.
-  const wantsSample = useLocation().search.includes('sample'), navigate = useNavigate(), toast = useToast(), settings = data?.settings;
-  const keep = wantsSample && settings?.setupComplete && !settings.demo;
+  const keep = search.includes('sample') && settings?.setupComplete && !settings.demo;
   useEffect(() => {
     if (!keep) return;
     navigate('/app', { replace: true });
@@ -93,7 +103,7 @@ function RequireSetup({ children }: { children: ReactNode }) {
 
   // Until the records have been read nobody knows whether this person is new. Setup must wait for that:
   // it replaces everything, so showing it a moment too early once cost people their records.
-  if (!data?.settings) return <main className="setup-screen"><div className="loader">Loading LifeXP...</div></main>;
+  if (joining || !data?.settings) return <main className="setup-screen"><div className="loader">Loading LifeXP...</div></main>;
   if (!data.settings.setupComplete) return <Setup />;
   return children;
 }

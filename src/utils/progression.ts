@@ -49,7 +49,7 @@ export function activityDates(input: ProgressInput) {
     ...input.todoItems.flatMap((t) => (t.completedAt ? [dateKey(t.completedAt)] : [])),
     ...input.timetableBlocks.filter((b) => b.status === 'completed').map((b) => b.date),
     ...(input.dayNotes ?? []).filter((n) => n.text.trim()).map((n) => n.date),
-  ]);
+  ].filter(Boolean));
 }
 
 export const MAX_FREEZES = 2;

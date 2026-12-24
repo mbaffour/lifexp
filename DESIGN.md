@@ -48,6 +48,18 @@ Checked by `node tools/test-quick.mjs`.
 - Whatever is typed can always become a to-do, so nothing is lost.
 - A log can be taken back from its own message. Use the `logged` toast for those.
 
+## Sync (`src/sync`)
+
+Checked by `node tools/test-sync.mjs` and `node tools/test-sync-random.mjs`, which run several devices against the real server code.
+
+- Never needed: the app works fully without it, and offline with it.
+- Nothing readable leaves the device. Anything new that is sent goes through `lock`.
+- Every write to a shared table is noted by `track.ts` in the same transaction, so writing code does not think about sync. A new table goes into `SHARED`; a new setting that belongs to the person goes into `SETTINGS`.
+- Read and check inside one transaction. Records can change under you at any moment.
+- Two devices, one record: joined field by field (`merge.ts`). Words are never thrown away.
+- Totals are added up from the records after every arrival (`tidy.ts`), never sent. XP that is paid once must be in `ONCE`.
+- Say plainly who can read what, and that the code is a password.
+
 ## Motion and speed
 
 - Motion is plain CSS and short. No animation library. Reduced motion turns it off.

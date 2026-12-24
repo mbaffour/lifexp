@@ -1317,9 +1317,29 @@ a.row-hit { color: inherit; text-decoration: none; }
 /* ---------- Easier to read and to hit ---------- */
 .streak-chip .freeze { color: var(--steel-ink); }
 .calendar-day:is(.t2, .t3, .t4) > span:first-child { color: var(--text); }
-.calendar-day.outside { opacity: 0.7; }
+.calendar-day.outside { opacity: 0.85; }
 @media (pointer: coarse) { .seg button { min-height: 38px; } }
 .readout small i { display: inline-block; width: 16px; margin-right: 6px; vertical-align: middle; border-top: 1.5px dashed var(--text-3); }
 @media (min-width: 900px) {
   .span-all > .share-box .share { grid-template-columns: 190px minmax(0, 520px); gap: 40px; }
 }
+
+/* Sync */
+.row-actions.start { justify-content: flex-start; }
+.setup-card .join-form { text-align: left; }
+.code-input { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.04em; text-transform: uppercase; }
+textarea.code-input { resize: none; font-size: 1rem; line-height: 1.5; }
+.hint-box .row-actions { margin-top: 10px; }
+.code-input::placeholder { text-transform: none; }
+.sync-code { font: 600 1.05rem/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.05em; text-align: center; padding: 12px; border-radius: 12px; background: var(--surface-2); overflow-wrap: anywhere; user-select: all; }
+.qr { display: block; width: min(232px, 70vw); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; background: #fff; }
+.break { overflow-wrap: anywhere; }
+.device-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; }
+.device-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.device-list b { font-weight: 600; }
+.device-list small { color: var(--text-2); }
+.sync-state { color: var(--text-2); }
+.sync-state.warn, .privacy-chip.warn { color: var(--text); font-weight: 600; }
+a.privacy-chip { text-decoration: none; min-height: 32px; }
+a.privacy-chip:hover { color: var(--text); }
+.setup-card > .link-btn { min-height: 44px; font-size: 0.9rem; }

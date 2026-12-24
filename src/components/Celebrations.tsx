@@ -6,6 +6,7 @@ import { ranks, rankIndexForLevel } from '../utils/gamification';
 import { dateKey, todayKey } from '../utils/dates';
 import { buzz, playChime } from '../utils/sound';
 import { medalArt } from '../utils/art';
+import { arrivedAt } from '../sync/track';
 import { RankCrest } from './RankCrest';
 import { FlameMark } from './FlameMark';
 import { Icon } from './Icon';
@@ -71,6 +72,8 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
       awards: Array.from(new Set([...seen.awards, ...awardIds])),
       flame: flameIndex,
     });
+    // It was celebrated on the device it happened on.
+    if (Date.now() - arrivedAt() < 4000) return;
     // With XP off the game stays quiet, and nothing is saved up for later.
     if (!settings.xpEnabled || (!leveled && !newAwards.length && !newTiers.length && !newFlame)) return;
 

@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lifexp-sync",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "vars": {
+    // Sites that may use this server from a browser, with commas between. "*" allows any.
+    "ALLOWED_ORIGINS": "https://mbaffour.github.io",
+    // Set to "false" once your own devices are connected, and nobody else can start using it.
+    "ALLOW_NEW": "true"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "lifexp-sync", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ]
+}

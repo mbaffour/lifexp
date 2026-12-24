@@ -4,6 +4,7 @@ import {
   BarChart3,
   Brain,
   CalendarDays,
+  CircleAlert,
   DatabaseBackup,
   Flame,
   House,
@@ -31,6 +32,8 @@ import { useToast } from './Toast';
 import { RankCrest } from './RankCrest';
 import { TimerBar } from './TimerBar';
 import { Celebrations } from './Celebrations';
+import { useSync } from '../sync/run';
+import type { SyncState } from '../sync/track';
 
 type NavItem = { to: string; label: string; icon: typeof House; end?: boolean };
 
@@ -81,6 +84,7 @@ function greeting(hour: number) {
 export function AppShell() {
   const data = useLifeData();
   const progress = useProgress(data);
+  const sync = useSync();
   const toast = useToast();
   const navigate = useNavigate();
   const menu = useRef<HTMLDialogElement>(null);
@@ -152,7 +156,7 @@ export function AppShell() {
             </span>
           </NavLink>
         ) : null}
-        <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>
+        <PrivacyChip state={sync} />
       </aside>
 
       <div className="app-main">
@@ -221,7 +225,7 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
-          <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>
+          <PrivacyChip state={sync} onOpen={() => menu.current?.close()} />
         </div>
       </dialog>
 
@@ -229,4 +233,11 @@ export function AppShell() {
       {progress && data?.settings ? <Celebrations progress={progress} achievements={data.achievements} settings={data.settings} /> : null}
     </div>
   );
+}
+
+/** Where the records are, in a few words. */
+function PrivacyChip({ state, onOpen }: { state?: SyncState; onOpen?: () => void }) {
+  if (!state) return <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>;
+  const stuck = state.problem && state.problem !== 'offline';
+  return <NavLink to="/app/settings#sync" className={`privacy-chip ${stuck ? 'warn' : ''}`} onClick={onOpen}>{stuck ? <CircleAlert size={14} /> : <ShieldCheck size={14} />} {stuck ? 'Sync needs a look' : state.problem ? 'Offline, will sync later' : 'Synced and locked'}</NavLink>;
 }

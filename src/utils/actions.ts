@@ -218,22 +218,24 @@ export type LogDraft = { value: MetricLog['value']; note?: string; at?: Date; ta
 export async function logMetric(metric: MetricDefinition, { value, note = '', at = new Date(), tags = [] }: LogDraft) {
   const date = dayOf(at);
   const xp = date === todayKey() ? 8 : 0;
-  await db.metricLogs.add({
-    id: uuid('ml_'),
-    metricId: metric.id,
-    timestamp: at.toISOString(),
-    date,
-    value,
-    note,
-    tags: [wayOf(metric) === 'daily' ? 'daily-summary' : 'event', ...tags],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+  return db.transaction('rw', [db.metricLogs, db.userStats, db.xpTransactions, db.settings], async () => {
+    await db.metricLogs.add({
+      id: uuid('ml_'),
+      metricId: metric.id,
+      timestamp: at.toISOString(),
+      date,
+      value,
+      note,
+      tags: [wayOf(metric) === 'daily' ? 'daily-summary' : 'event', ...tags],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await addXP(xp, 'metric', metric.id, `Logged ${metric.name}`);
+    const settings = await db.settings.get('settings');
+    const stats = await db.userStats.get('stats');
+    await updateStats({ metricsLogged: (stats?.metricsLogged ?? 0) + 1 });
+    return settings?.xpEnabled === false ? 0 : xp;
   });
-  await addXP(xp, 'metric', metric.id, `Logged ${metric.name}`);
-  const settings = await db.settings.get('settings');
-  const stats = await db.userStats.get('stats');
-  await updateStats({ metricsLogged: (stats?.metricsLogged ?? 0) + 1 });
-  return settings?.xpEnabled === false ? 0 : xp;
 }
 
 export async function editMetricLog(log: MetricLog, { value, note = '', at = new Date(log.timestamp), tags = [] }: LogDraft) {
@@ -247,8 +249,8 @@ export async function editMetricLog(log: MetricLog, { value, note = '', at = new
 const KG = 0.45359237;
 /** Change the unit weight is kept in, and convert what is already logged. */
 export async function changeWeightUnit(to: WeightUnit) {
-  const metrics = await db.metricDefinitions.filter((metric) => /^(lbs?|kgs?)$/i.test(metric.unit) && metric.unit !== to).toArray();
-  await db.transaction('rw', db.metricDefinitions, db.metricLogs, db.settings, async () => {
+  return db.transaction('rw', db.metricDefinitions, db.metricLogs, db.settings, async () => {
+    const metrics = await db.metricDefinitions.filter((metric) => /^(lbs?|kgs?)$/i.test(metric.unit) && metric.unit !== to).toArray();
     await db.settings.update('settings', { weightUnit: to });
     for (const metric of metrics) {
       const from = /^k/i.test(metric.unit) ? 'kg' : 'lbs';
@@ -256,8 +258,8 @@ export async function changeWeightUnit(to: WeightUnit) {
       await db.metricDefinitions.update(metric.id, { unit: to, ...(metric.targetMax ? { targetMin: convert(metric.targetMax), targetMax: convert(metric.targetMax) } : {}) });
       await db.metricLogs.where('metricId').equals(metric.id).modify((log) => { if (Number.isFinite(Number(log.value)) && log.value !== '') log.value = convert(Number(log.value)); });
     }
+    return metrics.length;
   });
-  return metrics.length;
 }
 
 /** The metrics to offer on Today: what this person logs most, then the everyday ones. */
