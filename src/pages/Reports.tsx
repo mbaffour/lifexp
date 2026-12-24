@@ -1,121 +1,186 @@
-import { amount, averageOf, fullDays, subjectsOf } from '../utils/insights';
-import { useState } from 'react';
-import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { Download, FileJson, Printer } from 'lucide-react';
-import { db, uuid } from '../db/lifexpDb';
-import { useLifeData } from '../hooks/useLifeData';
-import { downloadBlob, toCsv } from '../utils/export';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { format, parseISO } from 'date-fns';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, HeartPulse, Printer, Share2, Trophy } from 'lucide-react';
+import { ShareRing, TimeChart } from '../components/Charts';
 import { HealthReport } from '../components/HealthReport';
-import { sumTimeByCategory } from '../utils/analytics';
-import { allMarks, contextOf, isQuit, rateOf } from '../utils/habits';
-import { addDaysToKey, dateKey, prettyDate, todayKey } from '../utils/dates';
-import { useToast } from '../components/Toast';
+import { Icon } from '../components/Icon';
+import { NoteBox } from '../components/NoteBox';
+import { RowMenu } from '../components/RowMenu';
+import { ShareSheet } from '../components/ShareSheet';
+import { useLifeData } from '../hooks/useLifeData';
+import { saveReflection } from '../utils/actions';
+import { addDaysToKey, dateKey, longDay, todayKey } from '../utils/dates';
+import { downloadBlob, entriesCsv } from '../utils/export';
+import { plural } from '../utils/format';
+import { amount } from '../utils/insights';
+import { datesPeriod, periodOf, reflectionId, reviewOf, stepPeriod, type HabitLine, type MetricLine, type Span } from '../utils/review';
+import { spell } from '../utils/timer';
+
+const SPANS: [Span, string][] = [['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['dates', 'Dates']];
+const isDay = (value: string | null) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+
+/** A small arrow and what it was before. Neutral on purpose: more is not always better. */
+function Change({ now, before, words }: { now: number; before?: number; words: (value: number) => string }) {
+  if (before === undefined) return null;
+  const same = Math.abs(now - before) < 0.05;
+  return <small className="change">{same ? 'No change' : <>{now > before ? <ArrowUp size={13} /> : <ArrowDown size={13} />} {words(Math.abs(now - before))}</>}</small>;
+}
+
+function Tile({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
+  return <div className="tile"><span>{label}</span><strong>{value}</strong>{children}</div>;
+}
+
+function HabitRow({ line, monthly, few }: { line: HabitLine; monthly: boolean; few: boolean }) {
+  const { habit, done, met, asked, pct, before } = line;
+  return (
+    <li className="review-habit" style={{ '--tone': habit.color } as CSSProperties}>
+      <Link to={`/app/habits/${habit.id}`}><span className="tone-icon"><Icon name={habit.icon} size={16} /></span><strong>{habit.name}</strong></Link>
+      <span className={`cells ${monthly ? 'bars' : few ? 'few' : ''}`} aria-hidden="true">
+        {line.cells.map((cell) => monthly
+          ? <i key={cell.date} title={format(parseISO(cell.date), 'MMMM')} className={cell.share === null ? 'none' : ''}><b style={{ height: `${Math.max(cell.share ? 12 : 0, (cell.share ?? 0) * 100)}%` }} /></i>
+          : <i key={cell.date} title={longDay(cell.date)} className={cell.share === null ? 'none' : cell.share ? 'on' : ''} />)}
+      </span>
+      <span className="review-rate"><b>{pct === undefined ? plural(done, 'time') : `${pct}%`}</b><small>{asked === undefined ? (habit.status === 'active' ? 'Not due' : 'Paused') : `${met} of ${asked}`}{before !== undefined && before !== pct ? `, was ${before}%` : ''}</small></span>
+    </li>
+  );
+}
+
+function MetricRow({ line }: { line: MetricLine }) {
+  const { subject, average, before, values } = line, line_ = subject.way === 'measure';
+  const all = values.map((day) => day.value), high = Math.max(...all), low = line_ ? Math.min(...all) : 0, span = high - low || 1, wide = 100 / Math.max(1, values.length);
+  return (
+    <li className="review-metric" style={{ '--tone': subject.color } as CSSProperties}>
+      <Link to={subject.path}><span className="tone-icon"><Icon name={subject.icon} size={16} /></span><strong>{subject.name}</strong></Link>
+      <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+        {line_ && values.length > 1
+          ? <polyline points={values.map((day, i) => `${i * wide + wide / 2},${27 - ((day.value - low) / span) * 24}`).join(' ')} fill="none" stroke="var(--tone)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+          : values.map((day, i) => <rect key={day.date} x={i * wide + wide * 0.15} width={Math.min(8, wide * 0.7)} y={29 - Math.max(1, (line_ ? 0.6 : day.value / span) * 27)} height={Math.max(1, (line_ ? 0.6 : day.value / span) * 27)} rx="1" fill="var(--tone)" />)}
+      </svg>
+      <span className="review-rate"><b>{amount(average, subject.unit)}</b><small>{subject.way === 'measure' ? 'on average' : 'a day'}{before !== undefined && Math.abs(before - average) >= 0.05 ? `, was ${amount(before, '')}` : ''}</small></span>
+    </li>
+  );
+}
 
 export function Reports() {
   const data = useLifeData();
-  const toast = useToast();
-  const [range, setRange] = useState('weekly');
-  const [custom, setCustom] = useState(() => ({ start: addDaysToKey(todayKey(), -29), end: todayKey() }));
-  if (!data?.stats) return null;
+  const [params, setParams] = useSearchParams(), [sharing, setSharing] = useState(false);
+  const today = todayKey(), starts = data?.settings?.weekStartsOn ?? 'sunday';
+  const asked = params.get('span'), span: Span = SPANS.some(([value]) => value === asked) ? asked as Span : 'week';
+  const at = isDay(params.get('at')) && params.get('at')! <= today ? params.get('at')! : today, to = isDay(params.get('to')) ? params.get('to')! : today;
+  const period = useMemo(() => (span === 'dates' ? datesPeriod(at, to, today) : periodOf(span, at, starts, today)), [span, at, to, starts, today]);
+  const review = useMemo(() => (data?.stats ? reviewOf(data, period, today) : undefined), [data, period, today]);
+  if (!data?.stats || !review) return null;
+  if (asked === 'health') return <HealthReport data={data} onBack={() => setParams({ span: 'week' })} />;
 
-  const report = (() => {
-    const preset = range === 'daily' ? 1 : range === 'monthly' ? 30 : 7;
-    const isCustom = range === 'custom' && custom.start && custom.end;
-    // Accept the two dates in either order.
-    const [start, end] = isCustom ? [custom.start, custom.end].sort() : [addDaysToKey(todayKey(), 1 - preset), todayKey()];
-    const days = isCustom ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : preset;
-    const ctx = contextOf(data), marks = allMarks(data.habits, data.habitCompletions);
-    const own = data.habits.filter((habit) => habit.status === 'active' && !isQuit(habit)).flatMap((habit) => { const rate = rateOf(habit, marks.get(habit.id)!, ctx, days, end); return rate ? [{ habit, rate }] : []; });
-    const asked = own.reduce((sum, item) => sum + item.rate.asked, 0), done = own.reduce((sum, item) => sum + item.rate.done, 0);
-    const time = data.timeEntries.filter((item) => dateKey(item.startTime) >= start && dateKey(item.startTime) <= end);
-    const metrics = data.metricLogs.filter((item) => item.date >= start && item.date <= end);
-    const todos = data.todoItems.filter((item) => dateKey(item.createdAt) <= end && (item.dueDate ?? item.scheduledDate ?? dateKey(item.createdAt)) >= start);
-    const completedTodos = data.todoItems.filter((item) => item.completedAt && dateKey(item.completedAt) >= start && dateKey(item.completedAt) <= end);
-    const timetableBlocks = data.timetableBlocks.filter((item) => item.date >= start && item.date <= end);
-    const completedBlocks = timetableBlocks.filter((item) => item.status === 'completed');
-    const xp = data.xpTransactions.filter((item) => dateKey(item.createdAt) >= start && dateKey(item.createdAt) <= end);
-    const categories = sumTimeByCategory(time, data.categories);
-    return {
-      title: `${range[0].toUpperCase()}${range.slice(1)} LifeXP report`,
-      start,
-      end,
-      totalXP: xp.reduce((sum, item) => sum + item.amount, 0),
-      habitCompletionRate: asked ? Math.round((done / asked) * 100) : 0,
-      habitSummary: own.map(({ habit, rate }) => `${habit.name}: ${rate.done} of ${rate.asked} (${rate.pct}%)`),
-      timeMinutes: time.reduce((sum, item) => sum + item.durationMinutes, 0),
-      todoCompletionRate: todos.length ? Math.round((completedTodos.length / todos.length) * 100) : 0,
-      timetableCompletionRate: timetableBlocks.length ? Math.round((completedBlocks.length / timetableBlocks.length) * 100) : 0,
-      completedTodos: completedTodos.length,
-      completedBlocks: completedBlocks.length,
-      categories,
-      topActivities: time.slice(0, 5).map((item) => `${item.title} (${item.durationMinutes} min)`),
-      metrics,
-      metricSummary: subjectsOf({ ...data, habits: [] }).flatMap((subject) => {
-        const own = fullDays(subject, subject.days.filter((day) => day.date >= start && day.date <= end)), average = averageOf(own);
-        if (average === undefined) return [];
-        const total = own.reduce((sum, day) => sum + day.value, 0);
-        return [`${subject.name}: ${amount(average, subject.unit)}${subject.way === 'measure' ? ' on average' : ` a day on average, ${amount(total, subject.unit)} in all`}`];
-      }),
-      achievements: data.achievements.filter((item) => item.unlockedAt && dateKey(item.unlockedAt) >= start && dateKey(item.unlockedAt) <= end),
-      weakSpots: own.filter(({ rate }) => rate.pct < 50).sort((x, y) => x.rate.pct - y.rate.pct).slice(0, 5).map(({ habit }) => habit.name),
-      focus: categories[0]?.name ? `Most of your time went to ${categories[0].name}. Pick one habit to give a little more room next.` : 'Log one thing tomorrow. That is enough to start a picture.',
-    };
-  })();
-
-  if (range === 'health') return <HealthReport data={data} onBack={setRange} />;
-
-  const saveReport = async () => {
-    await db.reports.add({ id: uuid('report_'), title: report.title, rangeStart: report.start, rangeEnd: report.end, payload: report, createdAt: new Date().toISOString() });
-    toast('Report saved locally.');
-  };
+  const xpOn = data.settings?.xpEnabled !== false, { now, before, beforeName, habits, metrics } = review;
+  const go = (step: 1 | -1) => { const next = stepPeriod(period, step, starts, today); if (next) setParams({ span, at: next.start }); };
+  const change = (next: Span) => setParams(next === 'dates' ? { span: next, at: addDaysToKey(today, -29), to: today } : { span: next, at: period.through });
+  // Nothing before the first record is worth paging to.
+  const first = [...data.habitCompletions.map((row) => row.date), ...data.metricLogs.map((row) => row.date), ...data.timeEntries.map((row) => dateKey(row.startTime)), ...data.dayNotes.map((row) => row.date)].reduce((least, day) => (day < least ? day : least), today);
+  const rate = habits.reduce((sum, line) => ({ done: sum.done + (line.met ?? 0), asked: sum.asked + (line.asked ?? 0) }), { done: 0, asked: 0 });
+  const written = data.reports.find((row) => row.id === reflectionId(period))?.payload.text;
+  const parts = [...review.time.slice(0, 5).map((row) => ({ id: row.id, name: row.name, value: row.hours, color: row.color })), ...(review.time.length > 5 ? [{ id: 'others', name: 'Everything else', value: Math.round(review.time.slice(5).reduce((sum, row) => sum + row.hours, 0) * 10) / 10, color: 'var(--text-3)' }] : [])];
+  const inside = (day: string) => day >= period.start && day <= period.through;
+  const csv = () => downloadBlob(`lifexp-${period.start}-to-${period.through}.csv`, entriesCsv({
+    habits: data.habits, metricDefinitions: data.metricDefinitions, habitCompletions: data.habitCompletions.filter((row) => inside(row.date)), metricLogs: data.metricLogs.filter((row) => inside(row.date)),
+    timeEntries: data.timeEntries.filter((row) => inside(dateKey(row.startTime))), dayNotes: data.dayNotes.filter((row) => inside(row.date)),
+  }), 'text/csv');
 
   return (
-    <main className="page-stack reports-page">
-      <section className="panel">
-        <div className="panel-title">
-          <div><h2>Build a report</h2><p>Daily, weekly, monthly or custom summaries to print or export.</p></div>
-          <select value={range} onChange={(e) => setRange(e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom date range</option><option value="health">For a doctor</option></select>
-        </div>
-        {range === 'custom' ? (
-          <div className="form-grid report-range">
-            <label>From<input type="date" value={custom.start} max={todayKey()} onChange={(e) => setCustom({ ...custom, start: e.target.value })} /></label>
-            <label>To<input type="date" value={custom.end} max={todayKey()} onChange={(e) => setCustom({ ...custom, end: e.target.value })} /></label>
+    <main className="page review">
+      <section className="review-bar no-print">
+        <div className="seg" role="group" aria-label="Look back on">{SPANS.map(([value, label]) => <button key={value} aria-pressed={span === value} className={span === value ? 'on' : ''} onClick={() => change(value)}>{label}</button>)}</div>
+        {span === 'dates' ? (
+          <div className="pair">
+            <label>From<input type="date" value={at} max={today} onChange={(e) => e.target.value && setParams({ span, at: e.target.value, to })} /></label>
+            <label>To<input type="date" value={to} max={today} onChange={(e) => e.target.value && setParams({ span, at, to: e.target.value })} /></label>
           </div>
         ) : null}
-        <div className="row-actions">
-          <button className="btn primary" onClick={saveReport}><FileJson size={16} /> Save report</button>
-          <button className="btn ghost" onClick={() => window.print()}><Printer size={16} /> Print / Save PDF</button>
-          <button className="btn ghost" onClick={() => downloadBlob(`lifexp-${range}-report.json`, JSON.stringify(report, null, 2))}><Download size={16} /> Export JSON</button>
-          <button className="btn ghost" onClick={() => downloadBlob(`lifexp-${range}-summary.csv`, toCsv([report as unknown as Record<string, unknown>]), 'text/csv')}><Download size={16} /> Export CSV</button>
-        </div>
+        <span className="push review-tools">
+          {now.active ? <button className="btn share-btn" aria-label="Share" onClick={() => setSharing(true)}><Share2 size={16} /> <span>Share</span></button> : null}
+          <RowMenu label="More for this review" items={[
+            { label: 'Print or save as PDF', icon: <Printer size={16} />, onSelect: () => window.print() },
+            { label: 'Spreadsheet of entries', icon: <FileSpreadsheet size={16} />, onSelect: csv },
+            { label: 'Health log for a doctor', icon: <HeartPulse size={16} />, onSelect: () => setParams({ span: 'health' }) },
+          ]} />
+        </span>
       </section>
 
-      <section className="report-sheet">
-        <h1>{report.title}</h1>
-        <p>{prettyDate(report.start)} to {prettyDate(report.end)}</p>
-        <div className="stat-grid">
-          <div><span>Total XP</span><strong>{report.totalXP.toLocaleString()}</strong></div>
-          <div><span>Level</span><strong>{data.stats.currentLevel}</strong></div>
-          <div><span>Habit rate</span><strong>{report.habitCompletionRate}%</strong></div>
-          <div><span>Time tracked</span><strong>{(report.timeMinutes / 60).toFixed(1)}h</strong></div>
-          <div><span>To-do rate</span><strong>{report.todoCompletionRate}%</strong></div>
-          <div><span>Timetable rate</span><strong>{report.timetableCompletionRate}%</strong></div>
+      <section className="card review-hero">
+        <div className="review-when">
+          {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${span} before`} disabled={period.start <= first} onClick={() => go(-1)}><ChevronLeft size={20} /></button>}
+          <p>{period.label}{period.label === 'This week' || period.label === 'Last week' ? <small> {format(parseISO(period.start), 'MMM d')} to {format(parseISO(period.end), period.start.slice(0, 7) === period.end.slice(0, 7) ? 'd' : 'MMM d')}</small> : null}</p>
+          {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${span} after`} disabled={!stepPeriod(period, 1, starts, today)} onClick={() => go(1)}><ChevronRight size={20} /></button>}
         </div>
-        <h2>Habits</h2>
-        {report.habitSummary.length ? <ul>{report.habitSummary.map((line) => <li key={line}>{line}</li>)}</ul> : <p>No habits were due in this range.</p>}
-        <h2>Time by category</h2>
-        <ul>{report.categories.map((item) => <li key={item.id}>{item.name}: {item.hours}h</li>)}</ul>
-        <h2>Top activities</h2>
-        <ul>{report.topActivities.map((item, index) => <li key={index}>{item}</li>)}</ul>
-        <h2>Life metrics summary</h2>
-        {report.metricSummary.length ? <ul>{report.metricSummary.map((line) => <li key={line}>{line}</li>)}</ul> : <p>Nothing logged in this range.</p>}
-        <h2>Planner summary</h2>
-        <p>{report.completedTodos} to-dos completed and {report.completedBlocks} timetable blocks checked off in this range.</p>
-        <h2>Could use more room</h2>
-        <p>{report.weakSpots.length ? report.weakSpots.join(', ') : 'Nothing stands out. Every habit was done at least half the time.'}</p>
-        <h2>Suggested focus</h2>
-        <p>{report.focus}</p>
+        <h2>{review.title}</h2>
+        <p className="review-words">{review.words}</p>
+        {now.active ? (
+          <div className="tiles">
+            <Tile label="Habits done" value={now.habits.toLocaleString()}><Change now={now.habits} before={before?.habits} words={(value) => value.toLocaleString()} /></Tile>
+            <Tile label="Active days" value={`${now.active} of ${review.days}`}><Change now={now.active} before={before?.active} words={(value) => plural(value, 'day')} /></Tile>
+            {now.minutes || before?.minutes ? <Tile label="Time tracked" value={spell(now.minutes)}><Change now={now.minutes} before={before?.minutes} words={spell} /></Tile> : null}
+            {now.todos || before?.todos ? <Tile label="To-dos done" value={now.todos.toLocaleString()}><Change now={now.todos} before={before?.todos} words={(value) => value.toLocaleString()} /></Tile> : null}
+            {xpOn ? <Tile label="XP earned" value={now.xp.toLocaleString()}><Change now={now.xp} before={before?.xp} words={(value) => value.toLocaleString()} /></Tile> : null}
+          </div>
+        ) : null}
+        {now.active && before ? <p className="note">Arrows compare with {beforeName}.</p> : null}
+        {!now.active && period.open ? <Link className="btn no-print" to="/app">Open Today</Link> : null}
       </section>
+
+      {now.active ? (
+        <div className="review-grid">
+          {habits.length ? (
+            <section className="card wide">
+              <header className="card-head"><h2>Habits</h2>{rate.asked ? <span className="count">{rate.done} of {rate.asked}, {Math.round((rate.done / rate.asked) * 100)}%</span> : null}</header>
+              {period.days > 7 && now.habits ? <TimeChart data={review.monthly && review.since ? review.series.filter((row) => row.date.slice(0, 7) >= review.since!.slice(0, 7)) : review.series} kind="bars" unit="done" monthly={review.monthly} height={150} sum average={false} /> : null}
+              <ul className="review-list">{habits.map((line) => <HabitRow key={line.habit.id} line={line} monthly={review.monthly} few={period.days <= 14} />)}</ul>
+              {review.quits.length ? <p className="note">{review.quits.map(({ habit, slips }) => `${habit.name}: ${slips ? plural(slips, 'slip') : 'no slips'}`).join('. ')}.</p> : null}
+              {review.tight ? (
+                <p className="hint-box"><b>{review.tight.habit.name}</b> happened {review.tight.met} of {review.tight.asked} times. Fewer days or a smaller target might fit it better. <Link to={`/app/habits/${review.tight.habit.id}`}>Change it</Link></p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {metrics.length ? <section className="card"><header className="card-head"><h2>Your numbers</h2></header><ul className="review-list">{metrics.map((line) => <MetricRow key={line.subject.id} line={line} />)}</ul></section> : null}
+
+          {parts.length ? (
+            <section className="card">
+              <header className="card-head"><h2>Where time went</h2></header>
+              <ShareRing parts={parts} unit="h" centre="tracked" />
+              <ul className="review-top">{review.activities.map((row) => <li key={row.title}><span>{row.title}</span><small>{plural(row.times, 'session')}</small><b>{spell(row.minutes)}</b></li>)}</ul>
+            </section>
+          ) : null}
+
+          {review.best || (xpOn && review.awards.length) ? (
+            <section className="card">
+              <header className="card-head"><h2>Worth remembering</h2></header>
+              <ul className="review-moments">
+                {review.best ? <li><Link to={`/app/day/${review.best.date}`}><strong>{longDay(review.best.date)}</strong><small>Your fullest day: {review.best.words}</small></Link></li> : null}
+                {xpOn ? review.awards.slice(0, 6).map((award) => <li key={award.id}><span><strong><Trophy size={14} /> {award.name}</strong><small>{award.description}</small></span></li>) : null}
+              </ul>
+              {xpOn && review.awards.length > 6 ? <p className="note"><Link to="/app/achievements">{plural(review.awards.length - 6, 'more award')}</Link></p> : null}
+            </section>
+          ) : null}
+
+          {review.notes.length ? (
+            <section className="card">
+              <header className="card-head"><h2>What you wrote</h2></header>
+              <ul className="review-moments">{review.notes.slice(-8).map((note) => <li key={note.date}><Link to={`/app/day/${note.date}`}><strong>{longDay(note.date)}</strong><small>{note.text}</small></Link></li>)}</ul>
+              {review.notes.length > 8 ? <p className="note">And {review.notes.length - 8} earlier. <Link to="/app/calendar">Find them in the calendar</Link></p> : null}
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+
+      {span !== 'dates' && (now.active || written) ? (
+        <section className="card">
+          <header className="card-head"><h2>Your words on this {span}</h2></header>
+          <NoteBox key={reflectionId(period)} label="What went well? What would you change?" text={typeof written === 'string' ? written : ''} onSave={(text) => saveReflection(period, text)} />
+        </section>
+      ) : null}
+
+      {sharing ? <ShareSheet review={review} xp={xpOn} onClose={() => setSharing(false)} /> : null}
     </main>
   );
 }

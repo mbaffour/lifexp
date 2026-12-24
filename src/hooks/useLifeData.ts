@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/lifexpDb';
-import type { DayNote, Settings } from '../types';
+import type { DayNote, Reward, Settings } from '../types';
 import { applyTimeSettings, todayKey } from '../utils/dates';
 
 const emptyData = {
@@ -22,6 +22,7 @@ const emptyData = {
   timetableBlocks: [],
   reports: [],
   dayNotes: [] as DayNote[],
+  rewards: [] as Reward[],
 };
 
 /** The current day, so an app left open overnight moves on by itself. */
@@ -52,6 +53,7 @@ export function useLifeData() {
       timetableBlocks,
       reports,
       dayNotes,
+      rewards,
     ] = await Promise.all([
       db.userProfile.get('local_profile'),
       db.userStats.get('stats'),
@@ -70,6 +72,7 @@ export function useLifeData() {
       db.timetableBlocks.toArray(),
       db.reports.toArray(),
       db.dayNotes.toArray(),
+      db.rewards.toArray(),
     ]);
     applyTimeSettings(settings);
 
@@ -91,6 +94,7 @@ export function useLifeData() {
       timetableBlocks,
       reports,
       dayNotes,
+      rewards,
     };
   }, [today], emptyData);
 

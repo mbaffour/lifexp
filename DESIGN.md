@@ -92,6 +92,19 @@ The maths is pure and checked by `node tools/test-insights.mjs`. Keep these rule
 - Entries for a past day are saved with no XP, so filling in history never farms it.
 - Metric cards use the metric's own colour mixed into the surface. Stool shapes are the only drawings besides Lucide icons.
 
+## Review, calendar and rewards (`src/utils/review.ts`)
+
+Checked by `node tools/test-review.mjs`.
+
+- **Compare like with like.** A week that is still going is compared with the same days of the week before.
+- **Count from the first record.** Someone who began in October did not miss January.
+- **Arrows are grey.** More or less is said, never praised or blamed.
+- **The shared picture is safe by default.** It never holds metrics, notes or habits to break, and habit names can be left off.
+- **A calendar day is one colour, darker for more.** The number or words are always there too, so colour is never the only sign.
+- **The person sets the price.** Coins only buy what they wrote down themselves. Nothing is for sale and nothing expires.
+- With XP off, coins, levels, crests and rewards are not shown.
+- `Icon` holds a fixed list. Add a name there before saving it in a record.
+
 ## Charts (`src/components/Charts.tsx`)
 
 - `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").

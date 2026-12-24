@@ -23,6 +23,7 @@ import { undoLastAction, unlockAchievements } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
 import { todayKey } from '../utils/dates';
+import { plural } from '../utils/format';
 import { newlyEarned } from '../utils/progression';
 import { useToast } from './Toast';
 import { RankCrest } from './RankCrest';
@@ -49,11 +50,11 @@ const groups: { label?: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: 'Review',
+    label: 'Look back',
     items: [
       { to: '/app/achievements', label: 'Progress', icon: Trophy },
       { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
-      { to: '/app/reports', label: 'Reports', icon: NotebookText },
+      { to: '/app/reports', label: 'Review', icon: NotebookText },
     ],
   },
   {
@@ -129,12 +130,12 @@ export function AppShell() {
           ))}
         </nav>
         {stats && level ? (
-          <NavLink to="/app/achievements" className="profile-card" aria-label={`Level ${level.level}, ${level.currentRank}. Open progress`}>
-            <RankCrest level={level.level} size={40} />
+          <NavLink to="/app/achievements" className="profile-card" aria-label={progress?.xpEnabled ? `Level ${level.level}, ${level.currentRank}. Open progress` : 'Open progress'}>
+            {progress?.xpEnabled ? <RankCrest level={level.level} size={40} /> : null}
             <span className="profile-text">
               <strong>{profile?.displayName ?? 'You'}</strong>
-              <small>{level.currentRank} · {stats.coins} coins</small>
-              <span className="bar"><span style={{ width: `${level.progress}%` }} /></span>
+              <small>{progress?.xpEnabled ? `${level.currentRank} · ${plural(stats.coins, 'coin')}` : `${plural(progress?.streak.current ?? 0, 'day')} in a row`}</small>
+              {progress?.xpEnabled ? <span className="bar"><span style={{ width: `${level.progress}%` }} /></span> : null}
             </span>
           </NavLink>
         ) : null}
@@ -160,7 +161,7 @@ export function AppShell() {
                 {streak.freezes ? <span className="freeze"><Snowflake size={12} />{streak.freezes}</span> : null}
               </NavLink>
             ) : null}
-            {level ? (
+            {level && progress?.xpEnabled ? (
               <NavLink to="/app/achievements" className="level-chip" aria-label={`Level ${level.level}, ${Math.round(level.progress)} percent to next level`}>
                 <RankCrest level={level.level} size={22} />
                 <span className="level-chip-bar"><span style={{ width: `${level.progress}%` }} /></span>

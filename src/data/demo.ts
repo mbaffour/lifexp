@@ -1,4 +1,4 @@
-import type { Category, DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog, TimeEntry } from '../types';
+import type { Category, DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog, Reward, TimeEntry } from '../types';
 import { addDaysToKey, momentOn, todayKey } from '../utils/dates';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from './ideas';
 import { id } from './seed';
@@ -48,5 +48,7 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
     }
   }
   const notes: DayNote[] = [[1, 'Long walk after dinner. Felt clear-headed for the first time this week.'], [6, 'Too much coffee, slept badly.'], [19, 'Travel day.']].map(([back, text]) => ({ date: day(Number(back)), text: String(text), off: back === 19 || undefined, updatedAt: now.toISOString() }));
-  return { habits, completions, logs, time, notes };
+  const reward = (name: string, cost: number, icon: string, back = 0): Reward => ({ id: id('rw_'), name, cost, icon, taken: back ? [{ at: at(day(back), 20).toISOString(), cost }] : [], createdAt: now.toISOString(), updatedAt: now.toISOString() });
+  const rewards = [reward('Film night', 60, 'Clapperboard', 9), reward('Takeaway', 100, 'UtensilsCrossed'), reward('A day out', 400, 'MapPin')];
+  return { habits, completions, logs, time, notes, rewards };
 }

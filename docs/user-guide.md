@@ -18,7 +18,7 @@ LifeXP exists because a useful life tracker should be honest about the mess. A d
 
 ## What you can track
 
-You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, Pomodoro sessions, focus sessions, routines, achievements, reports, and flexible metrics. You choose what to start with, and two or three things is plenty. Everything else waits as an idea until you want it.
+You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, Pomodoro sessions, focus sessions, routines, achievements, reviews, and flexible metrics. You choose what to start with, and two or three things is plenty. Everything else waits as an idea until you want it.
 
 The metric system is intentionally broad. Weight, poop frequency, sleep hours, bedtime, wake time, water intake, mood, energy, stress, focus, caffeine, alcohol, symptoms, medication, money spent, pages read, words written, coding hours, meditation, and custom metrics can all live side by side.
 
@@ -52,21 +52,27 @@ That means a poop can be logged each time, with its shape if you like, or entere
 
 ## How XP and leveling work
 
-LifeXP uses XP, levels, ranks, coins, quests, streaks, and achievements to make tracking more motivating. Completing habits, logging focused time, recording metrics, finishing planner quests, reviewing your day, generating reports, and backing up your data can all become small wins.
+LifeXP uses XP, levels, ranks, coins, quests, streaks, and achievements to make tracking more motivating. Completing habits, logging focused time, recording metrics, finishing planner quests, reviewing your day, writing down how a week went, and backing up your data can all become small wins.
+
+Every 10 XP also earns a coin. On the Progress page you decide what coins buy: a film night, a takeaway, a day out. You set the price, take the reward when you can afford it, and enjoy it.
 
 The gamification is adjustable. You can turn off XP, sounds, confetti, or coins if you want a quieter analytics tool. The game layer is there to help momentum, not to boss you around.
 
-## How analytics and reports work
+## How analytics and reviews work
 
 Analytics are where the checkmarks turn into insight. Tap any metric or habit to see its averages, how it changed, its usual time and day, and what tends to go with it. The Analytics page puts everything you track side by side, with time by category, XP over time and an activity heatmap.
 
+The Review page looks back at a week, a month, a year or any dates you pick. It shows what you did, how that compares with the time before, what stood out, and has room for your own words. You can print it, or share a picture. The picture never shows metrics, notes or habits to break.
+
+The Calendar can show all habits, one habit or one metric, by month or by year. Darker days had more.
+
 The app is careful about wording. It should say a pattern appears associated with something, not that one thing magically caused another. Personal data is useful, but it should stay humble.
 
-Seeing a doctor? The report called For a doctor puts the metrics you choose on a plain page, with dates and times, to print or save as a PDF. It says what you logged and draws no conclusions.
+Seeing a doctor? The health log, in the menu on the Review page, puts the metrics you choose on a plain page, with dates and times, to print or save as a PDF. It says what you logged and draws no conclusions.
 
 ## How to export and back up your data
 
-LifeXP should never trap your data. The Backup page can export a full JSON backup with your schema version, app version, profile, settings, habits, completions, time entries, to-dos, timetable blocks, metrics, achievements, XP transactions, quests, and reports.
+LifeXP should never trap your data. The Backup page can export a full JSON backup with your schema version, app version, profile, settings, habits, completions, time entries, to-dos, timetable blocks, metrics, achievements, XP transactions, quests, rewards, and reviews.
 
 You can also export individual CSV files for spreadsheet analysis. Imports show a preview before applying, support merge or replace mode, and create a safety backup before restore. If browser storage ever gets cleared, your backup is the lifeboat. Browsers can clear stored data when space runs low or after a long time away. LifeXP asks the browser to keep yours and reminds you to back up.
 

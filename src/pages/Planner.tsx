@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Brain, CalendarArrowUp, CalendarOff, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, Flag, Pencil, Plus, Repeat, SkipForward, Trash2 } from 'lucide-react';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -23,14 +23,16 @@ export function Planner() {
   const today = todayKey();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('today');
   const [text, setText] = useState('');
-  const [day, setDay] = useState('');
+  // The calendar sends a day to plan.
+  const wanted = (useLocation().state as { day?: string } | null)?.day ?? '';
+  const [day, setDay] = useState(wanted);
   const [open, setOpen] = useState<Open>(null);
   if (!data) return null;
 
   const xpOn = data.settings?.xpEnabled !== false, date = day || today;
   const list = sortTodos(data.todoItems, today, dateKey), quick = parseQuick(text, today);
   // Something added without a day belongs to the list on screen.
-  const due = quick.due ?? (tab === 'later' ? '' : today);
+  const due = quick.due ?? (tab === 'later' ? '' : wanted > today && day === wanted ? wanted : today);
   const blocksOn = (key: string) => data.timetableBlocks.filter((block) => block.date === key).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const blocks = blocksOn(date), todays = blocksOn(today).filter((block) => block.status !== 'skipped');
   const planned = list.today.length + list.doneToday.length + todays.length, done = list.doneToday.length + todays.filter((block) => block.status === 'completed').length;

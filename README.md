@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.6:** a proper Review page with week, month and year, a picture to share, calendar colours, and rewards for your coins.
 - **1.5:** quick add, repeating to-dos and left-over to-dos in the planner, a timetable for any day, and timers that keep going when you leave the page.
 - **1.4:** habits on any schedule, habits to break, any-day editing with notes, time off, a report for a doctor, import from other apps, and safer backups.
 - **1.2 redesign:** a calm, professional interface (neutral surfaces, one accent colour, sentence case, one icon set), a Today screen that holds only today, and a stronger game layer: streaks with freezes, three daily quests with a perfect-day bonus and a weekly quest, awards that unlock on their own, mastery tiers, a rank road and level-up cards. See `DESIGN.md`.
@@ -28,7 +29,9 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 - Analytics dashboard with a card for everything you track, links between things logged on the same days, charts and heatmaps, and careful insight wording.
 - Achievements, quests, levels, XP, coins, ranks, and adjustable gamification settings.
 - A plain report for a doctor, with only the metrics you choose.
-- Reports page with daily/weekly/monthly summaries, print/PDF support, JSON export, and CSV export.
+- Review page: look back at a week, a month, a year or any dates, compare, add your own words, print, or share a picture.
+- Calendar by month or year for all habits, one habit or one metric.
+- Rewards you choose yourself, paid for with coins.
 - Import from CSV files laid out like Daylio or Loop Habit Tracker exports, or any sheet with a date column, with a preview and an undo.
 - Data Backup / Restore with full JSON backup, CSV exports, import preview, merge/replace mode, and strong clear-data confirmation.
 - Local profile name/avatar stored only in the browser.
@@ -172,6 +175,7 @@ The full backup includes:
 - `userProfile`
 - `userStats`
 - `reports`
+- `rewards`
 - `dayNotes`
 
 ## How to Report Bugs

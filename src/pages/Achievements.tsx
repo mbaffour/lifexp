@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { NextUpRow } from '../components/NextUpRow';
 import { medalArt } from '../utils/art';
 import { RankCrest } from '../components/RankCrest';
+import { Rewards } from '../components/Rewards';
 import { XPBar } from '../components/XPBar';
 import { plural, unitFor } from '../utils/format';
 import { awardProgress, FLAMES, TIERS } from '../utils/progression';
@@ -16,32 +17,38 @@ export function Achievements() {
   const progress = useProgress(data);
   if (!data?.stats || !progress) return null;
 
-  const { level, streak, tracks, ctx, flame } = progress;
+  const { level, streak, tracks, ctx, flame, xpEnabled } = progress;
   const awards = data.achievements
     .map((achievement) => ({ achievement, progress: awardProgress(achievement, ctx) }))
-    .sort((a, b) => Number(Boolean(b.achievement.unlockedAt)) - Number(Boolean(a.achievement.unlockedAt)) || (b.progress ? b.progress.value / b.progress.target : 0) - (a.progress ? a.progress.value / a.progress.target : 0));
+    .sort((a, b) => Number(Boolean(b.achievement.unlockedAt)) - Number(Boolean(a.achievement.unlockedAt)) || (b.achievement.unlockedAt ?? '').localeCompare(a.achievement.unlockedAt ?? '') || (b.progress ? b.progress.value / b.progress.target : 0) - (a.progress ? a.progress.value / a.progress.target : 0) || a.achievement.xpReward - b.achievement.xpReward);
   const unlocked = awards.filter((a) => a.achievement.unlockedAt).length;
   const xpFromQuests = data.xpTransactions.filter((x) => x.sourceType === 'quest').reduce((s, x) => s + x.amount, 0);
 
   return (
     <main className="page">
-      <section className="card hero-progress">
-        <RankCrest level={level.level} size={104} />
-        <div className="hero-progress-copy">
-          <p className="eyebrow">{level.currentRank}</p>
-          <h2>Level {level.level}</h2>
-          <XPBar totalXP={data.stats.totalXP} />
-        </div>
+      <section className={`card hero-progress ${xpEnabled ? '' : 'plain'}`}>
+        {xpEnabled ? (
+          <>
+            <RankCrest level={level.level} size={104} />
+            <div className="hero-progress-copy">
+              <p className="eyebrow">{level.currentRank}</p>
+              <h2>Level {level.level}</h2>
+              <XPBar totalXP={data.stats.totalXP} />
+            </div>
+          </>
+        ) : null}
         <dl className="hero-stats">
           <div><dt>Streak</dt><dd>{streak.current}<small> {unitFor(streak.current, 'days')}</small></dd></div>
           <div><dt>Best streak</dt><dd>{streak.best}<small> {unitFor(streak.best, 'days')}</small></dd></div>
           <div><dt>Freezes</dt><dd><Snowflake size={16} /> {streak.freezes}<small>/2</small></dd></div>
-          <div><dt>Coins</dt><dd>{data.stats.coins.toLocaleString()}</dd></div>
+          {xpEnabled ? <div><dt>Coins</dt><dd>{data.stats.coins.toLocaleString()}</dd></div> : null}
           <div><dt>Awards</dt><dd>{unlocked}<small>/{awards.length}</small></dd></div>
-          <div><dt>Quest XP</dt><dd>{xpFromQuests.toLocaleString()}</dd></div>
+          {xpEnabled ? <div><dt>Quest XP</dt><dd>{xpFromQuests.toLocaleString()}</dd></div> : null}
         </dl>
         {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
       </section>
+
+      {xpEnabled ? <Rewards rewards={data.rewards} coins={data.stats.coins} xp={data.xpTransactions} /> : null}
 
       <section className="card">
         <header className="card-head"><h2>Flame</h2><span className="count">{flame.next ? `${plural(flame.next.min - streak.current, 'day')} to ${flame.next.name}` : 'Top flame'}</span></header>
@@ -56,7 +63,7 @@ export function Achievements() {
         </ol>
       </section>
 
-      <section className="card">
+      {xpEnabled ? <section className="card">
         <header className="card-head"><h2>Rank road</h2><span className="count">A new rank every {LEVELS_PER_RANK} levels</span></header>
         <ol className="rank-road">
           {ranks.map((rank, index) => {
@@ -74,7 +81,7 @@ export function Achievements() {
             );
           })}
         </ol>
-      </section>
+      </section> : null}
 
       <section className="card">
         <header className="card-head"><h2>Mastery</h2><span className="count">Bronze, silver, gold, platinum</span></header>
@@ -101,7 +108,7 @@ export function Achievements() {
 
       <section className="card">
         <header className="card-head"><h2>Awards</h2><span className="count">{unlocked} of {awards.length} unlocked</span></header>
-        <p className="note">Awards unlock by themselves when your logs meet them, and pay their XP once.</p>
+        <p className="note">Awards unlock by themselves when your logs meet them{xpEnabled ? ', and pay their XP once' : ''}.</p>
         <div className="award-grid">
           {awards.map(({ achievement, progress: p }) => {
             const isUnlocked = Boolean(achievement.unlockedAt);
@@ -112,15 +119,15 @@ export function Achievements() {
                   <strong>{achievement.name}</strong>
                   <small>{achievement.description}</small>
                   {isUnlocked ? (
-                    <small className="faint"><Check size={12} strokeWidth={3} /> {new Date(achievement.unlockedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · +{achievement.xpReward} XP</small>
+                    <small className="faint"><Check size={12} strokeWidth={3} /> {new Date(achievement.unlockedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
                   ) : p ? (
                     <>
                       <span className="bar"><span style={{ width: `${(p.value / p.target) * 100}%` }} /></span>
-                      <small className="faint">{p.value.toLocaleString()}/{p.target.toLocaleString()} · +{achievement.xpReward} XP</small>
+                      <small className="faint">{p.value.toLocaleString()}/{p.target.toLocaleString()}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
                     </>
-                  ) : (
+                  ) : xpEnabled ? (
                     <small className="faint">+{achievement.xpReward} XP</small>
-                  )}
+                  ) : null}
                 </div>
               </article>
             );

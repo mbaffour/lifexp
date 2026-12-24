@@ -134,7 +134,7 @@ export function DayPage() {
 
       <section className="card">
         <header className="card-head"><h2>Note</h2></header>
-        <NoteBox key={date} date={date} text={note?.text ?? ''} label={date === today ? 'How is today going?' : 'What was this day like?'} rows={4} />
+        <NoteBox key={date} onSave={(text) => saveDayNote(date, { text })} text={note?.text ?? ''} label={date === today ? 'How is today going?' : 'What was this day like?'} rows={4} />
       </section>
 
       {plans.length ? <section className="card">{plans.map((group) => <div key={group.title} className="day-group"><h3>{group.title}</h3><ul>{group.rows.map((row) => <li key={row.id}><span>{row.name}</span><b>{row.value}</b></li>)}</ul></div>)}</section> : null}
