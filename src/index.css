@@ -1130,7 +1130,8 @@ a.row-hit { color: inherit; text-decoration: none; }
   .quit-row { flex-wrap: wrap; }
   .quit-row .row-main { flex: 1 1 calc(100% - 60px); }
   .backup-hero { flex-wrap: wrap; }
-  .quit-row > .btn { margin-left: auto; }
+  .quit-row > .btn { margin-left: 48px; }
+  .quit-row > .btn + .btn { margin-left: auto; }
   .nudge-actions { grid-column: 1 / -1; }
   .year-grid > div { gap: 1px; grid-template-columns: 26px repeat(31, minmax(0, 1fr)); }
   .year-grid button, .year-grid div > i { border-radius: 2px; height: 18px; }
