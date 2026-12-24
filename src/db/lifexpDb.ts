@@ -38,7 +38,7 @@ import { getLevelInfo } from '../utils/gamification';
 import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
 import { tellLocal } from '../utils/timer';
 
-export const APP_VERSION = '1.7.1';
+export const APP_VERSION = '1.7.2';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -154,7 +154,6 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
   const todoItems = demo ? makeTodoItems(categories) : [];
   const timetableBlocks = demo ? makeTimetableBlocks(categories, todoItems) : [];
   const settings = { ...makeSettings(true), demo: Boolean(demo) };
-  forgetLocalState();
 
   await db.transaction(
     'rw',
@@ -179,6 +178,10 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
       db.rewards,
     ],
     async () => {
+      // Starting over is only for someone new or leaving the sample. Never for someone with records.
+      const current = await db.settings.get('settings');
+      if (current?.setupComplete && !current.demo) throw new Error('There are records here already.');
+      forgetLocalState();
       await Promise.all([
         db.categories.clear(),
         db.habits.clear(),
