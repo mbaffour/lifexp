@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Palmtree } from 'lucide-react';
 import { setDaysOff } from '../utils/actions';
-import { addDaysToKey, todayKey } from '../utils/dates';
+import { addDaysToKey, isRealDay, todayKey } from '../utils/dates';
 import { closeSheet } from '../utils/dom';
 import { plural } from '../utils/format';
 import { Sheet } from './Sheet';
@@ -12,10 +12,11 @@ export function TimeOff({ from = todayKey(), to = addDaysToKey(todayKey(), 6), o
   const toast = useToast();
   const [range, setRange] = useState({ from, to });
   const apply = async (off: boolean) => {
-    if (!range.from || !range.to) return;
+    if (!isRealDay(range.from) || !isRealDay(range.to)) { toast('Check both dates.', 'warning'); return false; }
     const [start, end] = [range.from, range.to].sort();
     const days = await setDaysOff(start, end, off);
     toast(off ? `${plural(days, 'day')} off. Your streaks will wait for you.` : `${plural(days, 'day')} back on.`);
+    return true;
   };
   return (
     <Sheet title="Time off" icon={<Palmtree size={20} />} onClose={onClose} onSubmit={() => apply(true)}>
@@ -25,7 +26,7 @@ export function TimeOff({ from = todayKey(), to = addDaysToKey(todayKey(), 6), o
             <label>Last day<input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
           </div>
           <div className="sheet-actions">
-            <button type="button" className="btn lg" onClick={async (e) => { const button = e.currentTarget; await apply(false); closeSheet(button); }}>Turn back on</button>
+            <button type="button" className="btn lg" onClick={async (e) => { const button = e.currentTarget; if (await apply(false)) closeSheet(button); }}>Turn back on</button>
             <button className="btn primary lg">Take time off</button>
           </div>
     </Sheet>

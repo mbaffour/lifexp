@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Brain, CalendarArrowUp, CalendarOff, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, Flag, Pencil, Plus, Repeat, SkipForward, Trash2 } from 'lucide-react';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
+import { useOnce } from '../hooks/useOnce';
 import { ProgressRing } from '../components/ProgressRing';
 import { RowMenu } from '../components/RowMenu';
 import { BlockSheet, TodoSheet } from '../components/PlanSheets';
@@ -19,7 +20,7 @@ type Open = { kind: 'todo'; todo?: TodoItem; start?: QuickTodo } | { kind: 'bloc
 export function Planner() {
   const data = useLifeData();
   const toast = useToast();
-  const navigate = useNavigate();
+  const navigate = useNavigate(), once = useOnce();
   const today = todayKey();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('today');
   const [text, setText] = useState('');
@@ -39,8 +40,8 @@ export function Planner() {
   const clockNow = new Date(), nowMinutes = clockNow.getHours() * 60 + clockNow.getMinutes(), realToday = dateKey(clockNow);
   const category = (id: string) => data.categories.find((item) => item.id === id);
 
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = (event: FormEvent) => { event.preventDefault(); void once(add); };
+  const add = async () => {
     if (!quick.title) return;
     // A repeating to-do needs a day to repeat from.
     const day = due || (quick.repeat ? today : '');
@@ -115,7 +116,7 @@ export function Planner() {
             <h2>To-dos</h2>
             <div className="seg" role="group" aria-label="Show to-dos">{TABS.map(([value, label]) => <button key={value} aria-pressed={tab === value} className={tab === value ? 'on' : ''} onClick={() => setTab(value)}>{label}</button>)}</div>
           </header>
-          <form className="quick-add" onSubmit={add}>
+          <form className="quick-add" onSubmit={submit}>
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Call the bank tomorrow" aria-label="Add a to-do" aria-describedby="quick-hint" enterKeyHint="done" />
             <button className="btn primary" disabled={!quick.title}><Plus size={16} /> Add</button>
           </form>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Minus, Plus, Trash2 } from 'lucide-react';
 import type { Habit } from '../types';
 import { clearHabitDay, logHabit, logSlip } from '../utils/actions';
-import { longDay, todayKey } from '../utils/dates';
+import { isRealDay, longDay, todayKey } from '../utils/dates';
 import type { DayMark } from '../utils/habits';
 import { closeSheet } from '../utils/dom';
 import { unitFor } from '../utils/format';
@@ -78,7 +78,7 @@ export function SlipSheet({ habit, best, date = todayKey(), onClose }: { habit: 
   const [note, setNote] = useState('');
   const [day, setDay] = useState(date);
   return (
-    <Sheet title={habit.name} icon={<Icon name={habit.icon} size={20} style={{ color: habit.color }} />} onClose={onClose} onSubmit={async () => { await logSlip(habit, { date: day || date, note: note.trim() }); toast('Written down. The count starts again from here.', 'info'); }}>
+    <Sheet title={habit.name} icon={<Icon name={habit.icon} size={20} style={{ color: habit.color }} />} onClose={onClose} onSubmit={async () => { if (day && (!isRealDay(day) || day > todayKey())) { toast('Check the day. It cannot be in the future.', 'warning'); return false; } await logSlip(habit, { date: day || date, note: note.trim() }); toast('Written down. The count starts again from here.', 'info'); return true; }}>
           <p className="note">It happens. Writing it down is how you find out what sets it off.{best ? ` Your best run of ${best} ${unitFor(best, 'days')} stays.` : ''}</p>
           <div className="log-extra">
             <label>Day<input type="date" value={day} max={todayKey()} onChange={(e) => setDay(e.target.value)} /></label>

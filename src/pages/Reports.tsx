@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, HeartPulse, Printer, Share2, Trophy } from 'lucide-react';
 import { ShareRing, TimeChart } from '../components/Charts';
+import { DayInput } from '../components/DayInput';
 import { HealthReport } from '../components/HealthReport';
 import { Icon } from '../components/Icon';
 import { NoteBox } from '../components/NoteBox';
@@ -10,7 +11,7 @@ import { RowMenu } from '../components/RowMenu';
 import { ShareSheet } from '../components/ShareSheet';
 import { useLifeData } from '../hooks/useLifeData';
 import { saveReflection } from '../utils/actions';
-import { addDaysToKey, dateKey, longDay, todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, isRealDay, longDay, todayKey } from '../utils/dates';
 import { downloadBlob, entriesCsv } from '../utils/export';
 import { plural } from '../utils/format';
 import { amount } from '../utils/insights';
@@ -18,7 +19,8 @@ import { datesPeriod, periodOf, reflectionId, reviewOf, stepPeriod, type HabitLi
 import { spell } from '../utils/timer';
 
 const SPANS: [Span, string][] = [['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['dates', 'Dates']];
-const isDay = (value: string | null) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+const EARLIEST = '2000-01-01';
+const isDay = (value: string | null) => isRealDay(value, EARLIEST);
 
 /** A small arrow and what it was before. Neutral on purpose: more is not always better. */
 function Change({ now, before, words }: { now: number; before?: number; words: (value: number) => string }) {
@@ -93,8 +95,8 @@ export function Reports() {
         <div className="seg" role="group" aria-label="Look back on">{SPANS.map(([value, label]) => <button key={value} aria-pressed={span === value} className={span === value ? 'on' : ''} onClick={() => change(value)}>{label}</button>)}</div>
         {span === 'dates' ? (
           <div className="pair">
-            <label>From<input type="date" value={at} max={today} onChange={(e) => e.target.value && setParams({ span, at: e.target.value, to })} /></label>
-            <label>To<input type="date" value={to} max={today} onChange={(e) => e.target.value && setParams({ span, at, to: e.target.value })} /></label>
+            <label>From<DayInput value={at} min={EARLIEST} max={today} onPick={(day) => setParams({ span, at: day, to })} /></label>
+            <label>To<DayInput value={to} min={EARLIEST} max={today} onPick={(day) => setParams({ span, at, to: day })} /></label>
           </div>
         ) : null}
         <span className="push review-tools">

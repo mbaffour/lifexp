@@ -38,7 +38,7 @@ import { getLevelInfo } from '../utils/gamification';
 import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
 import { tellLocal } from '../utils/timer';
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.7.1';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -115,12 +115,6 @@ export async function ensureBootstrap() {
   const settings = await db.settings.get('settings');
   if (settings) {
     if (!settings.dashboardWidgets.includes('planner')) {
-      const categories = await db.categories.toArray();
-      if (categories.length && (await db.todoItems.count()) === 0) {
-        const todoItems = makeTodoItems(categories);
-        await db.todoItems.bulkPut(todoItems);
-        await db.timetableBlocks.bulkPut(makeTimetableBlocks(categories, todoItems));
-      }
       await db.settings.update('settings', { dashboardWidgets: [...settings.dashboardWidgets, 'planner'] });
     }
     return;
@@ -151,7 +145,7 @@ export function forgetLocalState() {
   tellLocal();
 }
 
-export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = makeCategories(), picks?: StartPicks) {
+export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = makeCategories(), picks?: StartPicks, name = '') {
   const metrics = makeMetricDefinitions(categories).map((metric) => ({ ...metric, archived: mode === 'fresh' && Boolean(picks) && !picks?.metrics.includes(metric.name) }));
   const routines = makeRoutines(categories);
   const quests = makeQuests();
@@ -210,7 +204,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
       await db.quests.bulkPut(quests);
       await db.todoItems.bulkPut(todoItems);
       await db.timetableBlocks.bulkPut(timetableBlocks);
-      await db.userProfile.put(makeProfile());
+      await db.userProfile.put(name ? { ...makeProfile(), displayName: name } : makeProfile());
       await db.userStats.put(makeStats());
       await db.achievements.bulkPut(makeAchievements());
       await db.settings.put(settings);
@@ -270,10 +264,13 @@ export async function addXP(amount: number, sourceType: string, sourceId: string
 export async function claimQuest(claimId: string, xp: number, title: string) {
   const settings = await db.settings.get('settings');
   if (settings && !settings.xpEnabled) return { claimed: false, message: 'XP is turned off in Settings.' };
-  const existing = await db.xpTransactions.where('sourceId').equals(claimId).filter((row) => row.sourceType === 'quest').first();
-  if (existing) return { claimed: false, message: 'Already claimed.' };
-  await addXP(xp, 'quest', claimId, `Quest: ${title}`);
-  return { claimed: true, message: `${title}. +${xp} XP` };
+  // Looking and paying in one step, so two quick taps cannot both be paid.
+  return db.transaction('rw', [db.xpTransactions, db.userStats, db.settings], async () => {
+    const existing = await db.xpTransactions.where('sourceId').equals(claimId).filter((row) => row.sourceType === 'quest').first();
+    if (existing) return { claimed: false, message: 'Already claimed.' };
+    await addXP(xp, 'quest', claimId, `Quest: ${title}`);
+    return { claimed: true, message: `${title}. +${xp} XP` };
+  });
 }
 
 let syncing: Promise<string[]> | null = null;
@@ -585,14 +582,20 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
   });
   const to = (id: string) => ids.get(id) ?? id;
   const cat = <T extends { categoryId: string }>(rows: T[] = []) => rows.map((row) => ({ ...row, categoryId: to(row.categoryId) }));
+  // An older copy of a record never replaces what was changed here since.
+  const newer = async <T extends { id: string; updatedAt?: string }>(table: Table<T, string>, rows: T[] = []) => {
+    const mine = new Map((await table.toArray()).map((row) => [row.id, row.updatedAt ?? '']));
+    return rows.filter((row) => !mine.has(row.id) || (row.updatedAt ?? '') > (mine.get(row.id) ?? ''));
+  };
+  const [timeEntries, todoItems, timetableBlocks, metricLogs] = await Promise.all([newer(db.timeEntries, payload.timeEntries), newer(db.todoItems, payload.todoItems), newer(db.timetableBlocks, payload.timetableBlocks), newer(db.metricLogs, payload.metricLogs)]);
   const notes = new Map((await db.dayNotes.toArray()).map((row) => [row.date, row]));
   // This device keeps its own settings, name and totals. The totals are added up again after the merge.
   const [settings, userProfile, userStats] = await Promise.all([db.settings.toArray(), db.userProfile.toArray(), db.userStats.toArray()]);
   return {
     ...payload, rewards, reports, settings: settings.length ? settings : payload.settings, userProfile: userProfile.length ? userProfile : payload.userProfile, userStats: userStats.length ? userStats : payload.userStats, categories, achievements, habits: cat(habits), metricDefinitions: cat(metricDefinitions), routines: cat(routines),
-    timeEntries: cat(payload.timeEntries), todoItems: cat(payload.todoItems), timetableBlocks: cat(payload.timetableBlocks),
+    timeEntries: cat(timeEntries), todoItems: cat(todoItems), timetableBlocks: cat(timetableBlocks),
     habitCompletions: (payload.habitCompletions ?? []).map((row) => ({ ...row, habitId: to(row.habitId) })),
-    metricLogs: (payload.metricLogs ?? []).map((row) => ({ ...row, metricId: to(row.metricId), value: scale.has(row.metricId) && typeof row.value === 'number' ? Math.round(row.value * scale.get(row.metricId)! * 10) / 10 : row.value })),
+    metricLogs: metricLogs.map((row) => ({ ...row, metricId: to(row.metricId), value: scale.has(row.metricId) && typeof row.value === 'number' ? Math.round(row.value * scale.get(row.metricId)! * 10) / 10 : row.value })),
     xpTransactions: (payload.xpTransactions ?? []).map((row) => ({ ...row, sourceId: to(row.sourceId) })),
     dayNotes: (payload.dayNotes ?? []).map((row) => {
       const own = notes.get(row.date);
@@ -602,7 +605,6 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
 }
 
 export async function importBackup(payload: BackupPayload, mode: 'merge' | 'replace') {
-  if (mode === 'replace') forgetLocalState();
   validateBackupPayload(payload);
 
   const tables = [
@@ -645,9 +647,9 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
       db.achievements.bulkPut(payload.achievements ?? []),
       db.xpTransactions.bulkPut(payload.xpTransactions ?? []),
       db.quests.bulkPut(payload.quests ?? []),
-      db.settings.bulkPut(payload.settings ?? [makeSettings(true)]),
-      db.userProfile.bulkPut(payload.userProfile ?? [makeProfile()]),
-      db.userStats.bulkPut(payload.userStats ?? [makeStats()]),
+      db.settings.bulkPut(payload.settings?.length ? payload.settings : [makeSettings(true)]),
+      db.userProfile.bulkPut(payload.userProfile?.length ? payload.userProfile : [makeProfile()]),
+      db.userStats.bulkPut(payload.userStats?.length ? payload.userStats : [makeStats()]),
       db.reports.bulkPut(payload.reports ?? []),
       db.todoItems.bulkPut(payload.todoItems ?? []),
       db.timetableBlocks.bulkPut(payload.timetableBlocks ?? []),
@@ -661,4 +663,6 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
       await db.userStats.put({ ...stats, coins: Math.max(0, stats.coins + Math.max(0, Math.floor((totalXP - stats.totalXP) / 10)) - Math.max(0, (await spent()) - spentBefore)), totalXP, currentLevel: level, currentRank, updatedAt: now() });
     }
   });
+  // Only once the new records are in: a failed restore changes nothing.
+  if (mode === 'replace') forgetLocalState();
 }

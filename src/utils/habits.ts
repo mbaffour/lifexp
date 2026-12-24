@@ -5,7 +5,7 @@
  */
 import { differenceInCalendarDays, getDay, parseISO } from 'date-fns';
 import type { DayNote, Habit, HabitCompletion, HabitFrequency } from '../types';
-import { addDaysToKey, dateKey, todayKey } from './dates';
+import { FIRST_DAY, addDaysToKey, dateKey, todayKey } from './dates';
 import { targetLabel, unitFor } from './format';
 
 export type DayMark = { count: number; done: boolean; skipped: boolean; slips: number };
@@ -51,7 +51,7 @@ export function doneDays(habits: Habit[], rows: HabitCompletion[]) {
 }
 
 export const weekStartOf = (day: string, starts: WeekStart = 'sunday') => addDaysToKey(day, -((getDay(parseISO(day)) + (starts === 'monday' ? 6 : 0)) % 7));
-const range = (from: string, to: string) => { const out: string[] = []; for (let day = from; day <= to; day = addDaysToKey(day, 1)) out.push(day); return out; };
+const range = (from: string, to: string) => { const out: string[] = []; for (let day = from < FIRST_DAY ? FIRST_DAY : from; day <= to; day = addDaysToKey(day, 1)) out.push(day); return out; };
 
 export const perWeek = (frequency: HabitFrequency) => (frequency.type === 'timesPerWeek' ? Math.min(7, Math.max(1, frequency.timesPerWeek ?? 1)) : frequency.type === 'weekly' ? 1 : 0);
 const everyN = (frequency: HabitFrequency) => (frequency.type === 'customInterval' ? Math.max(1, frequency.intervalDays ?? 1) : 0);

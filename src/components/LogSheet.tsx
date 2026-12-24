@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { format } from 'date-fns';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { deleteMetricLog, editMetricLog, logMetric } from '../utils/actions';
-import { dayOf, momentOn, todayKey } from '../utils/dates';
+import { useOnce } from '../hooks/useOnce';
+import { dayOf, isRealDay, momentOn, todayKey } from '../utils/dates';
 import { STOOL_TYPES, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
 import { unitFor } from '../utils/format';
 import type { MetricDefinition, MetricLog } from '../types';
@@ -18,7 +19,7 @@ const local = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
  */
 export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricDefinition; last?: MetricLog; log?: MetricLog; date?: string; onClose: () => void }) {
   const toast = useToast();
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null), once = useOnce();
   const way = wayOf(metric), stool = isStool(metric.name);
   const scale = metric.type === 'scale' || metric.type === 'rating';
   const top = Number(metric.unit.match(/^\/(\d+)$/)?.[1] ?? (metric.type === 'rating' ? 5 : 10));
@@ -38,12 +39,13 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
   const step = weight ? 0.2 : metric.unit === 'hours' ? 0.5 : 1;
   const nudge = (by: number) => setValue((now) => String(Math.max(0, Math.round(((Number(now) || 0) + by * step) * 100) / 100)));
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = (event: FormEvent) => { event.preventDefault(); void once(save); };
+  const save = async () => {
     const text = metric.type === 'text' || metric.type === 'time';
     const parsed = metric.type === 'boolean' ? value === 'yes' : text ? value.trim() : Number(value.replace(',', '.'));
     if (value.trim() === '' || (typeof parsed === 'number' && !Number.isFinite(parsed))) return setError(picks ? 'Pick a number first.' : 'Enter a number first.');
     const when = at === opened && !log && !date ? new Date() : new Date(at || opened);
+    if (!isRealDay(dayOf(when))) return setError('Check the date.');
     if (when.getTime() > Date.now() + 60000) return setError('That is in the future. Pick now or earlier.');
     const draft = { value: parsed, note: note.trim(), at: at === opened && log ? new Date(log.timestamp) : when, tags: type ? [`type:${type}`] : [] };
     if (log) {
@@ -65,7 +67,7 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
 
   return (
     <dialog ref={ref} className="tools-sheet log-sheet" aria-labelledby="log-title" onClose={onClose} onClick={(event) => event.target === ref.current && ref.current?.close()}>
-      <form className="sheet-content" onSubmit={save} noValidate>
+      <form className="sheet-content" onSubmit={submit} noValidate>
         <header>
           <h2 id="log-title"><Icon name={metric.icon} size={20} style={{ color: metric.color }} /> {log ? 'Edit ' : ''}{metric.name}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={() => ref.current?.close()}><X size={18} /></button>

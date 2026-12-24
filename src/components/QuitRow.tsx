@@ -29,7 +29,7 @@ export function QuitRow({ habit, marks, xp, xpEnabled }: { habit: Habit; marks: 
         <small>{info.next ? `Next: ${milestoneName(info.next)}` : 'Past every milestone'}{info.saved ? ` · ${info.saved.toLocaleString(undefined, { maximumFractionDigits: 2 })} saved` : ''}</small>
       </span>
       {open ? <button className="btn small xp" onClick={() => claim(open)}>Claim {milestoneXP(open)}</button> : null}
-      <button className="btn small" onClick={() => setSlip(true)} aria-label={`Log a slip on ${habit.name}`}>I slipped</button>
+      <button className="btn small" onClick={() => setSlip(true)} aria-label={`I slipped on ${habit.name}`}>I slipped</button>
       {slip ? <SlipSheet habit={habit} best={info.best} onClose={() => setSlip(false)} /> : null}
     </li>
   );

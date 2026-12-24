@@ -795,7 +795,7 @@ pre { white-space: pre-wrap; word-break: break-word; background: var(--surface-2
 .article-page article { width: min(820px, calc(100% - 2rem)); margin: 24px auto 72px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); padding: clamp(1.2rem, 4vw, 3rem); }
 .article-page h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; margin-bottom: 1rem; letter-spacing: -0.03em; }
 .article-page .lede, .article-page p { color: var(--text-2); line-height: 1.75; font-size: 1.02rem; }
-.article-page .micro { margin-bottom: 0.7rem; color: var(--accent); }
+.article-page .micro { margin-bottom: 0.7rem; color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
 .article-page .lede + .lede, .article-page section p + p { margin-top: 0.85rem; }
 .article-page section { margin-top: 1.6rem; }
 .article-page h2 { font-size: 1.3rem; margin-bottom: 0.45rem; }
@@ -940,7 +940,7 @@ pre { white-space: pre-wrap; word-break: break-word; background: var(--surface-2
 .subject-stats > div { padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm); min-width: 0; }
 .subject-stats dt { color: var(--text-2); font-size: 0.84rem; }
 .subject-stats dd { margin: 2px 0; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
-.subject-stats small { color: var(--text-2); }
+.subject-stats dd.stat-note { margin: 0; color: var(--text-2); font-size: 0.83rem; font-weight: 400; letter-spacing: 0; line-height: 1.5; }
 .subject-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .subject-page :is(.note, .count, .row-main > small, .row-num small), .analytics .note { color: var(--text-2); }
 .patterns { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { useLifeData } from './useLifeData';
 import {
   buildContext,
@@ -11,12 +11,14 @@ import {
   type ProgressInput,
 } from '../utils/progression';
 import { getLevelInfo } from '../utils/gamification';
+import { todayKey } from '../utils/dates';
+import { keepQuestPicks, questPicks } from '../utils/questPicks';
 
 type LifeData = ReturnType<typeof useLifeData>;
 
 /** Everything the game layer shows, derived from the logs in one place. */
 export function useProgress(data: LifeData) {
-  return useMemo(() => {
+  const progress = useMemo(() => {
     if (!data?.settings || !data.stats) return null;
     const input: ProgressInput = {
       habits: data.habits,
@@ -31,11 +33,12 @@ export function useProgress(data: LifeData) {
       settings: data.settings,
       dayNotes: data.dayNotes,
     };
-    const ctx = buildContext(input);
-    const quests = dailyQuests(input);
+    const ctx = buildContext(input), today = todayKey();
+    const quests = dailyQuests(input, today, questPicks(today));
     const tracks = masteryTracks(ctx);
     return {
       input,
+      today,
       ctx,
       streak: ctx.streak,
       active: ctx.active,
@@ -49,6 +52,8 @@ export function useProgress(data: LifeData) {
       xpEnabled: data.settings.xpEnabled,
     };
   }, [data]);
+  useEffect(() => { if (progress) keepQuestPicks(progress.today, progress.quests.map((quest) => quest.key)); }, [progress]);
+  return progress;
 }
 
 export type Progress = NonNullable<ReturnType<typeof useProgress>>;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Palmtree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AmountSheet, HabitCheck, SlipSheet } from '../components/HabitCheck';
+import { DayInput } from '../components/DayInput';
 import { Icon } from '../components/Icon';
 import { LogSheet } from '../components/LogSheet';
 import { NoteBox } from '../components/NoteBox';
@@ -11,7 +12,7 @@ import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
 import { clearHabitDay, logHabit, quickMetrics, saveDayNote } from '../utils/actions';
-import { addDaysToKey, dateKey, longDay, prettyTime, todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, isRealDay, longDay, prettyTime, todayKey } from '../utils/dates';
 import { dayPlans } from '../utils/day';
 import { plural, unitFor } from '../utils/format';
 import { allMarks, askLabel, contextOf, isDue, isQuit } from '../utils/habits';
@@ -29,7 +30,7 @@ export function DayPage() {
   const [amount, setAmount] = useState<Habit | null>(null);
   const [opened, setOpened] = useState(new Set<string>());
   const today = todayKey();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > today) return <Navigate to={`/app/day/${today}`} replace />;
+  if (!isRealDay(date) || date > today) return <Navigate to={`/app/day/${today}`} replace />;
   if (!data?.settings) return null;
 
   const go = (day: string) => navigate(`/app/day/${day}`, { replace: true });
@@ -58,7 +59,7 @@ export function DayPage() {
     <main className="page day-page">
       <header className="day-head">
         <button className="icon-btn" aria-label="Day before" onClick={() => go(addDaysToKey(date, -1))}><ChevronLeft size={20} /></button>
-        <div><h2>{date === today ? 'Today' : date === addDaysToKey(today, -1) ? 'Yesterday' : longDay(date)}</h2><label className="jump"><span className="sr-only">Go to a day</span><input type="date" value={date} max={today} onChange={(e) => e.target.value && go(e.target.value)} /></label></div>
+        <div><h2>{date === today ? 'Today' : date === addDaysToKey(today, -1) ? 'Yesterday' : longDay(date)}</h2><label className="jump"><span className="sr-only">Go to a day</span><DayInput value={date} max={today} onPick={go} /></label></div>
         <button className="icon-btn" aria-label="Day after" disabled={date === today} onClick={() => go(addDaysToKey(date, 1))}><ChevronRight size={20} /></button>
       </header>
 
@@ -92,7 +93,7 @@ export function DayPage() {
                   <span className="row-icon" style={{ color: habit.color }}><Icon name={habit.icon} size={18} /></span>
                   <span className="row-main"><strong>{habit.name}</strong><small>{slips ? plural(slips, 'slip') : 'No slips'}</small></span>
                   {slips ? <button className="btn small" onClick={() => removeSlips(habit)} aria-label={`Remove slips on ${habit.name}`}>Remove</button> : null}
-                  <button className="btn small" onClick={() => setSlip(habit)} aria-label={`Log a slip on ${habit.name}`}>I slipped</button>
+                  <button className="btn small" onClick={() => setSlip(habit)} aria-label={`I slipped on ${habit.name}`}>I slipped</button>
                 </li>
               );
             })}

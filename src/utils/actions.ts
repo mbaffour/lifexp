@@ -88,9 +88,10 @@ const shown = async (xp: number) => ((await db.settings.get('settings'))?.xpEnab
 
 /** Tick a to-do. A repeating one leaves the next in its place. */
 export async function completeTodo(todo: TodoItem) {
-  if (todo.status === 'completed') return 0;
   const now = new Date().toISOString();
   return db.transaction('rw', [db.todoItems, db.userStats, db.xpTransactions, db.settings], async () => {
+    // The list on screen may be a moment behind, so ask the record itself.
+    if ((await db.todoItems.get(todo.id))?.status === 'completed') return 0;
     await db.todoItems.update(todo.id, { status: 'completed', completedChecklist: todo.checklist, completedAt: now, updatedAt: now });
     if (todo.repeat && !(await db.todoItems.filter((next) => next.follows === todo.id).count())) {
       const from = dueOf(todo) || todayKey(), anchor = todo.anchor ?? from, due = nextDue(from, todo.repeat, todayKey(), anchor);
@@ -127,16 +128,15 @@ export async function moveTodos(todos: TodoItem[], due: string) {
 }
 
 export async function finishBlock(block: TimetableBlock, status: 'completed' | 'skipped') {
-  await db.timetableBlocks.update(block.id, {
-    status,
-    completedAt: status === 'completed' ? new Date().toISOString() : undefined,
-    actualMinutes: status === 'completed' ? toMinutes(block.endTime) - toMinutes(block.startTime) : undefined,
-    updatedAt: new Date().toISOString(),
+  const now = new Date().toISOString(), done = status === 'completed';
+  return db.transaction('rw', [db.timetableBlocks, db.userStats, db.xpTransactions, db.settings], async () => {
+    if ((await db.timetableBlocks.get(block.id))?.status === status) return 0;
+    await db.timetableBlocks.update(block.id, { status, completedAt: done ? now : undefined, actualMinutes: done ? toMinutes(block.endTime) - toMinutes(block.startTime) : undefined, updatedAt: now });
+    if (!done) return 0;
+    const xp = block.date === todayKey() ? block.xpReward : 0;
+    await addXP(xp, 'timetable', block.id, `Completed timetable block: ${block.title}`);
+    return shown(xp);
   });
-  if (status !== 'completed') return 0;
-  const xp = block.date === todayKey() ? block.xpReward : 0;
-  await addXP(xp, 'timetable', block.id, `Completed timetable block: ${block.title}`);
-  return shown(xp);
 }
 export async function reopenBlock(block: TimetableBlock) {
   await db.transaction('rw', [db.timetableBlocks, db.userStats, db.xpTransactions], async () => {
@@ -154,7 +154,10 @@ export async function saveBlock(draft: BlockDraft, old?: TimetableBlock) {
 /** Put one day's blocks on another, all still to do. Links to to-dos stay behind. */
 export async function copyBlocks(blocks: TimetableBlock[], date: string) {
   const now = new Date().toISOString();
-  await db.timetableBlocks.bulkAdd(blocks.map((block) => ({ ...block, id: uuid('block_'), date, todoIds: [], status: 'planned' as const, completedAt: undefined, actualMinutes: undefined, createdAt: now, updatedAt: now })));
+  await db.transaction('rw', db.timetableBlocks, async () => {
+    if (await db.timetableBlocks.where('date').equals(date).count()) return;
+    await db.timetableBlocks.bulkAdd(blocks.map((block) => ({ ...block, id: uuid('block_'), date, todoIds: [], status: 'planned' as const, completedAt: undefined, actualMinutes: undefined, createdAt: now, updatedAt: now })));
+  });
 }
 
 export type TimeDraft = Pick<TimeEntry, 'title' | 'categoryId' | 'startTime' | 'endTime' | 'durationMinutes' | 'mode' | 'tags' | 'notes'>;

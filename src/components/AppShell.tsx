@@ -124,8 +124,8 @@ export function AppShell() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <button className="brand-block" onClick={() => navigate('/')} aria-label="Go to LifeXP home page">
+      <aside className="sidebar" aria-label="Sidebar">
+        <button className="brand-block" onClick={() => navigate('/')} aria-label="XP LifeXP, front page">
           <span className="brand-mark">XP</span>
           <strong>LifeXP</strong>
         </button>
@@ -143,10 +143,10 @@ export function AppShell() {
           ))}
         </nav>
         {stats && level ? (
-          <NavLink to="/app/achievements" className="profile-card" aria-label={progress?.xpEnabled ? `Level ${level.level}, ${level.currentRank}. Open progress` : 'Open progress'}>
+          <NavLink to="/app/achievements" className="profile-card" title="Open progress">
             {progress?.xpEnabled ? <RankCrest level={level.level} size={40} /> : null}
             <span className="profile-text">
-              <strong>{profile?.displayName ?? 'You'}</strong>
+              <strong>{profile?.displayName ?? '\u00a0'}</strong>
               <small>{progress?.xpEnabled ? `${level.currentRank} · ${plural(stats.coins, 'coin')}` : `${plural(progress?.streak.current ?? 0, 'day')} in a row`}</small>
               {progress?.xpEnabled ? <span className="bar"><span style={{ width: `${level.progress}%` }} /></span> : null}
             </span>
@@ -159,7 +159,7 @@ export function AppShell() {
         <header className="topbar">
           <div className="topbar-title">
             {isToday ? <p className="topbar-date">{new Date(`${todayKey()}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
-            <h1>{title}</h1>
+            <h1>{isToday && !profile ? '\u00a0' : title}</h1>
           </div>
           <div className="topbar-actions">
             {streak ? (

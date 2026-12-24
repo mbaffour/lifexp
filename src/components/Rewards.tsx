@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Coins, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import type { Reward, XPTransaction } from '../types';
 import { removeReward, returnReward, saveReward, takeReward, type RewardDraft } from '../utils/actions';
+import { useOnce } from '../hooks/useOnce';
 import { addDaysToKey, dateKey, prettyDate, todayKey } from '../utils/dates';
 import { plural } from '../utils/format';
 import { buzz } from '../utils/sound';
@@ -51,11 +52,12 @@ export function Rewards({ rewards, coins, xp }: { rewards: Reward[]; coins: numb
   // Coins a day over the last two weeks, or since the first of them if that is more recent.
   const from = addDaysToKey(today, -13), recent = xp.filter((row) => dateKey(row.createdAt) >= from && row.amount > 0);
   const days = new Set(recent.map((row) => dateKey(row.createdAt))).size, pace = days ? recent.reduce((sum, row) => sum + row.amount, 0) / 10 / days : 0;
-  const take = async (reward: Reward) => {
+  const once = useOnce();
+  const take = (reward: Reward) => once(async () => {
     if (!(await takeReward(reward))) return toast('Not enough coins yet.', 'warning');
     buzz(18);
     toast(`${reward.name}. You earned it. Enjoy.`);
-  };
+  });
   const left = IDEAS.filter((idea) => !rewards.some((row) => row.name === idea.name)).slice(0, list.length ? 0 : 4);
 
   return (

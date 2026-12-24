@@ -1,7 +1,7 @@
 {
   "name": "lifexp",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.7.1",
   "homepage": "https://mbaffour.github.io/lifexp/",
   "type": "module",
   "scripts": {

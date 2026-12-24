@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import { Trash2 } from 'lucide-react';
 import type { Category, TimeEntry } from '../types';
 import { deleteTime, editTime, saveTime, type TimeDraft } from '../utils/actions';
-import { prettyTime, todayKey } from '../utils/dates';
+import { isRealDay, prettyTime, todayKey } from '../utils/dates';
 import { spell } from '../utils/timer';
 import { closeSheet } from '../utils/dom';
 import { Sheet } from './Sheet';
@@ -27,6 +27,7 @@ export function TimeSheet({ entry, draft, entries, categories, hint, onSaved, on
   const used = new Map(entries.map((item) => [item.title, item.categoryId]));
 
   const save = async () => {
+    if (!isRealDay(form.date)) { setError('Check the date.'); return false; }
     if (!valid || minutes < 1) { setError('Pick a start and an end that are at least a minute apart.'); return false; }
     if (end.getTime() > Date.now() + 60000) { setError('That ends in the future. Pick now or earlier.'); return false; }
     const next: TimeDraft = { title: form.title.trim() || 'Tracked time', categoryId: form.categoryId, startTime: start.toISOString(), endTime: end.toISOString(), durationMinutes: minutes, mode: draft.mode, tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean), notes: form.notes.trim() };
