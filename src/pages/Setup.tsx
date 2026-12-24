@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
-import { db, initializeLifeXP } from '../db/lifexpDb';
+import { initializeLifeXP } from '../db/lifexpDb';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeCategories, makeMetricDefinitions } from '../data/seed';
 import { Icon } from '../components/Icon';
@@ -24,9 +24,8 @@ export function Setup() {
 
   const start = async (mode: 'fresh' | 'demo') => {
     setBusy(true);
-    if (mode === 'demo') await initializeLifeXP('demo');
-    else await initializeLifeXP('fresh', seeds.categories, { habits, metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name) });
-    if (name.trim()) await db.userProfile.update('local_profile', { displayName: name.trim(), updatedAt: new Date().toISOString() });
+    if (mode === 'demo') await initializeLifeXP('demo', undefined, undefined, name.trim());
+    else await initializeLifeXP('fresh', seeds.categories, { habits, metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name) }, name.trim());
     if (mode === 'fresh') void keepStorage();
     toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };

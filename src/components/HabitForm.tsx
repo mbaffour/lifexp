@@ -3,7 +3,8 @@ import { Plus } from 'lucide-react';
 import { HABIT_IDEAS, QUIT_IDEAS, type HabitIdea } from '../data/ideas';
 import { db, uuid } from '../db/lifexpDb';
 import type { Category, Habit, HabitDifficulty, HabitFrequency } from '../types';
-import { todayKey } from '../utils/dates';
+import { useOnce } from '../hooks/useOnce';
+import { dateKey, isRealDay, todayKey } from '../utils/dates';
 import { difficultyMultiplier } from '../utils/gamification';
 import { Icon } from './Icon';
 import { useToast } from './Toast';
@@ -19,19 +20,20 @@ const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { 
 
 /** One form to add a habit or change one: what it is and how often come first, the rest is tucked away. */
 export function HabitForm({ habit, categories, taken, monday, onClose }: { habit?: Habit; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
-  const toast = useToast();
-  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? habit.createdAt.slice(0, 10), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank(categories[0]?.id)));
+  const toast = useToast(), once = useOnce();
+  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank(categories[0]?.id)));
   const set = (change: Partial<Draft>) => setForm((now) => ({ ...now, ...change }));
   const { frequency } = form, order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
   const ideas = habit ? [] : (form.quit ? QUIT_IDEAS : HABIT_IDEAS).filter((idea) => !taken.has(idea.name.toLowerCase()));
   const use = (idea: HabitIdea) => set({ name: idea.name, icon: idea.icon, color: idea.color, unit: idea.unit ?? 'times', targetCount: idea.target ?? 1, frequency: idea.frequency ?? { type: 'daily' }, categoryId: categories.find((category) => category.name === idea.category)?.id ?? form.categoryId });
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = (event: FormEvent) => { event.preventDefault(); void once(save); };
+  const save = async () => {
     const name = form.name.trim(), now = new Date().toISOString();
     if (!name) return toast('Give the habit a name first.', 'warning');
     if (taken.has(name.toLowerCase()) && name.toLowerCase() !== habit?.name.toLowerCase()) return toast('That habit already exists.', 'warning');
     if (!form.quit && frequency.type === 'specificDays' && !frequency.days?.length) return toast('Pick at least one day.', 'warning');
+    if (form.quit && form.quitFrom && !isRealDay(form.quitFrom)) return toast('Check the date of the last time.', 'warning');
     const targetCount = Math.max(1, Math.round(Number(form.targetCount)) || 1);
     const record = {
       name, categoryId: form.categoryId || categories[0]?.id, unit: form.unit.trim() || 'times', targetCount: form.quit ? 1 : targetCount, frequency: form.quit ? { type: 'daily' as const } : frequency,
@@ -51,7 +53,7 @@ export function HabitForm({ habit, categories, taken, monday, onClose }: { habit
   return (
     <section className="card">
       <header className="card-head"><h2>{habit ? `Edit ${habit.name}` : 'New habit'}</h2></header>
-      <form className="habit-form" onSubmit={save}>
+      <form className="habit-form" onSubmit={submit}>
         {!habit ? (
           <div className="seg wide" role="group" aria-label="Kind of habit">
             <button type="button" className={form.quit ? '' : 'on'} aria-pressed={!form.quit} onClick={() => set({ quit: false })}>Build a habit</button>

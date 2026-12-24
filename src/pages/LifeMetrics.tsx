@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
+import { useOnce } from '../hooks/useOnce';
 import { Icon } from '../components/Icon';
 import { LogButton } from '../components/LogTile';
 import { LogSheet } from '../components/LogSheet';
@@ -28,7 +29,7 @@ const IDEAS: [name: string, unit: string, icon: string, color: string, more?: Pa
 
 export function LifeMetrics() {
   const data = useLifeData();
-  const toast = useToast();
+  const toast = useToast(), once = useOnce();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<MetricLog | null>(null);
@@ -63,9 +64,9 @@ export function LifeMetrics() {
     toast(`${metric.name} added. Tap its plus to log it.`);
   };
 
-  const createMetric = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!definition.name.trim()) return toast('Metric name is required.', 'warning');
+  const submit = (event: FormEvent) => { event.preventDefault(); void once(createMetric); };
+  const createMetric = async () => {
+    if (!definition.name.trim()) return toast('Give it a name first.', 'warning');
     await add({ ...definition, name: definition.name.trim(), unit: definition.type === 'scale' ? '/10' : definition.type === 'rating' ? '/5' : definition.unit, categoryId: definition.categoryId || (data.categories.find((category) => category.name === 'Body Metrics')?.id ?? data.categories[0]?.id) });
     setDefinition((current) => ({ ...current, name: '' }));
   };
@@ -92,7 +93,7 @@ export function LifeMetrics() {
               {ideas.map(([name, unit, icon, color, more]) => <button type="button" key={name} onClick={() => add({ name, unit, icon, color, ...more })}><Icon name={icon} size={16} style={{ color }} />{name}</button>)}
             </div>
           ) : null}
-          <form className="form-grid" onSubmit={createMetric}>
+          <form className="form-grid" onSubmit={submit}>
             <label className="span-3">Name<input autoFocus value={definition.name} onChange={(e) => setDefinition({ ...definition, name: e.target.value })} placeholder="Headache" /></label>
             <label>Type<select value={definition.type} onChange={(e) => setDefinition({ ...definition, type: e.target.value as MetricType })}><option value="number">Number</option><option value="scale">Scale, 1 to 10</option><option value="rating">Rating, 1 to 5</option><option value="boolean">Yes or no</option><option value="text">Text</option><option value="duration">Duration</option><option value="time">Time</option></select></label>
             <label>Unit<input value={['scale', 'rating', 'boolean', 'text', 'time'].includes(definition.type) ? '' : definition.unit} disabled={['scale', 'rating', 'boolean', 'text', 'time'].includes(definition.type)} onChange={(e) => setDefinition({ ...definition, unit: e.target.value })} /></label>
@@ -107,6 +108,7 @@ export function LifeMetrics() {
       ) : null}
 
       <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search metrics" aria-label="Search metrics" /></label>
+      <h2 className="sr-only">Your metrics</h2>
       {used.length ? <div className="subject-cards">{used.map(card)}</div> : null}
       {unused.length ? <><h2 className="section-name">{used.length ? 'Not logged yet' : 'Pick one to start'}</h2><div className="subject-cards small">{unused.map(card)}</div></> : null}
       {!cards.length ? <div className="empty"><p>{subjects.length ? 'No metrics match.' : 'Nothing here yet. Add the first thing you want to keep an eye on.'}</p></div> : null}

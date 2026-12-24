@@ -83,6 +83,9 @@ Checked by `node tools/test-habits.mjs`.
 - **Each record keeps its own target,** so changing a habit does not rewrite the past. Old records without one count as done.
 - **Habits to break** count days since. A slip starts the count again, takes no XP, keeps the best run, and is never called a failure.
 - **Coming back** gets one card: time off, fill in days, or carry on. It counts the days and says nothing is lost.
+- **A save runs once.** Forms save through `useOnce`, and anything that pays XP looks and pays in one transaction, so two quick taps cannot be paid twice.
+- **Dates go through `isRealDay`** before they are saved or walked through. A field that acts while you type uses `DayInput`, because typing 2025 passes through the year 2.
+- **Today's quests stay put** (`questPicks.ts`). What you do during the day never swaps one for another.
 - **The day starts at the hour in Settings** (4 AM at first), so a log at 1 AM belongs to the evening before.
 - Sheets put the focus on the field marked `data-focus`, so typing and Enter is enough.
 

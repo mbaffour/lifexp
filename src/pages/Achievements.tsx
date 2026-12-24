@@ -65,7 +65,7 @@ export function Achievements() {
 
       {xpEnabled ? <section className="card">
         <header className="card-head"><h2>Rank road</h2><span className="count">A new rank every {LEVELS_PER_RANK} levels</span></header>
-        <ol className="rank-road">
+        <ol className="rank-road" tabIndex={0} aria-label="Ranks, lowest first">
           {ranks.map((rank, index) => {
             const startLevel = index * LEVELS_PER_RANK + 1;
             const reached = level.rankIndex >= index;

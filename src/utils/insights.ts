@@ -4,7 +4,7 @@
  */
 import { differenceInCalendarDays, getDay, parseISO } from 'date-fns';
 import type { DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
-import { addDaysToKey, dateKey, prettyTime, todayKey } from './dates';
+import { FIRST_DAY, addDaysToKey, dateKey, prettyTime, todayKey } from './dates';
 import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart } from './habits';
 import { unitFor } from './format';
 
@@ -83,7 +83,7 @@ const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0)
 export const averageOf = (days: DayPoint[]) => (days.length ? mean(days.map((day) => day.value)) : undefined);
 const between = (from: string, to: string) => {
   const out: string[] = [];
-  for (let day = from; day <= to; day = addDaysToKey(day, 1)) out.push(day);
+  for (let day = from < FIRST_DAY ? FIRST_DAY : from; day <= to; day = addDaysToKey(day, 1)) out.push(day);
   return out;
 };
 

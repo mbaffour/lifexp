@@ -3,7 +3,7 @@ import { useToast } from './Toast';
 import { Sheet } from './Sheet';
 import type { Category, TimetableBlock, TodoItem, TodoPriority, TodoRepeat } from '../types';
 import { saveBlock, saveTodo, toMinutes, type BlockDraft } from '../utils/actions';
-import { prettyClock } from '../utils/dates';
+import { isRealDay, prettyClock } from '../utils/dates';
 import { PRIORITY_XP, REPEATS, dueOf, plainCategory, type QuickTodo } from '../utils/todos';
 
 const Categories = ({ list, value, onChange }: { list: Category[]; value: string; onChange: (id: string) => void }) => (
@@ -21,6 +21,7 @@ export function TodoSheet({ todo, start, categories, xp, onClose }: { todo?: Tod
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
   const save = async () => {
     if (!form.title.trim()) { setError('Give it a name first.'); return false; }
+    if (form.due && !isRealDay(form.due)) { setError('Check the date.'); return false; }
     if (form.repeat && !form.due) { setError('Pick a first date for it to repeat from.'); return false; }
     await saveTodo({ title: form.title.trim(), description: form.description.trim(), categoryId: form.categoryId, priority: form.priority, due: form.due, repeat: form.repeat || undefined, checklist: [...new Set(form.steps.split('\n').map((step) => step.trim()).filter(Boolean))] }, todo);
     toast(todo ? 'To-do updated.' : 'To-do added.');
@@ -57,6 +58,7 @@ export function BlockSheet({ block, date, blocks, todos, categories, onClose }: 
   const save = async () => {
     if (!form.title.trim()) { setError('Give it a name first.'); return false; }
     if (!form.date || !form.startTime || !form.endTime) { setError('Pick a day, a start and an end.'); return false; }
+    if (!isRealDay(form.date)) { setError('Check the date.'); return false; }
     if (toMinutes(form.endTime) <= toMinutes(form.startTime)) { setError('The end has to come after the start.'); return false; }
     await saveBlock({ ...form, title: form.title.trim(), description: form.description.trim() }, block);
     toast(block ? 'Block updated.' : 'Block added.');

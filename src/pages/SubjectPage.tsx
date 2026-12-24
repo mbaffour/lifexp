@@ -10,6 +10,7 @@ import { StoolShape } from '../components/StoolShape';
 import { useToast } from '../components/Toast';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
+import { useOnce } from '../hooks/useOnce';
 import { HabitForm } from '../components/HabitForm';
 import { HabitCheck, SlipSheet } from '../components/HabitCheck';
 import { ReminderSheet } from '../components/ReminderSheet';
@@ -82,7 +83,7 @@ export function SubjectPage() {
 
       {stats.length ? (
         <dl className="subject-stats">
-          {stats.map((stat) => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd>{stat.note ? <small>{stat.note}</small> : null}</div>)}
+          {stats.map((stat) => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd>{stat.note ? <dd className="stat-note">{stat.note}</dd> : null}</div>)}
         </dl>
       ) : (
         <section className="card"><div className="empty"><p>{subject.days.length ? 'Nothing logged in this range. Try a longer one.' : habit ? 'Tick this habit off once to start its analytics.' : 'Log it once and the analytics start here.'}</p></div></section>
@@ -271,12 +272,12 @@ function Runs({ runs, color }: { runs: { from: string; days: number }[]; color: 
 
 type GoalKind = 'none' | 'reach' | 'limit';
 function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefinition; weight: boolean; measure: boolean; onClose: () => void }) {
-  const toast = useToast();
+  const toast = useToast(), once = useOnce();
   const limit = !weight && metric.targetMax !== undefined;
   const [form, setForm] = useState({ name: metric.name, unit: metric.unit, goal: String(metric.targetMax ?? metric.targetMin ?? ''), kind: (limit ? 'limit' : metric.targetMin ? 'reach' : 'none') as GoalKind, today: metric.quickLogEnabled });
   const fixed = ['scale', 'rating', 'boolean', 'text', 'time'].includes(metric.type);
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = (event: FormEvent) => { event.preventDefault(); void once(save); };
+  const save = async () => {
     if (!form.name.trim()) return toast('Give it a name first.', 'warning');
     const typed = form.goal.trim() === '' ? undefined : Number(form.goal.replace(',', '.'));
     if (typed !== undefined && !(typed >= 0)) return toast('The goal needs to be a number.', 'warning');
@@ -290,7 +291,7 @@ function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefini
   };
   return (
     <section className="card">
-      <form className="form-grid" onSubmit={save}>
+      <form className="form-grid" onSubmit={submit}>
         <label className="span-2">Name<input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
         {weight ? <label>Goal in {metric.unit}<input inputMode="decimal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="Optional" /></label>
           : <label>Unit<input value={form.unit} disabled={fixed} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>}

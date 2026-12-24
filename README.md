@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.7.1:** quick double taps save once, today's quests stay put, date fields cope with a year being typed, merging an older backup keeps the newer entries, and better names for screen readers.
 - **1.7:** one box to log, plan, time or find anything (Ctrl K), Undo on every log, a theme that follows your device, your own categories, a much smaller first download, and a new front page.
 - **1.6:** a proper Review page with week, month and year, a picture to share, calendar colours, and rewards for your coins.
 - **1.5:** quick add, repeating to-dos and left-over to-dos in the planner, a timetable for any day, and timers that keep going when you leave the page.

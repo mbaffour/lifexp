@@ -27,6 +27,12 @@ export function lastNDays(days: number) {
   return eachDayOfInterval({ start: subDays(end, days - 1), end }).map((day) => dateKey(day));
 }
 
+/** Nothing is kept from before this. A slip in the year would otherwise make 2,000 years of days. */
+export const FIRST_DAY = '1950-01-01';
+/** A day that exists, and not February 31 or a year still being typed. */
+export const isRealDay = (value: string | null | undefined, from = FIRST_DAY): value is string =>
+  Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= from && new Date(`${value}T12:00:00Z`).toJSON()?.startsWith(value));
+
 export function addDaysToKey(key: string, amount: number) {
   return dateKey(addDays(parseISO(key), amount));
 }

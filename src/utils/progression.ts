@@ -19,7 +19,7 @@ import type {
   TodoItem,
   XPTransaction,
 } from '../types';
-import { addDaysToKey, dateKey, todayKey } from './dates';
+import { FIRST_DAY, addDaysToKey, dateKey, todayKey } from './dates';
 import { contextOf, doneDays, isDue, isQuit, marksOf, offDays } from './habits';
 
 export interface ProgressInput {
@@ -76,7 +76,7 @@ export function computeStreak(active: Set<string>, weekStartsOn: 'sunday' | 'mon
   let freezes = 0;
   let sinceEarn = 0;
 
-  const sorted = [...active].filter((d) => d <= today).sort();
+  const sorted = [...active].filter((d) => d >= FIRST_DAY && d <= today).sort();
   if (sorted.length) {
     let day = sorted[0];
     // Walk every day strictly before today. Today can only add to a streak, never break it.
@@ -266,7 +266,7 @@ const QUEST_POOL: QuestTemplate[] = [
     xp: 60,
     target: () => 2,
     progress: (input, day) => input.todoItems.filter((t) => t.completedAt && dateKey(t.completedAt) === day).length,
-    available: (input) => input.todoItems.some((t) => t.status !== 'completed' && t.status !== 'archived'),
+    available: (input, day) => input.todoItems.some((t) => (t.status !== 'completed' && t.status !== 'archived') || (t.completedAt && dateKey(t.completedAt) === day)),
   },
   {
     key: 'block1',
@@ -317,16 +317,20 @@ export function isClaimed(xpTransactions: XPTransaction[], claimId: string) {
   return xpTransactions.some((x) => x.sourceType === 'quest' && x.sourceId === claimId);
 }
 
-export function dailyQuests(input: ProgressInput, day = todayKey()): DailyQuest[] {
+/**
+ * Three quests for the day. `kept` are the ones it started with: they stay, even once finishing
+ * the last to-do means there is nothing left to finish, unless they can no longer be done at all.
+ */
+export function dailyQuests(input: ProgressInput, day = todayKey(), kept: string[] = []): DailyQuest[] {
   const rng = seeded(`lifexp:${day}`);
-  const pool = QUEST_POOL.filter((q) => q.available(input, day))
-    .map((q) => ({ q, r: rng() }))
-    .sort((a, b) => a.r - b.r)
-    .map(({ q }) => q);
+  // Every quest draws its number first, so one coming or going does not move the others.
+  const pool = QUEST_POOL.map((q) => ({ q, r: rng() })).sort((a, b) => a.r - b.r).map(({ q }) => q)
+    .filter((q) => q.available(input, day) || (kept.includes(q.key) && q.progress(input, day) >= q.target(input, day)));
+  const claimed = QUEST_POOL.filter((q) => isClaimed(input.xpTransactions, `${day}:${q.key}`));
 
   // Prefer three different kinds of work, then fill from what is left.
-  const picked: QuestTemplate[] = [];
-  const families = new Set<QuestFamily>();
+  const picked = [...new Set([...claimed, ...kept.flatMap((key) => pool.find((q) => q.key === key) ?? [])])].slice(0, 3);
+  const families = new Set<QuestFamily>(picked.map((q) => q.family));
   for (const q of pool) {
     if (picked.length < 3 && !families.has(q.family)) {
       picked.push(q);
