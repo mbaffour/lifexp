@@ -127,7 +127,7 @@ await test('a device that got a backup of the other joins without doubling', asy
   const all = await agree(A, B); assert.equal(all.totals.totalXP, totalXP); assert.equal(all.totals.coins, coins); assert.equal(Object.keys(all.metricLogs).length, 2);
 });
 await test('a device with the sample simply takes what is there', async () => {
-  const code = await pair(); await fresh(B); await B.app.initializeLifeXP('demo'); await B.eng.join(URL_, code); await sync(B);
+  const code = await pair(); await fresh(B); await B.db.settings.clear(); await B.app.initializeLifeXP('demo'); await B.eng.join(URL_, code); await sync(B);
   await agree(A, B); assert.ok(!(await B.db.settings.get('settings')).demo);
 });
 await test('the look stays with each device, the week start does not', async () => {
@@ -174,7 +174,7 @@ await test('stopping leaves the records, erasing tells the others', async () => 
 await test('restoring a backup reaches the other devices, totals too', async () => {
   await pair(B); await A.act.logHabit(await habit(A)); await sync(A, B); const backup = clean(await A.app.exportAllData()); backup.userStats[0].totalXP += 700; backup.userStats[0].coins += 70;
   await logWeight(A, 150); await sync(A, B); await A.app.importBackup(backup, 'replace'); await sync(A, B); const all = await agree(A, B);
-  assert.equal(Object.keys(all.metricLogs).length, 0); assert.equal(all.totals.totalXP, backup.userStats[0].totalXP);
+  assert.equal(Object.keys(all.metricLogs).length, 0); assert.equal(all.totals.totalXP, backup.userStats[0].totalXP); assert.ok(all.settings.settings.syncBase.family);
 });
 await test('records from a newer app, and tampered ones', async () => {
   const code = await pair(B), keys = await A.code.keysOf(code), { sqlite } = net.env.DB, vault = keys.vault;

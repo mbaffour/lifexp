@@ -35,6 +35,9 @@ const SETTINGS = ['xpEnabled', 'weekStartsOn', 'units', 'weightUnit', 'timeForma
 export const shared = (table: string, row: Row | null | undefined): Row | null =>
   !row ? null : table === 'settings' ? { id: row.id, ...Object.fromEntries(SETTINGS.filter((name) => row[name] !== undefined).map((name) => [name, row[name]])) } : row;
 
+/** Settings that arrived, put over the ones here. The look, sounds and backup dates stay. */
+export const applySettings = (own: Row | undefined, arrived: Row): Row => ({ ...Object.fromEntries(Object.entries(own ?? {}).filter(([name]) => !SETTINGS.includes(name))), ...arrived });
+
 /** Equal as saved records, whatever the order of their fields. A field set to undefined is a field not there. */
 export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;

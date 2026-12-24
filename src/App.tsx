@@ -13,7 +13,11 @@ import { applyLook } from './utils/look';
 const loaders: (() => Promise<unknown>)[] = [];
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   loaders.push(load);
-  return lazy(() => load().then((module) => ({ default: module[name] })));
+  return lazy(() => load().then((module) => {
+    // While pages are fetched ahead, one that fails to load comes back empty.
+    if (!module) throw new Error('Load failed');
+    return { default: module[name] };
+  }));
 }
 const AppShell = page(() => import('./components/AppShell'), 'AppShell');
 const Dashboard = page(() => import('./pages/Dashboard'), 'Dashboard');

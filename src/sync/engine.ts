@@ -8,7 +8,7 @@ import type { BackupPayload, MetricLog, Settings } from '../types';
 import { keysOf, lock, nameOf, newCode, unlock, type Keys } from './code';
 import { mergeRow } from './merge';
 import { addUp, baseNow, settle } from './tidy';
-import { SHARED, keyOf, markArrival, same, shared, stampOf, timeOf, type Row, type SharedTable, type SyncDevice, type SyncState, type Waiting } from './track';
+import { SHARED, applySettings, keyOf, markArrival, same, shared, stampOf, timeOf, type Row, type SharedTable, type SyncDevice, type SyncState, type Waiting } from './track';
 
 /** Raised when a record changes in a way an older version would get wrong. */
 const WIRE = 1;
@@ -110,7 +110,7 @@ async function take(found: Map<string, { wire: Wire; stamp: string }>, latest: n
       const echo = stamp.endsWith(`-${state.device}`);
       const next = mine && echo ? shared(table, here[i]) : mine ? mergeRow(table, mine.base, shared(table, here[i]), theirs, mine.stamp > stamp) : theirs;
       if (same(next, theirs)) clean.push(key); else joined.set(key, theirs);
-      if (next) puts.push(table === 'settings' ? { ...here[i], ...next } : next); else drops.push(wire.k);
+      if (next) puts.push(table === 'settings' ? applySettings(here[i], next) : next); else drops.push(wire.k);
       if (table === 'habitCompletions' && next) ticked.add(`${next.habitId}|${next.date}`);
     });
     await db.table(table).bulkPut(puts);
@@ -297,7 +297,7 @@ export async function join(server: string, code: string) {
       const theirs = found.get(item.key), units = item.table === 'metricLogs' ? await unitsNow() : undefined, before = await unitsNow();
       const here = (row: Row | null | undefined, from?: string) => (row && units ? inUnit(row, from ?? unitsHere.get(String(row.metricId)), units.get(String(row.metricId))) : row ?? null);
       const next = mergeRow(item.table, here(item.base), here(rows.get(item.key)), here(theirs?.wire.r, theirs?.wire.u), !theirs || item.stamp > theirs.stamp);
-      if (next) await db.table(item.table).put(item.table === 'settings' ? { ...(await db.settings.get('settings')), ...next } : next); else await db.table(item.table).delete(item.id);
+      if (next) await db.table(item.table).put(item.table === 'settings' ? applySettings(await db.settings.get('settings') as unknown as Row, next) : next); else await db.table(item.table).delete(item.id);
       if (item.table === 'metricDefinitions') await follow(before);
     }
     if (mine) {

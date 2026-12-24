@@ -218,22 +218,24 @@ export type LogDraft = { value: MetricLog['value']; note?: string; at?: Date; ta
 export async function logMetric(metric: MetricDefinition, { value, note = '', at = new Date(), tags = [] }: LogDraft) {
   const date = dayOf(at);
   const xp = date === todayKey() ? 8 : 0;
-  await db.metricLogs.add({
-    id: uuid('ml_'),
-    metricId: metric.id,
-    timestamp: at.toISOString(),
-    date,
-    value,
-    note,
-    tags: [wayOf(metric) === 'daily' ? 'daily-summary' : 'event', ...tags],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+  return db.transaction('rw', [db.metricLogs, db.userStats, db.xpTransactions, db.settings], async () => {
+    await db.metricLogs.add({
+      id: uuid('ml_'),
+      metricId: metric.id,
+      timestamp: at.toISOString(),
+      date,
+      value,
+      note,
+      tags: [wayOf(metric) === 'daily' ? 'daily-summary' : 'event', ...tags],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await addXP(xp, 'metric', metric.id, `Logged ${metric.name}`);
+    const settings = await db.settings.get('settings');
+    const stats = await db.userStats.get('stats');
+    await updateStats({ metricsLogged: (stats?.metricsLogged ?? 0) + 1 });
+    return settings?.xpEnabled === false ? 0 : xp;
   });
-  await addXP(xp, 'metric', metric.id, `Logged ${metric.name}`);
-  const settings = await db.settings.get('settings');
-  const stats = await db.userStats.get('stats');
-  await updateStats({ metricsLogged: (stats?.metricsLogged ?? 0) + 1 });
-  return settings?.xpEnabled === false ? 0 : xp;
 }
 
 export async function editMetricLog(log: MetricLog, { value, note = '', at = new Date(log.timestamp), tags = [] }: LogDraft) {

@@ -54,7 +54,7 @@ export function Setup() {
       <main className="setup-screen">
         <section className="setup-card">
           <h1>Connect to your other device</h1>
-          <p>There, open Settings, then Sync between devices, then Add a device. It shows a code.</p>
+          <p>{broughtCode() ? 'The code came with the link. Press Connect and you are done.' : 'There, open Settings, then Sync between devices, then Add a device. It shows a code.'}</p>
           <JoinForm own={false} onCancel={() => setStep('hello')} />
         </section>
       </main>

@@ -325,7 +325,7 @@ export async function undoLastAction(at?: number) {
   // Award XP follows from the action that earned it, so Undo reaches past it to that action.
   const xp = (await db.xpTransactions.orderBy('createdAt').reverse().filter((row) => row.sourceType !== 'achievement' && (!at || (Date.parse(row.createdAt) <= at && Date.parse(row.createdAt) > at - 3000))).first()) ?? null;
   if (!xp || xp.sourceType === 'demo_seed') return { undone: false, message: 'No reversible action found yet.' };
-  let timeMinutesToRemove = 0;
+  let timeMinutesToRemove = 0, gone = false;
 
   await db.transaction(
     'rw',
@@ -339,6 +339,8 @@ export async function undoLastAction(at?: number) {
       db.timetableBlocks,
     ],
     async () => {
+      // Two quick taps find the same action. Only the first may take it back.
+      if (!(await db.xpTransactions.get(xp.id))) { gone = true; return; }
       if (xp.sourceType === 'habit') {
         const completion = await db.habitCompletions
           .where('habitId')
@@ -412,18 +414,15 @@ export async function undoLastAction(at?: number) {
     },
   );
 
-  return { undone: true, message: `Undid: ${xp.reason}` };
+  return gone ? { undone: false, message: 'Already undone.' } : { undone: true, message: `Undid: ${xp.reason}` };
 }
 
 export async function updateStats(partial: Partial<UserStats>) {
-  const stats = (await db.userStats.get('stats')) ?? makeStats();
-  const levelInfo = getLevelInfo(partial.totalXP ?? stats.totalXP);
-  await db.userStats.put({
-    ...stats,
-    ...partial,
-    currentLevel: levelInfo.level,
-    currentRank: levelInfo.currentRank,
-    updatedAt: now(),
+  // In one step, or XP earned between the reading and the writing would be lost.
+  await db.transaction('rw', db.userStats, async () => {
+    const stats = (await db.userStats.get('stats')) ?? makeStats();
+    const levelInfo = getLevelInfo(partial.totalXP ?? stats.totalXP);
+    await db.userStats.put({ ...stats, ...partial, currentLevel: levelInfo.level, currentRank: levelInfo.currentRank, updatedAt: now() });
   });
 }
 
@@ -620,6 +619,7 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
 
 export async function importBackup(payload: BackupPayload, mode: 'merge' | 'replace') {
   validateBackupPayload(payload);
+  const family = (await db.settings.get('settings'))?.syncBase?.family;
 
   const tables = [
     db.habits,
@@ -679,7 +679,7 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
   });
   // With sync on, the totals are added up from the records, so what came before them goes along.
   if (await db.syncState.get('sync')) {
-    if (mode === 'replace') await db.settings.update('settings', { syncBase: await baseNow() });
+    if (mode === 'replace') await db.settings.update('settings', { demo: false, syncBase: { ...(await baseNow()), family } });
     else await addUp();
   }
   // Only once the new records are in: a failed restore changes nothing.
