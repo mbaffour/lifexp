@@ -1,7 +1,7 @@
 // Checks repeating to-dos, quick add and the running timers. Run: node tools/test-todos.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
 const T = await server.ssrLoadModule('/src/utils/todos.ts');
 const C = await server.ssrLoadModule('/src/utils/timer.ts');
 const today = '2026-06-17'; // a Wednesday

@@ -1,7 +1,7 @@
 // Checks schedules, streaks, strength, habits to break and the day start. Run: node tools/test-habits.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
 const H = await server.ssrLoadModule('/src/utils/habits.ts');
 const D = await server.ssrLoadModule('/src/utils/dates.ts');
 const plus = D.addDaysToKey, today = '2026-06-17'; // a Wednesday
