@@ -313,9 +313,10 @@ function writtenWith<T extends { createdAt: string }>(xp: XPTransaction, rows: T
   return rows.filter((row) => gap(row) < 5000).sort((a, b) => gap(a) - gap(b))[0];
 }
 
-export async function undoLastAction() {
+/** Take back the last action, or with `at` only the one written just before that moment. */
+export async function undoLastAction(at?: number) {
   // Award XP follows from the action that earned it, so Undo reaches past it to that action.
-  const xp = (await db.xpTransactions.orderBy('createdAt').reverse().filter((row) => row.sourceType !== 'achievement').first()) ?? null;
+  const xp = (await db.xpTransactions.orderBy('createdAt').reverse().filter((row) => row.sourceType !== 'achievement' && (!at || (Date.parse(row.createdAt) <= at && Date.parse(row.createdAt) > at - 3000))).first()) ?? null;
   if (!xp || xp.sourceType === 'demo_seed') return { undone: false, message: 'No reversible action found yet.' };
   let timeMinutesToRemove = 0;
 

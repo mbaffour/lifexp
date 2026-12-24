@@ -29,7 +29,13 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   const here = Math.min(at, list.length - 1);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [here]);
 
+  const busy = useRef(false);
   const run = async (item: Quick) => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await act(item); } finally { busy.current = false; }
+  };
+  const act = async (item: Quick) => {
     if (item.kind === 'slip' || item.kind === 'open') return setNext(item);
     const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, item.kind === 'habit' || item.kind === 'log' ? 'logged' : 'success');
     const category = (title: string) => data.timeEntries.find((entry) => entry.title.toLowerCase() === title.toLowerCase())?.categoryId ?? plainCategory(data.categories);

@@ -5,6 +5,7 @@ import { ToastProvider } from './components/Toast';
 import { ensureBootstrap } from './db/lifexpDb';
 import { useLifeData } from './hooks/useLifeData';
 import { Landing } from './pages/Landing';
+import { fetchQuietly } from './utils/freshPages';
 import { applyLook } from './utils/look';
 
 /** Pages arrive one at a time, then the rest while nothing else is going on. */
@@ -77,7 +78,7 @@ function RequireSetup({ children }: { children: ReactNode }) {
   const theme = data?.settings?.theme, accent = data?.settings?.accentColor;
   useEffect(() => (theme && accent ? applyLook(theme, accent) : undefined), [theme, accent]);
   useEffect(() => {
-    const later = window.setTimeout(() => loaders.forEach((load) => void load().catch(() => undefined)), 1500);
+    const later = window.setTimeout(() => void fetchQuietly(loaders), 1500);
     return () => window.clearTimeout(later);
   }, []);
 

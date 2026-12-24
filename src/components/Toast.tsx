@@ -5,7 +5,7 @@ import { CheckCircle2, Info, TriangleAlert } from 'lucide-react';
 
 /** `logged` is a success that can be taken back from the message itself. */
 type ToastType = 'success' | 'logged' | 'info' | 'warning';
-type Toast = { id: string; message: string; type: ToastType; xp?: number; leaving?: boolean };
+type Toast = { id: string; message: string; type: ToastType; at: number; xp?: number; leaving?: boolean };
 
 const ToastContext = createContext<(message: string, type?: ToastType) => void>(() => undefined);
 
@@ -21,14 +21,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((raw: string, type: ToastType = 'success') => {
     const id = crypto.randomUUID();
     const { message, xp } = splitXP(raw), stay = type === 'logged' ? 5000 : 3200;
-    setToasts((current) => [...current.slice(-2), { id, message, type, xp }]);
+    setToasts((current) => [...current.slice(-2), { id, message, type, xp, at: Date.now() }]);
     window.setTimeout(() => setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast))), stay);
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), stay + 180);
   }, []);
   const value = useMemo(() => push, [push]);
-  const undo = async (id: string) => {
+  const undo = async ({ id, at }: Toast) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
-    const result = await undoLastAction();
+    const result = await undoLastAction(at);
     push(result.message, result.undone ? 'info' : 'warning');
   };
 
@@ -43,7 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <Icon size={18} />
                 <span>{toast.message}</span>
                 {toast.xp ? <b className="xp-chip">+{toast.xp} XP</b> : null}
-                {toast.type === 'logged' && index === toasts.length - 1 && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast.id)}>Undo</button> : null}
+                {toast.type === 'logged' && index === toasts.length - 1 && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>Undo</button> : null}
               </div>
             );
           })}

@@ -37,36 +37,61 @@ export function fit(typed: string, name: string) {
   return score / asked.length + asked.length / own.length;
 }
 
-/** "weight 181.2 lbs", "2 cups of water" and "mood 7" as a name and a number. */
-export function nameAndNumber(text: string): { name: string; value?: number } {
+/** Units as people write them, and one spelling for each. */
+const UNITS: Record<string, string> = Object.fromEntries(Object.entries({
+  kg: 'kg kgs kilo kilos kilogram kilograms', lb: 'lb lbs pound pounds', min: 'min mins minute minutes', h: 'h hr hrs hour hours', cup: 'cup cups glass glasses',
+  ml: 'ml', l: 'l litre litres liter liters', oz: 'oz ounce ounces', mg: 'mg', g: 'g gram grams', page: 'page pages', time: 'time times x', step: 'step steps', km: 'km', mile: 'mile miles mi', word: 'word words',
+}).flatMap(([unit, forms]) => forms.split(' ').map((form) => [form, unit])));
+const unitOf = (word: string) => UNITS[word.toLowerCase()] ?? word.toLowerCase().replace(/s$/, '');
+const RATES: Record<string, number> = { 'kg>lb': 1 / 0.45359237, 'lb>kg': 0.45359237, 'min>h': 1 / 60, 'h>min': 60 };
+/** A typed amount in the unit something is kept in. Undefined when the two do not go together. */
+export function inUnit(value: number, typed: string | undefined, own: string) {
+  if (!typed) return value;
+  const from = unitOf(typed), to = unitOf(own);
+  if (from === to) return value;
+  const rate = RATES[`${from}>${to}`];
+  return rate ? Math.round(value * rate * 100) / 100 : undefined;
+}
+
+const NOT_A_UNIT = /^(sun|mon|tues?|wed(nes)?|thu(rs?)?|fri|sat(ur)?)(day)?$|^(today|tonight|tomorrow|am|pm)$/i;
+export interface Said { name: string; value?: number; unit?: string }
+/** "weight 181.2 lbs", "2 cups of water" and "mood 7" as a name, a number and a unit. */
+export function nameAndNumber(text: string): Said {
   const clean = text.trim(), num = String.raw`(\d+(?:[.,]\d+)?)`;
-  const end = clean.match(new RegExp(String.raw`^(.*?\D)\s*${num}\s*(?:\/\s*10|%|[a-z]{1,8})?$`, 'iu')), start = clean.match(new RegExp(String.raw`^${num}\s*(\D.*)$`, 'u'));
+  const end = clean.match(new RegExp(String.raw`^(.*?\D)\s*${num}\s*(?:\/\s*10|%|([a-z]{1,9}))?$`, 'iu')), start = clean.match(new RegExp(String.raw`^${num}\s*(\D.*)$`, 'u'));
   const read = (value: string) => Number(value.replace(',', '.'));
-  if (end && end[1].trim()) return { name: end[1].trim(), value: read(end[2]) };
-  if (start) return { name: start[2].trim(), value: read(start[1]) };
+  if (end && end[1].trim() && !NOT_A_UNIT.test(end[3] ?? '')) return { name: end[1].trim(), value: read(end[2]), ...(end[3] ? { unit: end[3] } : {}) };
+  if (start) {
+    const [, unit, rest] = start[2].match(/^(\p{L}+)\s+(?:of\s+)?(.+)$/iu) ?? [];
+    return unit && UNITS[unit.toLowerCase()] ? { name: rest.trim(), value: read(start[1]), unit } : { name: start[2].trim(), value: read(start[1]) };
+  }
   return { name: clean };
 }
 
 const topOf = (metric: MetricDefinition) => Number(metric.unit.match(/^\/(\d+)$/)?.[1] ?? (metric.type === 'rating' ? 5 : 10));
 const show = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-function forHabit(habit: Habit, data: QuickData, value?: number): Quick {
+function forHabit(habit: Habit, data: QuickData, said: Omit<Said, 'name'> = {}): Quick {
   const base = { id: `h-${habit.id}`, title: habit.name, icon: habit.icon, color: habit.color }, mark = data.marks.get(habit.id)?.get(data.ctx.today);
   if (isQuit(habit)) return { ...base, kind: 'slip', habit, hint: 'Log a slip' };
+  const value = said.value === undefined ? undefined : inUnit(said.value, said.unit, habit.unit);
   if (mark?.done && value === undefined) return { ...base, kind: 'go', to: `/app/habits/${habit.id}`, hint: 'Done today. Open' };
   if (habit.targetCount <= 1) return { ...base, kind: 'habit', habit, hint: 'Tick for today' };
+  // 20 minutes of something kept in pages: ask, do not guess.
+  if (said.value !== undefined && !value) return { ...base, kind: 'go', to: `/app/habits/${habit.id}`, hint: 'Open' };
   const count = value ?? (habit.targetCount <= 12 ? 1 : habit.targetCount - (mark?.count ?? 0));
   return { ...base, kind: 'habit', habit, count, hint: `Add ${show(count)} ${unitFor(count, habit.unit)}${mark?.count ? ` to ${show(mark.count)}` : ''}` };
 }
 
-function forMetric(metric: MetricDefinition, value?: number, said = ''): Quick {
+function forMetric(metric: MetricDefinition, amount: Omit<Said, 'name'> = {}, said = ''): Quick {
   const base = { id: `m-${metric.id}`, title: metric.name, icon: metric.icon, color: metric.color }, scale = metric.type === 'scale' || metric.type === 'rating';
+  const value = amount.value === undefined ? undefined : inUnit(amount.value, amount.unit, metric.unit);
   if (metric.type === 'boolean') {
     const answer = /\b(yes|done|no)$/i.exec(said)?.[1].toLowerCase();
     if (answer) return { ...base, kind: 'log', metric, value: answer !== 'no', hint: `Log ${answer === 'no' ? 'no' : 'yes'}` };
   } else if (metric.type !== 'text' && metric.type !== 'time') {
     if (value !== undefined && (!scale || (value >= 1 && value <= topOf(metric)))) return { ...base, kind: 'log', metric, value, hint: scale ? `Log ${show(value)}${metric.unit.startsWith('/') ? metric.unit : ''}` : `Log ${show(value)} ${unitFor(value, metric.unit)}` };
-    if (value === undefined && isTap(metric) && !isStool(metric.name)) return { ...base, kind: 'log', metric, value: 1, hint: `Log 1 ${unitFor(1, metric.unit)}` };
+    if (amount.value === undefined && isTap(metric) && !isStool(metric.name)) return { ...base, kind: 'log', metric, value: 1, hint: `Log 1 ${unitFor(1, metric.unit)}` };
   }
   return { ...base, kind: 'open', metric, hint: 'Log it' };
 }
@@ -82,12 +107,12 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   const note = typed.match(/^(?:note|journal)[:\s]+(.+)$/isu)?.[1];
   if (note) return [{ id: 'note', kind: 'note', text: note.trim(), title: note.trim(), icon: 'PenLine', hint: "Add to today's note" }];
 
-  const { name, value } = nameAndNumber(typed), plain = name.replace(/\s+(yes|no|done)$/i, '');
+  const { name, value, unit } = nameAndNumber(typed), plain = name.replace(/\s+(yes|no|done)$/i, '');
   const found: { score: number; item: Quick }[] = [];
   const add = (score: number, item: Quick, bonus = 0) => { if (score > 0) found.push({ score: score + bonus, item }); };
   // A number means measuring more often than ticking, so metrics go first then.
-  habits.forEach((habit) => add(Math.max(fit(plain, habit.name), value === undefined ? 0 : fit(typed, habit.name)), forHabit(habit, data, value), value !== undefined ? 0 : data.marks.get(habit.id)?.get(today)?.done ? -0.5 : 0.2));
-  metrics.forEach((metric) => add(fit(plain, metric.name), forMetric(metric, value, typed), value === undefined ? 0 : 0.2));
+  habits.forEach((habit) => add(Math.max(fit(plain, habit.name), value === undefined ? 0 : fit(typed, habit.name)), forHabit(habit, data, { value, unit }), value !== undefined ? 0 : data.marks.get(habit.id)?.get(today)?.done ? -0.5 : 0.2));
+  metrics.forEach((metric) => add(fit(plain, metric.name), forMetric(metric, { value, unit }, typed), value === undefined ? 0 : 0.2));
 
   const verb = typed.match(/^(start|timer|track|focus)(?:\s+(.*))?$/i);
   if (verb) {
