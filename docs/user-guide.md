@@ -22,6 +22,10 @@ You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, 
 
 The metric system is intentionally broad. Weight, poop frequency, sleep hours, bedtime, wake time, water intake, mood, energy, stress, focus, caffeine, alcohol, symptoms, medication, money spent, pages read, words written, coding hours, meditation, and custom metrics can all live side by side.
 
+In a hurry? Press Quick add, or Ctrl K on a keyboard, and type what happened: weight 181, 2 cups of water, call the bank friday, focus 25. The box shows what it will do before you press Enter, and Undo is on the message that follows.
+
+Everything belongs to a category. Settings lets you rename them, change their colours, add your own, or remove one and move what was in it.
+
 ## How habit tracking works
 
 A habit can be for every day, for some days of the week, for a number of times a week, or for every few days. Give it an amount if it has one, such as 8 cups or 20 minutes. Tap to add, tap again to take it back. LifeXP only asks for a habit on the days it is due, and you can skip, pause, archive or delete it.
@@ -80,7 +84,7 @@ Coming from another app? The Backup page can read CSV files laid out like Daylio
 
 ## Privacy and local storage
 
-LifeXP has no remote backend and no real login. Your profile name and avatar are local only. Your data stays in IndexedDB inside your browser unless you intentionally export it.
+LifeXP has no remote backend and no real login. Your name is local only. Your data stays in IndexedDB inside your browser unless you intentionally export it.
 
 That privacy model has one important tradeoff: data does not automatically sync between devices. If you want to move from your laptop to your phone or another browser, export a backup and import it there.
 

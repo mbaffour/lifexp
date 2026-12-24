@@ -20,6 +20,8 @@ const sections = [
     body: [
       'You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, Pomodoro sessions, focus sessions, routines, achievements, reviews, and flexible metrics. You choose what to start with, and two or three things is plenty. Everything else waits as an idea until you want it.',
       'The metric system is intentionally broad. Weight, poop frequency, sleep hours, bedtime, wake time, water intake, mood, energy, stress, focus, caffeine, alcohol, symptoms, medication, money spent, pages read, words written, coding hours, meditation, and custom metrics can all live side by side.',
+      'In a hurry? Press Quick add, or Ctrl K on a keyboard, and type what happened: weight 181, 2 cups of water, call the bank friday, focus 25. The box shows what it will do before you press Enter, and Undo is on the message that follows.',
+      'Everything belongs to a category. Settings lets you rename them, change their colours, add your own, or remove one and move what was in it.',
     ],
   },
   {
@@ -81,7 +83,7 @@ const sections = [
   {
     title: 'Privacy and local storage',
     body: [
-      'LifeXP has no remote backend and no real login. Your profile name and avatar are local only. Your data stays in IndexedDB inside your browser unless you intentionally export it.',
+      'LifeXP has no remote backend and no real login. Your name is local only. Your data stays in IndexedDB inside your browser unless you intentionally export it.',
       'That privacy model has one important tradeoff: data does not automatically sync between devices. If you want to move from your laptop to your phone or another browser, export a backup and import it there.',
     ],
   },

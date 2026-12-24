@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -11,6 +11,7 @@ import {
   ListChecks,
   Menu,
   NotebookText,
+  Plus,
   RotateCcw,
   Settings,
   ShieldCheck,
@@ -23,6 +24,7 @@ import { undoLastAction, unlockAchievements } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
 import { todayKey } from '../utils/dates';
+import { QuickBox } from './QuickBox';
 import { plural } from '../utils/format';
 import { newlyEarned } from '../utils/progression';
 import { useToast } from './Toast';
@@ -83,6 +85,17 @@ export function AppShell() {
   const navigate = useNavigate();
   const menu = useRef<HTMLDialogElement>(null);
   const location = useLocation();
+  const [quick, setQuick] = useState(false), linked = location.search.includes('quick');
+  useEffect(() => {
+    const open = (event: KeyboardEvent) => {
+      const typing = (event.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
+      if (!((event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      setQuick(true);
+    };
+    document.addEventListener('keydown', open);
+    return () => document.removeEventListener('keydown', open);
+  }, []);
   const profile = data?.profile;
   const stats = data?.stats;
 
@@ -167,13 +180,14 @@ export function AppShell() {
                 <span className="level-chip-bar"><span style={{ width: `${level.progress}%` }} /></span>
               </NavLink>
             ) : null}
-            <button className="icon-btn" onClick={undo} title="Undo last tracked action" aria-label="Undo last tracked action">
+            <button className="quick-open" onClick={() => setQuick(true)} aria-label="Quick add" aria-keyshortcuts="Control+K Meta+K" title="Quick add"><Plus size={18} /><span>Quick add</span><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</kbd></button>
+            <button className="icon-btn undo-btn" onClick={undo} title="Undo last tracked action" aria-label="Undo last tracked action">
               <RotateCcw size={17} />
             </button>
           </div>
         </header>
         <TimerBar settings={data?.settings} title={isToday ? 'LifeXP' : `${current.label} · LifeXP`} />
-        <Outlet />
+        <Suspense fallback={<main className="page" />}><Outlet /></Suspense>
       </div>
 
       <nav className="mobile-nav" aria-label="Main sections">
@@ -211,6 +225,7 @@ export function AppShell() {
         </div>
       </dialog>
 
+      {(quick || linked) && data ? <QuickBox data={data} places={nav.map(({ to, label }) => ({ to, label }))} onUndo={undo} onClose={() => { setQuick(false); if (linked) navigate(location.pathname, { replace: true }); }} /> : null}
       {progress && data?.settings ? <Celebrations progress={progress} achievements={data.achievements} settings={data.settings} /> : null}
     </div>
   );

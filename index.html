@@ -9,6 +9,14 @@
     <meta name="theme-color" content="#6d5dfc" />
     <meta name="description" content="LifeXP is a privacy-first habit, time, to-do, timetable, and life metrics tracker." />
     <title>LifeXP</title>
+    <script>
+      // The saved look, before the first paint, so a dark theme never flashes white.
+      try {
+        var look = JSON.parse(localStorage.getItem('lifexp.look.v1') || '{}'), root = document.documentElement;
+        root.dataset.theme = look.theme && look.theme !== 'system' ? look.theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        if (look.accent) root.style.setProperty('--accent', look.accent);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -15,7 +15,7 @@ export function LogButton({ metric, subject, className, children }: { metric: Me
   const tap = isTap(metric) && !isStool(metric.name);
   return (
     <>
-      <button className={className} aria-label={`Log ${metric.name}`} title={`Log ${metric.name}`} onClick={async () => { if (!tap) return setOpen(true); const xp = await logMetric(metric, { value: 1 }); toast(xp ? `${metric.name} logged. +${xp} XP` : `${metric.name} logged.`); }}>{children}</button>
+      <button className={className} aria-label={`Log ${metric.name}`} title={`Log ${metric.name}`} onClick={async () => { if (!tap) return setOpen(true); const xp = await logMetric(metric, { value: 1 }); toast(xp ? `${metric.name} logged. +${xp} XP` : `${metric.name} logged.`, 'logged'); }}>{children}</button>
       {open ? <LogSheet metric={metric} last={subject.logs[subject.logs.length - 1]} onClose={() => setOpen(false)} /> : null}
     </>
   );

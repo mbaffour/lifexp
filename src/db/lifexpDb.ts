@@ -38,7 +38,7 @@ import { getLevelInfo } from '../utils/gamification';
 import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
 import { tellLocal } from '../utils/timer';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -126,6 +126,8 @@ export async function ensureBootstrap() {
     return;
   }
   await db.transaction('rw', db.settings, db.userProfile, db.userStats, db.achievements, async () => {
+    // Someone quick may have finished setting up in the meantime.
+    if (await db.settings.get('settings')) return;
     await db.settings.put(makeSettings(false));
     await db.userProfile.put(makeProfile());
     await db.userStats.put(makeStats());

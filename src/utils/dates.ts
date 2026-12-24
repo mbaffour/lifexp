@@ -1,10 +1,10 @@
 import { addDays, eachDayOfInterval, format, parseISO, subDays } from 'date-fns';
 
 /** Minutes after midnight when a new day starts, and how clocks read. Both come from Settings (see useLifeData). */
-let dayStart = 0;
+let dayStart = 240;
 let clock24 = false;
 export function applyTimeSettings(settings?: { dailyResetTime?: string; timeFormat?: string }) {
-  const [hours, minutes] = (settings?.dailyResetTime ?? '00:00').split(':').map(Number);
+  const [hours, minutes] = (settings?.dailyResetTime ?? '04:00').split(':').map(Number);
   const total = (hours || 0) * 60 + (minutes || 0);
   // Past noon it would mean tomorrow has already begun, which nobody is asking for.
   dayStart = total <= 720 ? total : 0;

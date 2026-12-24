@@ -51,10 +51,10 @@ export function Analytics() {
       </ChartPanel>
 
       <ChartPanel title="Active days" subtitle="Darker means more logged">
-        <HeatCalendar days={heat} />
+        {heat.some((day) => day.xp || day.habits || day.time || day.metrics) ? <HeatCalendar days={heat} /> : <div className="empty-state">Each day you log something gets a square here.</div>}
       </ChartPanel>
 
-      <ChartPanel title="Time by category" subtitle="All tracked hours">
+      <ChartPanel title="Time by category" subtitle="All tracked hours" all>
         {timeParts.length ? (
           <ShareRing parts={timeParts} unit="h" centre="tracked" />
         ) : <div className="empty-state">Track some time to see where it goes.</div>}
@@ -71,6 +71,6 @@ export function Analytics() {
   );
 }
 
-function ChartPanel({ title, subtitle, wide = false, children }: { title: string; subtitle: string; wide?: boolean; children: ReactNode }) {
-  return <section className={`panel ${wide ? 'span-2' : ''}`}><div className="panel-title"><div><h2>{title}</h2><p>{subtitle}</p></div></div>{children}</section>;
+function ChartPanel({ title, subtitle, wide = false, all = false, children }: { title: string; subtitle: string; wide?: boolean; all?: boolean; children: ReactNode }) {
+  return <section className={`panel ${all ? 'span-all' : wide ? 'span-2' : ''}`}><div className="panel-title"><div><h2>{title}</h2><p>{subtitle}</p></div></div>{children}</section>;
 }

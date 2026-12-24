@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
 import { db, initializeLifeXP } from '../db/lifexpDb';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
@@ -29,6 +30,14 @@ export function Setup() {
     if (mode === 'fresh') void keepStorage();
     toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };
+  // The front page offers the sample directly.
+  const wanted = useLocation().search.includes('sample'), navigate = useNavigate(), sampled = useRef(false);
+  useEffect(() => {
+    if (!wanted || sampled.current) return;
+    sampled.current = true;
+    navigate('/app', { replace: true });
+    void start('demo');
+  });
   const chip = (label: string, icon: string, color: string, hint?: string) => (
     <button type="button" key={label} aria-pressed={picked.has(label)} onClick={() => flip(label)}>
       {picked.has(label) ? <Check size={16} strokeWidth={3} /> : <Icon name={icon} size={16} style={{ color }} />}<span>{label}{hint ? <small>{hint}</small> : null}</span>

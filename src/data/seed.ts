@@ -213,7 +213,7 @@ export const makeTimetableBlocks = (categories: Category[], todos: TodoItem[] = 
 export const makeSettings = (setupComplete = false): Settings => ({
   id: 'settings',
   setupComplete,
-  theme: 'light',
+  theme: 'system',
   accentColor: '#6d5dfc',
   soundEnabled: false,
   confettiEnabled: true,

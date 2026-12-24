@@ -19,6 +19,10 @@ turned off in Settings.
 | `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--surface-raised` | Page, cards, inputs and chips, tracks, menus and toasts. |
 | `--text`, `--text-2`, `--text-3` | Reading, supporting, faint. |
 
+`system` (Match device, the default) is light or dark as the device says. The
+look is applied before the first paint, by the script in `index.html` and by
+`src/utils/look.ts`, so change both together.
+
 Themes (`light`, `dark`, `minimal` shown as Paper, `neon` shown as Midnight,
 `forest`, `ocean`, `sunset`) only change the neutrals.
 
@@ -34,6 +38,20 @@ Themes (`light`, `dark`, `minimal` shown as Paper, `neon` shown as Midnight,
 - Days are local days. Turn a stored timestamp into a day with `dateKey()`, never
   with `.slice(0, 10)`, which gives the UTC day.
 - Numbers read as English: use `unitFor`, `targetLabel` and `plural` (`src/utils/format.ts`).
+
+## Quick add (`src/utils/quick.ts`)
+
+Checked by `node tools/test-quick.mjs`.
+
+- One box does everything: log, tick, plan, time, note, or go to a page. It opens with the button, Ctrl or ⌘ K, `/`, or `#/app?quick`.
+- The row says exactly what Enter will do before it is pressed.
+- Whatever is typed can always become a to-do, so nothing is lost.
+- A log can be taken back from its own message. Use the `logged` toast for those.
+
+## Motion and speed
+
+- Motion is plain CSS and short. No animation library. Reduced motion turns it off.
+- Pages load when they are opened, and the rest are fetched just after. Keep recharts out of the first download (`LazyCharts`).
 
 ## Game layer (`src/utils/progression.ts`)
 
@@ -109,7 +127,7 @@ Checked by `node tools/test-review.mjs`.
 
 - `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").
 - Point, tap or use the arrow keys to read a value. It shows in the figure above the chart, always in the same place.
-- The dashed line is the average. No gradients, glow or second y-axis. Reduced motion turns the drawing-in off.
+- The dashed line is the average. On totals its value sits beside the total, never over the bars. No gradients, glow or second y-axis. Reduced motion turns the drawing-in off.
 - Ideas came from looking at evilcharts.com, beui.dev, uiarc.dev and bencho.dev. No code from those sites is included.
 
 ## 3D art

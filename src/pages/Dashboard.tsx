@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Brain, Check, ChevronRight, Gift, Plus, Snowflake, Timer } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { claimQuest } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
@@ -10,7 +9,7 @@ import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
 import { LogTile } from '../components/LogTile';
 import { NextUpRow } from '../components/NextUpRow';
-import { TimeChart } from '../components/Charts';
+import { TimeChart } from '../components/LazyCharts';
 import { ProgressRing } from '../components/ProgressRing';
 import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
@@ -96,7 +95,7 @@ export function Dashboard() {
   };
 
   return (
-    <motion.main className="page today" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <main className="page today">
       <div className="today-grid">
         <div className="today-main">
           <TodayNudge data={data} activeDays={progress.active.size} />
@@ -316,7 +315,7 @@ export function Dashboard() {
           </section>
         </aside>
       </div>
-    </motion.main>
+    </main>
   );
 }
 
