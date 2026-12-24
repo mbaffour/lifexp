@@ -5,6 +5,8 @@ import { initializeLifeXP } from '../db/lifexpDb';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeCategories, makeMetricDefinitions } from '../data/seed';
 import { Icon } from '../components/Icon';
+import { JoinForm } from '../components/JoinForm';
+import { broughtCode } from '../sync/server';
 import { useToast } from '../components/Toast';
 import { keepStorage } from '../utils/backup';
 import { scheduleLabel } from '../utils/habits';
@@ -14,7 +16,7 @@ const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', '
 
 export function Setup() {
   const toast = useToast();
-  const [step, setStep] = useState<'hello' | 'pick'>('hello');
+  const [step, setStep] = useState<'hello' | 'pick' | 'join'>(() => (broughtCode() ? 'join' : 'hello'));
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [seeds] = useState(() => { const categories = makeCategories(); return { categories, habits: [...HABIT_IDEAS, ...QUIT_IDEAS].map((idea) => makeHabit(idea, categories)), metrics: makeMetricDefinitions(categories).filter((metric) => EVERYDAY.includes(metric.name)).sort((a, b) => EVERYDAY.indexOf(a.name) - EVERYDAY.indexOf(b.name)) }; });
@@ -47,6 +49,17 @@ export function Setup() {
     </button>
   );
 
+  if (step === 'join') {
+    return (
+      <main className="setup-screen">
+        <section className="setup-card">
+          <h1>Connect to your other device</h1>
+          <p>There, open Settings, then Sync between devices, then Add a device. It shows a code.</p>
+          <JoinForm own={false} onCancel={() => setStep('hello')} />
+        </section>
+      </main>
+    );
+  }
   if (step === 'pick') {
     const build = seeds.habits.filter((habit) => habit.kind !== 'quit'), breaking = seeds.habits.filter((habit) => habit.kind === 'quit');
     return (
@@ -86,6 +99,7 @@ export function Setup() {
           <button className="btn primary lg" disabled={busy} onClick={() => { setStep('pick'); window.scrollTo(0, 0); }}>Get started</button>
           <button className="btn ghost lg" disabled={busy} onClick={() => start('demo')}>Try it with sample data</button>
         </div>
+        <button className="link-btn" disabled={busy} onClick={() => setStep('join')}>I already use LifeXP on another device</button>
       </section>
     </main>
   );

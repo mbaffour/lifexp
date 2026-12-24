@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Download, Plus } from 'lucide-react';
+import { SyncCard } from '../components/SyncCard';
 import { CategorySheet } from '../components/CategorySheet';
 import { useToast } from '../components/Toast';
 import { changeWeightUnit } from '../utils/actions';
@@ -25,6 +27,8 @@ const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48
 export function Settings() {
   const data = useLifeData();
   const toast = useToast(), offer = useInstallOffer(), [editing, setEditing] = useState<Category | 'new' | null>(null);
+  const { hash } = useLocation(), loaded = Boolean(data?.profile);
+  useEffect(() => { if (loaded && hash === '#sync') document.getElementById('sync')?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
   if (!data?.settings || !data.profile) return null;
 
   const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
@@ -45,6 +49,8 @@ export function Settings() {
           <label>Your name<input value={data.profile.displayName === 'Life Adventurer' ? '' : data.profile.displayName} placeholder="Your first name" autoComplete="given-name" onChange={(e) => updateProfile('displayName', e.target.value || 'Life Adventurer')} /></label>
         </div>
       </section>
+
+      <SyncCard key={hash} demo={Boolean(data.settings.demo)} own={!data.settings.demo && [data.habitCompletions, data.metricLogs, data.timeEntries, data.todoItems, data.timetableBlocks, data.dayNotes, data.reports, data.rewards].some((rows) => rows.length)} />
 
       <section className="card">
         <header className="card-head"><h2>Appearance</h2></header>
@@ -110,7 +116,7 @@ export function Settings() {
       <section className="card">
         <div className="privacy-note">
           <strong>Privacy note</strong>
-          <p>LifeXP has no remote backend and no real login. Your name, habits, timers, body metrics, reports, and backups stay in this browser unless you intentionally export them.</p>
+          <p>LifeXP has no accounts and no ads. Your records stay in this browser unless you export them or turn on sync. With sync on, they are locked on your device before they are sent, and only a device with your code can open them.</p>
         </div>
       </section>
       {editing ? <CategorySheet category={editing === 'new' ? undefined : editing} all={data.categories} uses={editing === 'new' ? 0 : uses(editing.id)} onClose={() => setEditing(null)} /> : null}

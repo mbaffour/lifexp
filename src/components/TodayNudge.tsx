@@ -9,6 +9,7 @@ import { addDaysToKey, dateKey, todayKey } from '../utils/dates';
 import { lastDayBefore } from '../utils/day';
 import { plural } from '../utils/format';
 import { weekStartOf } from '../utils/habits';
+import { useSyncState } from '../sync/run';
 import { useToast } from './Toast';
 
 const SEEN = 'lifexp.backSeen.v1', REVIEWED = 'lifexp.reviewSeen.v1';
@@ -16,7 +17,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 
 /** At most one message at the top of Today: welcome back after a gap, a review that is ready, or time for a backup. */
 export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<typeof useLifeData>>; activeDays: number }) {
-  const toast = useToast(), today = todayKey();
+  const toast = useToast(), today = todayKey(), synced = Boolean(useSyncState());
   const [seen, setSeen] = useState(() => localStorage.getItem(SEEN)), [reviewed, setReviewed] = useState(() => localStorage.getItem(REVIEWED) ?? '');
   const last = lastDayBefore(today, data), settings = data.settings;
   if (!settings) return null;
@@ -52,7 +53,7 @@ export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<
     return (
       <section className="card nudge">
         <span className="row-icon"><DatabaseBackup size={18} /></span>
-        <div><h2>Keep a copy</h2><p>{since === undefined ? `You have ${plural(activeDays, 'day')} of records and no backup yet.` : `Your last backup was ${since} days ago.`} They live only in this browser, so a copy keeps them safe.</p></div>
+        <div><h2>Keep a copy</h2><p>{since === undefined ? `You have ${plural(activeDays, 'day')} of records and no backup yet.` : `Your last backup was ${since} days ago.`}{synced ? ' Sync keeps your devices the same, but only a backup lets you go back.' : ' They live only in this browser, so a copy keeps them safe.'}</p></div>
         <div className="nudge-actions">
           <button className="btn small" onClick={async () => { await backUpNow(); toast('Backup downloaded.'); }}>Download a backup</button>
           <button className="btn small ghost" onClick={() => db.settings.update('settings', { backupSnoozedUntil: addDaysToKey(today, 7) })}>Later</button>

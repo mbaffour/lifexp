@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.8:** sync between your devices, locked with a code only they have. No account, and it works offline.
 - **1.7.2:** opening the sample from the front page can no longer replace your own records.
 - **1.7.1:** quick double taps save once, today's quests stay put, date fields cope with a year being typed, merging an older backup keeps the newer entries, and better names for screen readers.
 - **1.7:** one box to log, plan, time or find anything (Ctrl K), Undo on every log, a theme that follows your device, your own categories, a much smaller first download, and a new front page.
@@ -65,7 +66,9 @@ The front page uses the same pictures. To make them again, run `npm run build`, 
 
 ## Data Privacy
 
-LifeXP has no remote backend and no real login. All data is stored locally in the browser with IndexedDB. Your habits, to-dos, timetable blocks, time entries, life metrics, body metrics, settings, reports, and local profile remain on your device unless you intentionally export them.
+LifeXP has no accounts. All data is stored in the browser with IndexedDB, and stays on your device unless you export it or turn on sync.
+
+Sync is optional. The first device makes a random code, and every record is encrypted with it (AES-256-GCM) before it leaves the device. The server stores scrambled records with scrambled names. It can see how many there are, how big they are and when they changed, but not what they say. The server is a small Cloudflare Worker that you can run yourself for free: see [sync-server](sync-server/README.md).
 
 Important: browser storage can be cleared by the browser or device maintenance tools. Use the Backup page regularly.
 
@@ -91,7 +94,7 @@ LifeXP is designed to be hosted from GitHub Pages at:
 https://mbaffour.github.io/lifexp/
 ```
 
-Once deployed, you can open that URL from any browser. The app shell is static and can be cached by the included service worker after the first visit. Your actual LifeXP data is still stored locally in each browser profile, so use Backup / Restore when moving between devices or browsers.
+Once deployed, you can open that URL from any browser. The app shell is static and can be cached by the included service worker after the first visit. Your actual LifeXP data is still stored locally in each browser profile, so turn on sync, or use Backup / Restore, when moving between devices or browsers.
 
 ## Production Build
 
@@ -203,7 +206,8 @@ Include:
 ## Limitations
 
 - Data is local to the browser profile and device unless exported.
-- There is no account sync because LifeXP intentionally has no backend.
+- Running timers, reminders, the theme and sounds stay with each device when sync is on.
+- A lost sync code cannot be recovered. Any device that is still connected can show it.
 - Browser storage can be cleared by the browser or user.
 - Some advanced gamification and correlation features are intentionally lightweight in this first production-ready build.
 

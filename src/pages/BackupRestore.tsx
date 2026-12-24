@@ -5,6 +5,7 @@ import { useLifeData } from '../hooks/useLifeData';
 import { ImportCard } from '../components/ImportCard';
 import { backUpNow, downloadBackup, keepStorage } from '../utils/backup';
 import { backupSummary, downloadBlob, entriesCsv, habitHistoryCsv, toCsv } from '../utils/export';
+import { useSyncState } from '../sync/run';
 import { useToast } from '../components/Toast';
 import type { BackupPayload } from '../types';
 import { prettyDate, todayKey } from '../utils/dates';
@@ -14,7 +15,7 @@ const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.matchMedia
 
 export function BackupRestore() {
   const data = useLifeData();
-  const toast = useToast();
+  const toast = useToast(), synced = Boolean(useSyncState());
   const [preview, setPreview] = useState<ReturnType<typeof backupSummary> | null>(null);
   const [payload, setPayload] = useState<BackupPayload | null>(null);
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
@@ -94,7 +95,7 @@ export function BackupRestore() {
   return (
     <main className="page-grid">
       <section className="panel span-2">
-        <div className="panel-title"><div><h2>Back up</h2><p>Your records live only in this browser. A backup is one file with everything in it.</p></div></div>
+        <div className="panel-title"><div><h2>Back up</h2><p>{synced ? 'Sync keeps your devices the same, mistakes included. A backup is a copy from today that you can go back to.' : 'Your records live only in this browser. A backup is one file with everything in it.'}</p></div></div>
         <div className="backup-hero">
           <div><strong>Last backup</strong><span>{last ? prettyDate(last) : 'Not yet'}</span></div>
           <button className="btn primary" onClick={exportBackup}><Download size={16} /> Download a backup</button>
@@ -116,7 +117,7 @@ export function BackupRestore() {
             <dl className="backup-counts">{preview.filter(([, count]) => count).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count.toLocaleString()}</dd></div>)}</dl>
             <fieldset className="choice"><legend>What should happen?</legend>
               <label><input type="radio" name="mode" checked={mode === 'merge'} onChange={() => setMode('merge')} /><span><b>Add to what is here</b><small>Habits and metrics with the same name are joined up.</small></span></label>
-              <label><input type="radio" name="mode" checked={mode === 'replace'} onChange={() => setMode('replace')} /><span><b>Replace what is here</b><small>This device ends up exactly like the backup.</small></span></label>
+              <label><input type="radio" name="mode" checked={mode === 'replace'} onChange={() => setMode('replace')} /><span><b>Replace what is here</b><small>{synced ? 'Every device you sync ends up exactly like the backup.' : 'This device ends up exactly like the backup.'}</small></span></label>
             </fieldset>
             <p className="note">A copy of what is here now is downloaded first, just in case.</p>
             <button className="btn primary" disabled={busy} onClick={applyImport}>Restore</button>
@@ -138,7 +139,7 @@ export function BackupRestore() {
       </section>
 
       <section className="panel danger-zone">
-        <div className="panel-title"><div><h3>Delete everything</h3><p>This cannot be undone. Download a backup first.</p></div></div>
+        <div className="panel-title"><div><h3>Delete everything</h3><p>This cannot be undone. Download a backup first.{synced ? ' Only this device is emptied: your other devices and the synced copy stay.' : ''}</p></div></div>
         <button className="btn danger" onClick={clearAll}><Trash2 size={16} /> Clear all local data</button>
       </section>
     </main>

@@ -83,8 +83,8 @@ const sections = [
   {
     title: 'Privacy and local storage',
     body: [
-      'LifeXP has no remote backend and no real login. Your name is local only. Your data stays in IndexedDB inside your browser unless you intentionally export it.',
-      'That privacy model has one important tradeoff: data does not automatically sync between devices. If you want to move from your laptop to your phone or another browser, export a backup and import it there.',
+      'There are no accounts. Your data stays inside your browser unless you export it or turn on sync.',
+      'To use LifeXP on more than one device, open Settings and turn on sync. You get a code for your other devices. Records are locked with it before they are sent, so the server in between cannot read them. Changes made offline are joined later, and running timers, the theme and sounds stay with each device. Keep the code somewhere safe: nobody can recover it for you.',
     ],
   },
   {

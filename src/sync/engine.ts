@@ -157,7 +157,7 @@ async function send(state: SyncState, keys: Keys) {
     const now = await db.outbox.bulkGet(done);
     await db.outbox.bulkDelete(now.flatMap((item) => (item && queue.some((old) => old.key === item.key && old.stamp === item.stamp) ? [item.key] : [])));
   });
-  if (!me || Date.now() - Date.parse(me.seen) > SEEN) {
+  if (!me || !(Date.now() - Date.parse(me.seen) < SEEN)) {
     const seen = { name: me?.name ?? deviceName(), seen: new Date().toISOString() };
     list.push({ stamp: stampOf(Math.max(Date.now(), state.clock + 1), state.device), wire: { v: WIRE, t: 'device', k: state.device, r: seen } });
   }
@@ -334,6 +334,13 @@ export async function turnOff(erase = false) {
     await call(state.server, keys, 'POST', '/changes', { after: Number((await stateNow())?.cursor.split(':')[0]), items: [{ id: name, stamp, data: await lock(keys, name, stamp, { v: WIRE, t: 'device', k: state.device, r: null }) }] }).catch(() => undefined);
   }
   await alone(() => db.transaction('rw', db.syncState, db.outbox, async () => { await db.syncState.clear(); await db.outbox.clear(); }));
+}
+
+/** Call this device something the person recognises. */
+export async function nameDevice(name: string) {
+  const state = await stateNow();
+  if (state) await db.syncState.put({ id: `device:${state.device}`, name: name.trim().slice(0, 40) || deviceName(), seen: '' });
+  await syncNow();
 }
 
 /** A new code, for when a device is lost. The old copy is erased, so the old code opens nothing. */
