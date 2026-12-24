@@ -26,7 +26,7 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
         <label className="toggle"><span><b>List every entry</b><small>With times and notes.</small></span><input type="checkbox" role="switch" checked={entries} onChange={(e) => setEntries(e.target.checked)} /></label>
         <div className="row-actions">
           <button className="btn primary" disabled={!chosen.length} onClick={() => window.print()}><Printer size={16} /> Print or save as PDF</button>
-          <button className="btn ghost" onClick={() => onBack('weekly')}><ChevronLeft size={16} /> Other reports</button>
+          <button className="btn ghost" onClick={() => onBack('weekly')}><ChevronLeft size={16} /> Back to review</button>
         </div>
       </section>
 

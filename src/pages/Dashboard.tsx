@@ -19,8 +19,8 @@ import { HabitCheck } from '../components/HabitCheck';
 import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries } from '../utils/analytics';
-import { allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords } from '../utils/habits';
-import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo } from '../utils/actions';
+import { allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
+import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
 import { dueOf } from '../utils/todos';
 import { subjectsOf } from '../utils/insights';
 import { plural, unitFor } from '../utils/format';
@@ -56,7 +56,7 @@ export function Dashboard() {
 
   const xpToday = data.xpTransactions.filter((xp) => dateKey(xp.createdAt) === today).reduce((sum, xp) => sum + xp.amount, 0);
   const minutesToday = data.timeEntries.filter((e) => dateKey(e.startTime) === today).reduce((s, e) => s + e.durationMinutes, 0);
-  const series = dailySeries(7, data.xpTransactions, [], data.timeEntries, data.metricLogs);
+  const series = dailySeries(7, data.xpTransactions, doneDays(data.habits, data.habitCompletions), data.timeEntries, data.metricLogs);
   const tapMetrics = quickMetrics(data.metricDefinitions, data.metricLogs);
   const subjects = new Map(subjectsOf({ ...data, habits: [], metricDefinitions: tapMetrics }).map((subject) => [subject.id, subject]));
   const { streak, quests, perfect, weekly, level, flame } = progress;
@@ -213,12 +213,12 @@ export function Dashboard() {
 
           <section className="card">
             <header className="card-head"><h2>Note for today</h2><Link className="link" to={`/app/day/${addDaysToKey(today, -1)}`}>Yesterday <ChevronRight size={15} /></Link></header>
-            <NoteBox key={today} date={today} text={data.dayNotes.find((note) => note.date === today)?.text ?? ''} label="How is today going?" rows={2} />
+            <NoteBox key={today} onSave={(text) => saveDayNote(today, { text })} text={data.dayNotes.find((note) => note.date === today)?.text ?? ''} label="How is today going?" rows={2} />
           </section>
         </div>
 
         <aside className="today-aside">
-          <Link to="/app/achievements" className="card level-card">
+          {progress.xpEnabled ? <Link to="/app/achievements" className="card level-card">
             <RankCrest level={level.level} size={56} />
             <div className="level-copy">
               <p className="eyebrow">{level.currentRank}</p>
@@ -226,14 +226,13 @@ export function Dashboard() {
             </div>
             <XPBar totalXP={data.stats.totalXP} />
             {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
-          </Link>
+          </Link> : null}
 
-          <section className="card">
+          {progress.xpEnabled ? <section className="card">
             <header className="card-head">
               <h2>Daily quests</h2>
               <span className="count">{questsDone} of {quests.length}</span>
             </header>
-            {!progress.xpEnabled ? <p className="note">XP is turned off in Settings, so quests show progress only.</p> : null}
             <ul className="quests">
               {quests.map((quest) => (
                 <li key={quest.key} className={`quest ${quest.claimed ? 'claimed' : quest.done ? 'ready' : ''}`}>
@@ -244,7 +243,7 @@ export function Dashboard() {
                   </span>
                   {quest.claimed ? (
                     <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
-                  ) : quest.done && progress.xpEnabled ? (
+                  ) : quest.done ? (
                     <button className="btn small xp" onClick={() => claim(quest.claimId, quest.xp, quest.title)}>Claim {quest.xp}</button>
                   ) : (
                     <span className="quest-state">{quest.progress}/{quest.target}</span>
@@ -259,7 +258,7 @@ export function Dashboard() {
                 </span>
                 {perfect.claimed ? (
                   <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
-                ) : perfect.ready && progress.xpEnabled ? (
+                ) : perfect.ready ? (
                   <button className="btn small xp" onClick={() => claim(perfect.claimId, perfect.xp, 'Perfect day', 'perfect')}>Claim {perfect.xp}</button>
                 ) : (
                   <span className="quest-state">+{perfect.xp}</span>
@@ -273,13 +272,13 @@ export function Dashboard() {
               </div>
               {weekly.claimed ? (
                 <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
-              ) : weekly.done && progress.xpEnabled ? (
+              ) : weekly.done ? (
                 <button className="btn small xp" onClick={() => claim(weekly.claimId, weekly.xp, weekly.title)}>Claim {weekly.xp}</button>
               ) : (
                 <span className="quest-state">{weekly.progress}/{weekly.target}</span>
               )}
             </div>
-          </section>
+          </section> : null}
 
           <section className="card streak-card">
             <header className="card-head">
@@ -311,9 +310,9 @@ export function Dashboard() {
 
           <section className="card">
             <header className="card-head">
-              <h2>XP this week</h2>
+              <h2>{progress.xpEnabled ? 'XP' : 'Habits'} this week</h2>
             </header>
-            <TimeChart data={series.map((d) => ({ date: d.date, value: d.xp }))} kind="bars" unit="XP" height={150} sum />
+            <TimeChart data={series.map((d) => ({ date: d.date, value: progress.xpEnabled ? d.xp : d.habits }))} kind="bars" unit={progress.xpEnabled ? 'XP' : 'done'} height={150} sum />
           </section>
         </aside>
       </div>

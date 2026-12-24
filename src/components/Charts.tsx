@@ -8,6 +8,7 @@ import { plural, unitFor } from '../utils/format';
 export type Point = { date: string; value: number; smooth?: number };
 const shortDate = (key: string) => format(parseISO(key), 'MMM d');
 const longDate = (key: string) => format(parseISO(key), 'EEE, MMM d');
+const monthName = (key: string) => format(parseISO(key), 'MMMM yyyy');
 const number = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 // "8 h" and "120 XP", but "7/10".
 const withUnit = (value: number, unit: string) => `${number(value)}${unit && !/^[/%]/.test(unit) ? ' ' : ''}${unitFor(value, unit)}`;
@@ -18,10 +19,10 @@ function Readout({ label, value, note }: { label: string; value: string; note?: 
   return <div className="readout"><span>{label}</span><p><b>{value}</b>{note ? <small>{note}</small> : null}</p></div>;
 }
 
-function Tip({ active, payload, unit }: Partial<TooltipContentProps> & { unit: string }) {
+function Tip({ active, payload, unit, name }: Partial<TooltipContentProps> & { unit: string; name: (key: string) => string }) {
   const point = payload?.[0]?.payload as Point | undefined;
   if (!active || !point) return null;
-  return <div className="chart-tip"><span>{longDate(point.date)}</span><b>{withUnit(point.value, unit)}</b></div>;
+  return <div className="chart-tip"><span>{name(point.date)}</span><b>{withUnit(point.value, unit)}</b></div>;
 }
 
 /**
@@ -29,9 +30,10 @@ function Tip({ active, payload, unit }: Partial<TooltipContentProps> & { unit: s
  * `fit` zooms the axis to the data, for measures like weight that never get near zero.
  * Points with a `smooth` value get a bold line through it, and the readings become dots.
  */
-export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', fit = false, height = 200, sum = false, goal, goalName = 'Goal', average = true }: {
-  data: Point[]; unit: string; color?: string; kind?: 'line' | 'bars'; fit?: boolean; height?: number; sum?: boolean; goal?: number; goalName?: string; average?: boolean;
+export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', fit = false, height = 200, sum = false, goal, goalName = 'Goal', average = true, monthly = false }: {
+  data: Point[]; unit: string; color?: string; kind?: 'line' | 'bars'; fit?: boolean; height?: number; sum?: boolean; goal?: number; goalName?: string; average?: boolean; monthly?: boolean;
 }) {
+  const long = monthly ? monthName : longDate;
   const [at, setAt] = useState<number | null>(null);
   if (!data.length) return null;
   const total = data.reduce((acc, point) => acc + point.value, 0);
@@ -41,7 +43,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   const latest = data[data.length - 1];
   const change = fit && data.length > 1 ? latest.value - data[0].value : 0;
   const resting = sum
-    ? { label: 'Total', value: withUnit(total, unit), note: mean && mean < 0.1 ? `Over ${data.length} days` : `${number(mean)} a day` }
+    ? { label: 'Total', value: withUnit(total, unit), note: mean && mean < 0.1 ? `Over ${data.length} days` : `${number(mean)} a ${monthly ? 'month' : 'day'}` }
     : { label: `Latest, ${shortDate(latest.date)}`, value: withUnit(latest.value, unit), note: change ? `${change > 0 ? 'up' : 'down'} ${number(Math.abs(change))} since ${shortDate(data[0].date)}` : undefined };
   const pick = (state: { activeTooltipIndex?: number | string | null }) => {
     const index = Number(state.activeTooltipIndex ?? NaN);
@@ -49,13 +51,13 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   };
   return (
     <div className="time-chart">
-      <Readout {...(picked ? { label: longDate(picked.date), value: withUnit(picked.value, unit) } : resting)} />
+      <Readout {...(picked ? { label: long(picked.date), value: withUnit(picked.value, unit) } : resting)} />
       <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onMouseMove={pick} onMouseLeave={() => setAt(null)} onTouchMove={pick} onTouchStart={pick}>
           <CartesianGrid vertical={false} stroke="var(--border)" />
-          <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={shortDate} minTickGap={36} />
+          <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={monthly ? (key: string) => format(parseISO(key), 'MMM') : shortDate} minTickGap={36} />
           <YAxis tick={axisTick} tickLine={false} axisLine={false} width={50} domain={fit ? [(low: number) => Math.floor(Math.min(low, goal ?? low)), (high: number) => Math.ceil(Math.max(high, goal ?? high))] : [0, 'auto']} allowDecimals={fit} tickCount={4} />
-          <Tooltip content={<Tip unit={unit} />} cursor={kind === 'bars' ? { fill: 'var(--surface-3)', opacity: 0.6 } : { stroke: 'var(--text-3)', strokeWidth: 1 }} isAnimationActive={false} />
+          <Tooltip content={<Tip unit={unit} name={long} />} cursor={kind === 'bars' ? { fill: 'var(--surface-3)', opacity: 0.6 } : { stroke: 'var(--text-3)', strokeWidth: 1 }} isAnimationActive={false} />
           {goal !== undefined ? <ReferenceLine y={goal} ifOverflow="extendDomain" stroke="var(--success)" strokeWidth={1.5} strokeDasharray="2 4" label={{ value: `${goalName} ${number(goal)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {average && !dots && data.length > 2 && mean >= 0.05 ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {kind === 'bars'
@@ -66,7 +68,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
           {dots ? <Line dataKey="smooth" type="monotone" stroke={color} strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={!calm()} animationDuration={600} /> : null}
         </ComposedChart>
       </ResponsiveContainer>
-      <table className="sr-only"><tbody>{data.map((point, index) => <tr key={`${point.date}-${index}`}><td>{longDate(point.date)}</td><td>{withUnit(point.value, unit)}</td></tr>)}</tbody></table>
+      <table className="sr-only"><tbody>{data.map((point, index) => <tr key={`${point.date}-${index}`}><td>{long(point.date)}</td><td>{withUnit(point.value, unit)}</td></tr>)}</tbody></table>
     </div>
   );
 }

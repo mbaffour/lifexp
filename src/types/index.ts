@@ -274,6 +274,19 @@ export interface UserStats {
   updatedAt: string;
 }
 
+/** Something the person promised themselves, bought with coins. */
+export interface Reward {
+  id: string;
+  name: string;
+  cost: number;
+  icon: string;
+  /** Each time it was taken, and what it cost then. */
+  taken: { at: string; cost: number }[];
+  archived?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ReportRecord {
   id: string;
   title: string;
@@ -305,4 +318,5 @@ export interface BackupPayload {
   userStats: UserStats[];
   reports: ReportRecord[];
   dayNotes?: DayNote[];
+  rewards?: Reward[];
 }

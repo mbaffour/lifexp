@@ -63,7 +63,7 @@ export function habitHistoryCsv(
 }
 
 /** Everything a person logged, in plain words, a line each. Excel opens it, and LifeXP can read it back. */
-export function entriesCsv(data: BackupPayload) {
+export function entriesCsv(data: Pick<BackupPayload, 'habits' | 'metricDefinitions' | 'habitCompletions' | 'metricLogs' | 'timeEntries' | 'dayNotes'>) {
   const habits = new Map((data.habits ?? []).map((habit) => [habit.id, habit])), metrics = new Map((data.metricDefinitions ?? []).map((metric) => [metric.id, metric]));
   const rows = [
     ...(data.habitCompletions ?? []).flatMap((row) => { const habit = habits.get(row.habitId); return habit ? [{ date: row.date, time: row.completedAt ? prettyClock24(row.completedAt) : '', kind: row.slip ? 'slip' : 'habit', name: habit.name, value: row.slip ? 1 : row.skipped ? '' : row.count, unit: row.slip ? 'slips' : habit.unit, skipped: row.skipped && !row.slip ? 'yes' : '', note: row.notes ?? '' }] : []; }),

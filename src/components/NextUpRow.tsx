@@ -6,7 +6,7 @@ export function NextUpRow({ next }: { next: NextUp }) {
     <div className="next-up">
       <span className="medal-sm"><Icon name={next.icon} size={18} /></span>
       <div>
-        <small>Closest reward</small>
+        <small>Closest award</small>
         <strong>{next.name}</strong>
         <span className="bar"><span style={{ width: `${Math.min(100, next.pct)}%` }} /></span>
         <small>{next.detail}</small>

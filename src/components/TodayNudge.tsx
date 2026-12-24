@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DatabaseBackup, Sparkles, Undo2 } from 'lucide-react';
+import { DatabaseBackup, NotebookText, Sparkles, Undo2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/lifexpDb';
 import type { useLifeData } from '../hooks/useLifeData';
@@ -8,15 +8,16 @@ import { backUpNow } from '../utils/backup';
 import { addDaysToKey, dateKey, todayKey } from '../utils/dates';
 import { lastDayBefore } from '../utils/day';
 import { plural } from '../utils/format';
+import { weekStartOf } from '../utils/habits';
 import { useToast } from './Toast';
 
-const SEEN = 'lifexp.backSeen.v1';
+const SEEN = 'lifexp.backSeen.v1', REVIEWED = 'lifexp.reviewSeen.v1';
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
-/** At most one message at the top of Today: welcome back after a gap, or time for a backup. */
+/** At most one message at the top of Today: welcome back after a gap, a review that is ready, or time for a backup. */
 export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<typeof useLifeData>>; activeDays: number }) {
   const toast = useToast(), today = todayKey();
-  const [seen, setSeen] = useState(() => localStorage.getItem(SEEN));
+  const [seen, setSeen] = useState(() => localStorage.getItem(SEEN)), [reviewed, setReviewed] = useState(() => localStorage.getItem(REVIEWED) ?? '');
   const last = lastDayBefore(today, data), settings = data.settings;
   if (!settings) return null;
 
@@ -56,6 +57,26 @@ export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<
           <button className="btn small" onClick={async () => { await backUpNow(); toast('Backup downloaded.'); }}>Download a backup</button>
           <button className="btn small ghost" onClick={() => db.settings.update('settings', { backupSnoozedUntil: addDaysToKey(today, 7) })}>Later</button>
         </div>
+      </section>
+    );
+  }
+
+  // The year from December 28 to January 14, otherwise the last week in the first three days of a new one.
+  const monthDay = today.slice(5), year = monthDay >= '12-28' ? today.slice(0, 4) : monthDay <= '01-14' ? String(Number(today.slice(0, 4)) - 1) : '';
+  const week = weekStartOf(today, settings.weekStartsOn), before = addDaysToKey(week, -7);
+  const logged = new Set([...data.habitCompletions.map((row) => row.date), ...data.metricLogs.map((row) => row.date), ...data.timeEntries.map((row) => dateKey(row.startTime))]);
+  const count = (from: string, to: string) => [...logged].filter((day) => day >= from && day <= to).length;
+  const ready = year && !reviewed.includes(`y${year}`) && count(`${year}-01-01`, `${year}-12-31`) >= 14
+    ? { id: `y${year}`, title: `Your ${year} is ready`, words: `${plural(count(`${year}-01-01`, `${year}-12-31`), 'day')} of your year, on one page.`, to: `/app/reports?span=year&at=${year}-12-31` }
+    : daysBetween(week, today) < 3 && !reviewed.includes(`w${before}`) && count(before, addDaysToKey(week, -1)) >= 3
+      ? { id: `w${before}`, title: 'Last week is ready to look at', words: 'What you did, what changed, and a place for a few words.', to: `/app/reports?span=week&at=${before}` } : undefined;
+  if (ready) {
+    const done = () => { const next = [reviewed, ready.id].filter(Boolean).slice(-6).join(' '); localStorage.setItem(REVIEWED, next); setReviewed(next); };
+    return (
+      <section className="card nudge">
+        <span className="row-icon"><NotebookText size={18} /></span>
+        <div><h2>{ready.title}</h2><p>{ready.words}</p></div>
+        <div className="nudge-actions"><Link className="btn small" to={ready.to} onClick={done}>Look back</Link><button className="btn small ghost" onClick={done}>Not now</button></div>
       </section>
     );
   }

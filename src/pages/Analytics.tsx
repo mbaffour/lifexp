@@ -15,6 +15,7 @@ export function Analytics() {
   const subjects = useMemo(() => (data?.settings ? subjectsOf(data) : []), [data]);
   const links = useMemo(() => patterns(subjects), [subjects]);
   if (!data?.settings) return null;
+  const xpOn = data.settings.xpEnabled !== false;
   const done = doneDays(data.habits, data.habitCompletions);
   const series = dailySeries(30, data.xpTransactions, done, data.timeEntries, data.metricLogs);
   const categories = sumTimeByCategory(data.timeEntries, data.categories);
@@ -45,8 +46,8 @@ export function Analytics() {
         </div>
       </section>
 
-      <ChartPanel title="XP per day" subtitle="Last 30 days" wide>
-        <TimeChart data={series.map((day) => ({ date: day.date, value: day.xp }))} kind="bars" unit="XP" sum />
+      <ChartPanel title={xpOn ? 'XP per day' : 'Habits per day'} subtitle="Last 30 days" wide>
+        <TimeChart data={series.map((day) => ({ date: day.date, value: xpOn ? day.xp : day.habits }))} kind="bars" unit={xpOn ? 'XP' : 'done'} sum />
       </ChartPanel>
 
       <ChartPanel title="Active days" subtitle="Darker means more logged">

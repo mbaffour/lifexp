@@ -9,7 +9,7 @@ import { useToast } from '../components/Toast';
 import type { BackupPayload } from '../types';
 import { prettyDate, todayKey } from '../utils/dates';
 
-const TABLES: [keyof BackupPayload, string][] = [['habits', 'Habits'], ['habitCompletions', 'Habit entries'], ['metricDefinitions', 'Metrics'], ['metricLogs', 'Metric entries'], ['timeEntries', 'Time entries'], ['todoItems', 'To-dos'], ['timetableBlocks', 'Timetable'], ['dayNotes', 'Notes'], ['achievements', 'Awards'], ['reports', 'Reports']];
+const TABLES: [keyof BackupPayload, string][] = [['habits', 'Habits'], ['habitCompletions', 'Habit entries'], ['metricDefinitions', 'Metrics'], ['metricLogs', 'Metric entries'], ['timeEntries', 'Time entries'], ['todoItems', 'To-dos'], ['timetableBlocks', 'Timetable'], ['dayNotes', 'Notes'], ['achievements', 'Awards'], ['rewards', 'Rewards'], ['reports', 'Reviews']];
 const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
 
 export function BackupRestore() {

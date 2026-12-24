@@ -3,12 +3,13 @@
  * screen writes the same records and pays the same XP.
  */
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
-import type { Habit, MetricDefinition, MetricLog, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
+import type { Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { unitFor } from './format';
 import { marksOf } from './habits';
 import { isTap, wayOf } from './insights';
 import { focusLeft, type Focus } from './timer';
+import { reflectionId, type Period } from './review';
 import { PRIORITY_XP, dueOf, nextDue } from './todos';
 
 export function toMinutes(time: string) {
@@ -266,3 +267,40 @@ export function quickMetrics(metrics: MetricDefinition[], logs: MetricLog[], lim
 }
 
 export { isTap };
+
+/** What someone wrote about a week, a month or a year. Empty words leave nothing behind. */
+export async function saveReflection(period: Period, text: string) {
+  const id = reflectionId(period);
+  if (!text.trim()) return db.reports.delete(id);
+  await db.reports.put({ id, title: period.label, rangeStart: period.start, rangeEnd: period.end, payload: { text }, createdAt: new Date().toISOString() });
+}
+
+/* ---------- Rewards ---------- */
+export type RewardDraft = Pick<Reward, 'name' | 'cost' | 'icon'>;
+export async function saveReward(draft: RewardDraft, reward?: Reward) {
+  const now = new Date().toISOString();
+  await db.rewards.put({ id: uuid('rw_'), taken: [], createdAt: now, ...reward, ...draft, updatedAt: now });
+}
+/** Pay for a reward. Returns false when there are too few coins, so two quick taps cannot overspend. */
+export async function takeReward(reward: Reward) {
+  return db.transaction('rw', [db.rewards, db.userStats], async () => {
+    const stats = await db.userStats.get('stats'), own = await db.rewards.get(reward.id);
+    if (!stats || !own || stats.coins < own.cost) return false;
+    const now = new Date().toISOString();
+    await db.rewards.put({ ...own, taken: [...own.taken, { at: now, cost: own.cost }], updatedAt: now });
+    await db.userStats.put({ ...stats, coins: stats.coins - own.cost, updatedAt: now });
+    return true;
+  });
+}
+/** Give one back and return its coins. */
+export async function returnReward(reward: Reward, at: string) {
+  await db.transaction('rw', [db.rewards, db.userStats], async () => {
+    const stats = await db.userStats.get('stats'), own = await db.rewards.get(reward.id), one = own?.taken.find((item) => item.at === at);
+    if (!stats || !own || !one) return;
+    const now = new Date().toISOString();
+    await db.rewards.put({ ...own, taken: own.taken.filter((item) => item !== one), updatedAt: now });
+    await db.userStats.put({ ...stats, coins: stats.coins + one.cost, updatedAt: now });
+  });
+}
+/** A reward that was enjoyed stays in the history, hidden. One never taken just goes. */
+export const removeReward = (reward: Reward) => (reward.taken.length ? db.rewards.update(reward.id, { archived: true, updatedAt: new Date().toISOString() }) : db.rewards.delete(reward.id));

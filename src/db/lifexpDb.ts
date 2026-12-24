@@ -22,6 +22,7 @@ import type {
   MetricLog,
   Quest,
   ReportRecord,
+  Reward,
   Routine,
   RoutineLog,
   Settings,
@@ -37,7 +38,7 @@ import { getLevelInfo } from '../utils/gamification';
 import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
 import { tellLocal } from '../utils/timer';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -59,6 +60,7 @@ export class LifeXPDatabase extends Dexie {
   settings!: Table<Settings, string>;
   reports!: Table<ReportRecord, string>;
   dayNotes!: Table<DayNote, string>;
+  rewards!: Table<Reward, string>;
 
   constructor() {
     super('LifeXP');
@@ -100,6 +102,7 @@ export class LifeXPDatabase extends Dexie {
     });
     // Only what is new needs naming. Every other table stays as it is.
     this.version(3).stores({ dayNotes: 'date' });
+    this.version(4).stores({ rewards: 'id' });
   }
 }
 
@@ -177,6 +180,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
       db.todoItems,
       db.timetableBlocks,
       db.dayNotes,
+      db.rewards,
     ],
     async () => {
       await Promise.all([
@@ -194,6 +198,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         db.todoItems.clear(),
         db.timetableBlocks.clear(),
         db.dayNotes.clear(),
+        db.rewards.clear(),
       ]);
 
       await db.categories.bulkPut(categories);
@@ -213,6 +218,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         await db.metricLogs.bulkPut(demo.logs);
         await db.timeEntries.bulkPut(demo.time);
         await db.dayNotes.bulkPut(demo.notes);
+        await db.rewards.bulkPut(demo.rewards);
         // The XP each made-up day would have earned, so its charts and level make sense.
         const days = new Map<string, number>();
         const earn = (at: string, amount: number) => days.set(dateKey(at), (days.get(dateKey(at)) ?? 0) + amount);
@@ -221,7 +227,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         const rows = [...days].map(([day, amount]) => ({ id: uuid('xp_'), sourceType: 'demo_seed', sourceId: 'demo', amount: Math.round(amount), reason: 'Sample day', createdAt: momentOn(day).toISOString() }));
         await db.xpTransactions.bulkPut(rows);
         const totalXP = rows.reduce((sum, row) => sum + row.amount, 0), level = getLevelInfo(totalXP);
-        await db.userStats.put({ ...makeStats(), totalXP, currentLevel: level.level, currentRank: level.currentRank, coins: Math.floor(totalXP / 10) });
+        await db.userStats.put({ ...makeStats(), totalXP, currentLevel: level.level, currentRank: level.currentRank, coins: Math.floor(totalXP / 10) - demo.rewards.reduce((sum, row) => sum + row.taken.reduce((spent, item) => spent + item.cost, 0), 0) });
       }
     },
   );
@@ -281,10 +287,10 @@ export function unlockAchievements(ids: string[]) {
     const names: string[] = [];
     // The sample arrives with its awards already won. Only what the person does themselves is news.
     const sample = (await db.settings.get('settings'))?.demo && !(await db.achievements.filter((row) => Boolean(row.unlockedAt)).count());
-    for (const id of ids) {
+    for (const [index, id] of ids.entries()) {
       const achievement = await db.achievements.get(id);
       if (!achievement || achievement.unlockedAt) continue;
-      await db.achievements.update(id, { unlockedAt: sample ? momentOn(addDaysToKey(todayKey(), -1)).toISOString() : now() });
+      await db.achievements.update(id, { unlockedAt: sample ? momentOn(addDaysToKey(todayKey(), -1 - ((index * 11) % 50))).toISOString() : now() });
       if (achievement.xpReward > 0 && !sample) await addXP(achievement.xpReward, 'achievement', id, `Award: ${achievement.name}`);
       names.push(achievement.name);
     }
@@ -431,6 +437,7 @@ export async function exportAllData(): Promise<BackupPayload> {
     todoItems,
     timetableBlocks,
     dayNotes,
+    rewards,
   ] = await Promise.all([
     db.habits.toArray(),
     db.habitCompletions.toArray(),
@@ -450,6 +457,7 @@ export async function exportAllData(): Promise<BackupPayload> {
     db.todoItems.toArray(),
     db.timetableBlocks.toArray(),
     db.dayNotes.toArray(),
+    db.rewards.toArray(),
   ]);
 
   return {
@@ -474,6 +482,7 @@ export async function exportAllData(): Promise<BackupPayload> {
     todoItems,
     timetableBlocks,
     dayNotes,
+    rewards,
   };
 }
 
@@ -497,6 +506,7 @@ const BACKUP_ARRAY_FIELDS = [
   'userStats',
   'reports',
   'dayNotes',
+  'rewards',
 ] as const satisfies readonly (keyof BackupPayload)[];
 
 /**
@@ -559,13 +569,24 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
     const own = mine.find((item) => item.condition === row.condition && item.name === row.name);
     return own ? [{ ...own, unlockedAt: own.unlockedAt ?? row.unlockedAt }] : [row];
   });
+  // The same reward on both sides was taken as often as the two lists say together.
+  const ownRewards = await db.rewards.toArray();
+  const rewards = (payload.rewards ?? []).map((row) => {
+    const own = ownRewards.find((item) => item.id === row.id || item.name.trim().toLowerCase() === row.name.trim().toLowerCase());
+    return own ? { ...own, taken: [...new Map([...own.taken, ...row.taken].map((item) => [item.at, item])).values()].sort((x, y) => x.at.localeCompare(y.at)) } : row;
+  });
+  const ownReports = new Map((await db.reports.toArray()).map((row) => [row.id, row]));
+  const reports = (payload.reports ?? []).map((row) => {
+    const own = ownReports.get(row.id), mine = String(own?.payload.text ?? ''), theirs = String(row.payload?.text ?? '');
+    return !own ? row : mine.includes(theirs) ? own : { ...own, payload: { ...own.payload, text: [mine, theirs].filter(Boolean).join('\n') } };
+  });
   const to = (id: string) => ids.get(id) ?? id;
   const cat = <T extends { categoryId: string }>(rows: T[] = []) => rows.map((row) => ({ ...row, categoryId: to(row.categoryId) }));
   const notes = new Map((await db.dayNotes.toArray()).map((row) => [row.date, row]));
   // This device keeps its own settings, name and totals. The totals are added up again after the merge.
   const [settings, userProfile, userStats] = await Promise.all([db.settings.toArray(), db.userProfile.toArray(), db.userStats.toArray()]);
   return {
-    ...payload, settings: settings.length ? settings : payload.settings, userProfile: userProfile.length ? userProfile : payload.userProfile, userStats: userStats.length ? userStats : payload.userStats, categories, achievements, habits: cat(habits), metricDefinitions: cat(metricDefinitions), routines: cat(routines),
+    ...payload, rewards, reports, settings: settings.length ? settings : payload.settings, userProfile: userProfile.length ? userProfile : payload.userProfile, userStats: userStats.length ? userStats : payload.userStats, categories, achievements, habits: cat(habits), metricDefinitions: cat(metricDefinitions), routines: cat(routines),
     timeEntries: cat(payload.timeEntries), todoItems: cat(payload.todoItems), timetableBlocks: cat(payload.timetableBlocks),
     habitCompletions: (payload.habitCompletions ?? []).map((row) => ({ ...row, habitId: to(row.habitId) })),
     metricLogs: (payload.metricLogs ?? []).map((row) => ({ ...row, metricId: to(row.metricId), value: scale.has(row.metricId) && typeof row.value === 'number' ? Math.round(row.value * scale.get(row.metricId)! * 10) / 10 : row.value })),
@@ -600,9 +621,11 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
     db.todoItems,
     db.timetableBlocks,
     db.dayNotes,
+    db.rewards,
   ];
 
   await db.transaction('rw', tables, async () => {
+    const spent = async () => (await db.rewards.toArray()).reduce((sum, row) => sum + row.taken.reduce((all, item) => all + item.cost, 0), 0), spentBefore = await spent();
     if (mode === 'merge') payload = await matchByName(payload);
     if (mode === 'replace') {
       await Promise.all(tables.map((table) => table.clear()));
@@ -626,12 +649,13 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
       db.todoItems.bulkPut(payload.todoItems ?? []),
       db.timetableBlocks.bulkPut(payload.timetableBlocks ?? []),
       db.dayNotes.bulkPut(payload.dayNotes ?? []),
+      db.rewards.bulkPut(payload.rewards ?? []),
     ]);
     if (mode === 'merge') {
       const stats = await db.userStats.get('stats') ?? makeStats();
       const totalXP = Math.max(0, (await db.xpTransactions.toArray()).reduce((sum, row) => sum + row.amount, 0));
       const { level, currentRank } = getLevelInfo(totalXP);
-      await db.userStats.put({ ...stats, coins: stats.coins + Math.max(0, Math.floor((totalXP - stats.totalXP) / 10)), totalXP, currentLevel: level, currentRank, updatedAt: now() });
+      await db.userStats.put({ ...stats, coins: Math.max(0, stats.coins + Math.max(0, Math.floor((totalXP - stats.totalXP) / 10)) - Math.max(0, (await spent()) - spentBefore)), totalXP, currentLevel: level, currentRank, updatedAt: now() });
     }
   });
 }
