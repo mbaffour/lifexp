@@ -33,7 +33,7 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
   const [opened] = useState(at);
   const [error, setError] = useState('');
 
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => { ref.current?.showModal(); ref.current?.querySelector<HTMLElement>('[data-focus]')?.focus(); }, []);
 
   const step = weight ? 0.2 : metric.unit === 'hours' ? 0.5 : 1;
   const nudge = (by: number) => setValue((now) => String(Math.max(0, Math.round(((Number(now) || 0) + by * step) * 100) / 100)));
@@ -80,11 +80,11 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
             {['yes', 'no'].map((option) => <button type="button" key={option} aria-pressed={value === option} onClick={() => setValue(option)}>{option === 'yes' ? 'Yes' : 'No'}</button>)}
           </div>
         ) : metric.type === 'text' || metric.type === 'time' ? (
-          <label>{metric.type === 'time' ? 'Time' : 'What happened'}<input autoFocus type={metric.type === 'time' ? 'time' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+          <label>{metric.type === 'time' ? 'Time' : 'What happened'}<input data-focus type={metric.type === 'time' ? 'time' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} /></label>
         ) : (
           <div className="stepper">
             <button type="button" aria-label="Less" onClick={() => nudge(-1)}><Minus size={20} /></button>
-            <label><span className="sr-only">{metric.name} in {metric.unit}</span><input autoFocus={!stool} inputMode="decimal" value={value} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => { setValue(e.target.value); setError(''); }} /><span aria-hidden="true">{unitFor(Number(value), metric.unit)}</span></label>
+            <label><span className="sr-only">{metric.name} in {metric.unit}</span><input data-focus={stool ? undefined : ''} inputMode="decimal" value={value} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => { setValue(e.target.value); setError(''); }} /><span aria-hidden="true">{unitFor(Number(value), metric.unit)}</span></label>
             <button type="button" aria-label="More" onClick={() => nudge(1)}><Plus size={20} /></button>
           </div>
         )}

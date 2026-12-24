@@ -147,7 +147,7 @@ export function AppShell() {
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-title">
-            {isToday ? <p className="topbar-date">{new Date(`${todayKey()}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p> : null}
+            {isToday ? <p className="topbar-date">{new Date(`${todayKey()}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
             <h1>{title}</h1>
           </div>
           <div className="topbar-actions">

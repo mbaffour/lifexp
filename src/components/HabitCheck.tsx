@@ -60,7 +60,7 @@ export function AmountSheet({ habit, count, date = todayKey(), onClose }: { habi
           <p className="note centre">{count ? `${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)} ${date === todayKey() ? 'today' : `on ${longDay(date)}`}. Add more?` : date === todayKey() ? 'How much today?' : `How much on ${longDay(date)}?`}</p>
           <div className="stepper">
             <button type="button" aria-label="Less" onClick={() => nudge(-1)}><Minus size={20} /></button>
-            <label><span className="sr-only">{habit.unit}</span><input autoFocus inputMode="decimal" value={value} onFocus={(e) => e.target.select()} onChange={(e) => { setValue(e.target.value); setError(''); }} /><span aria-hidden="true">{unitFor(Number(value), habit.unit)}</span></label>
+            <label><span className="sr-only">{habit.unit}</span><input data-focus inputMode="decimal" value={value} onFocus={(e) => e.target.select()} onChange={(e) => { setValue(e.target.value); setError(''); }} /><span aria-hidden="true">{unitFor(Number(value), habit.unit)}</span></label>
             <button type="button" aria-label="More" onClick={() => nudge(1)}><Plus size={20} /></button>
           </div>
           {error ? <p className="form-error" role="alert">{error}</p> : null}

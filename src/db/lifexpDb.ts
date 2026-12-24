@@ -35,7 +35,7 @@ import type {
 } from '../types';
 import { getLevelInfo } from '../utils/gamification';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -131,6 +131,18 @@ export async function ensureBootstrap() {
 /** What someone chose in the setup. Metrics they left out are kept hidden, ready to show later. */
 export interface StartPicks { habits: Habit[]; metrics: string[] }
 
+/**
+ * What this browser remembers outside the database: levels and awards already celebrated, a running
+ * timer, the last welcome back. It belongs to the old records, so it goes when they do.
+ */
+export function forgetLocalState() {
+  try {
+    Object.keys(localStorage).filter((key) => key.startsWith('lifexp.')).forEach((key) => localStorage.removeItem(key));
+  } catch {
+    /* storage blocked: there is nothing to forget */
+  }
+}
+
 export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = makeCategories(), picks?: StartPicks) {
   const metrics = makeMetricDefinitions(categories).map((metric) => ({ ...metric, archived: mode === 'fresh' && Boolean(picks) && !picks?.metrics.includes(metric.name) }));
   const routines = makeRoutines(categories);
@@ -140,6 +152,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
   const todoItems = demo ? makeTodoItems(categories) : [];
   const timetableBlocks = demo ? makeTimetableBlocks(categories, todoItems) : [];
   const settings = { ...makeSettings(true), demo: Boolean(demo) };
+  forgetLocalState();
 
   await db.transaction(
     'rw',
@@ -551,6 +564,7 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
 }
 
 export async function importBackup(payload: BackupPayload, mode: 'merge' | 'replace') {
+  if (mode === 'replace') forgetLocalState();
   validateBackupPayload(payload);
 
   const tables = [

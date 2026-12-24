@@ -10,7 +10,7 @@ import { lastDayBefore } from '../utils/day';
 import { plural } from '../utils/format';
 import { useToast } from './Toast';
 
-const SEEN = 'lifexp-back-seen';
+const SEEN = 'lifexp.backSeen.v1';
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
 /** At most one message at the top of Today: welcome back after a gap, or time for a backup. */

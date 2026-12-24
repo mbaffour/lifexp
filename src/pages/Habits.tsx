@@ -75,9 +75,9 @@ export function Habits() {
   return (
     <main className="page">
       <section className="summary-strip">
-        <div><span>Done today</span><strong>{doneToday}<small> of {dueToday}</small></strong></div>
+        {active.length ? <><div><span>Done today</span><strong>{doneToday}<small> of {dueToday}</small></strong></div>
         <div><span>Strongest habit</span><strong>{strongest}<small>%</small></strong></div>
-        <div><span>Done in 30 days</span><strong>{avgRate === undefined ? 'New' : <>{avgRate}<small>%</small></>}</strong></div>
+        <div><span>Done in 30 days</span><strong>{avgRate === undefined ? 'New' : <>{avgRate}<small>%</small></>}</strong></div></> : null}
         <button className="btn primary" onClick={() => setForm(form === 'new' ? null : 'new')} aria-expanded={form === 'new'}><Plus size={16} /> New habit</button>
       </section>
 
@@ -90,7 +90,7 @@ export function Habits() {
         </section>
       ) : null}
 
-      <section className="card">
+      {visible.length || !quits.length ? <section className="card">
         <div className="toolbar">
           <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search habits" aria-label="Search habits" /></label>
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="all">All categories</option>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select>
@@ -109,7 +109,7 @@ export function Habits() {
                   <small>{[scheduleLabel(habit), habit.targetCount > 1 || habit.unit !== 'times' ? targetLabel(habit.targetCount, habit.unit) : '', times ? `${doneInWeek(days, today, ctx)} of ${times} this week` : '', mark?.skipped ? 'Skipped today' : !due && !paused ? 'Not due today' : ''].filter(Boolean).join(' · ')}</small>
                   {isQuit(habit) ? null : (
                     <span className="habit-meta">
-                      <span className={`streak-mini ${streak.current ? 'lit' : ''}`}><Flame size={13} /> {streakLabel(streak)} <i>best {streak.best}</i></span>
+                      {streak.best ? <span className={`streak-mini ${streak.current ? 'lit' : ''}`}><Flame size={13} /> {streakLabel(streak)} <i>best {streak.best}</i></span> : null}
                       <span className="dots7" role="img" aria-label={`${plural(week.filter((day) => days.get(day)?.done).length, 'day')} done in the last 7`}>
                         {week.map((day) => { const past = days.get(day); return <i key={day} className={past?.done ? 'on' : past?.skipped || ctx.off.has(day) ? 'skip' : past?.count ? 'some' : ''} title={longDay(day)} />; })}
                       </span>
@@ -140,7 +140,7 @@ export function Habits() {
           })}
         </ul>
         {!rows.length ? <div className="empty"><p>{visible.length ? 'No habits match. Try another filter.' : 'No habits yet. Start with one small one.'}</p></div> : null}
-      </section>
+      </section> : null}
 
       {archived.length ? (
         <details className="card hidden-metrics"><summary>Archived habits ({archived.length})</summary>

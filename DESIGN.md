@@ -13,6 +13,7 @@ turned off in Settings.
 | `--xp` / `--xp-soft` / `--xp-ink` | XP rewards: the `+40 XP` chips, claim buttons, unlocked awards. |
 | `--streak` / `--streak-soft` | The daily streak and per-habit streaks. |
 | `--steel` | Streak freezes. |
+| `--streak-ink`, `--danger-ink`, `--steel-ink`, `--xp-ink` | The same colours for small text, which needs 4.5:1. |
 | `--success` | Done: checks, finished quests. |
 | `--danger` | Destructive actions and overdue dates. |
 | `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--surface-raised` | Page, cards, inputs and chips, tracks, menus and toasts. |
@@ -44,7 +45,7 @@ Everything is derived from the logs, so it cannot drift and restores with a back
   look: no XP. A stage reached again after a break is celebrated again.
 - **Closest reward:** `nextUp` picks the one locked award or mastery tier with the
   highest share done. Today and Progress show only that one.
-- **Habit streaks:** today never breaks one, and a skipped day neither adds nor breaks.
+- **Habit streaks:** today never breaks one, and a skipped day or time off neither adds nor breaks. Weekly habits count in weeks.
 - **Daily quests:** three per day, chosen by a date seed from a pool, one per
   kind of work where possible. Claiming one writes an XP transaction keyed
   `date:quest`, so it pays once and Undo reverses it. Finishing all three
@@ -54,6 +55,18 @@ Everything is derived from the logs, so it cannot drift and restores with a back
 - **Mastery:** six tracks with bronze, silver, gold and platinum tiers. No extra XP.
 - **Celebrations:** level-ups, new awards and new tiers merge into one card per
   moment. What was already shown is kept in `localStorage` (`lifexp.seen.v1`).
+
+## Habits (`src/utils/habits.ts`)
+
+Checked by `node tools/test-habits.mjs`.
+
+- **Ask only when due.** `isDue` decides. A habit that is not due can still be done.
+- **Strength beside streak.** It dips on a miss and never resets. Totals never go down.
+- **Each record keeps its own target,** so changing a habit does not rewrite the past. Old records without one count as done.
+- **Habits to break** count days since. A slip starts the count again, takes no XP, keeps the best run, and is never called a failure.
+- **Coming back** gets one card: time off, fill in days, or carry on. It counts the days and says nothing is lost.
+- **The day starts at the hour in Settings** (4 AM at first), so a log at 1 AM belongs to the evening before.
+- Sheets put the focus on the field marked `data-focus`, so typing and Enter is enough.
 
 ## Metrics and their analytics (`src/utils/insights.ts`)
 

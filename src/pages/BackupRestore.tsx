@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, FileSpreadsheet, Trash2, Upload } from 'lucide-react';
-import { db, exportAllData, importBackup, validateBackupPayload } from '../db/lifexpDb';
+import { db, exportAllData, forgetLocalState, importBackup, validateBackupPayload } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { ImportCard } from '../components/ImportCard';
 import { backUpNow, downloadBackup, keepStorage } from '../utils/backup';
@@ -86,6 +86,7 @@ export function BackupRestore() {
     const phrase = window.prompt('This deletes everything LifeXP has saved in this browser. Type DELETE to go ahead.');
     if (phrase?.trim().toUpperCase() !== 'DELETE') return toast('Nothing was deleted.', 'info');
     await db.delete();
+    forgetLocalState();
     window.location.reload();
   };
 

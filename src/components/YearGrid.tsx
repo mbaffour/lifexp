@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { longDay, todayKey } from '../utils/dates';
+import { plural } from '../utils/format';
 import { amount, type Subject } from '../utils/insights';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -30,7 +31,7 @@ export function YearGrid({ subject }: { subject: Subject }) {
           <button className="icon-btn" aria-label="Year after" disabled={year >= thisYear} onClick={() => { setYear(year + 1); setAt(null); }}><ChevronRight size={18} /></button>
         </span>
       </header>
-      <div className="year-read" aria-live="polite">{at ? <><span>{longDay(at)}: <b>{say(at)}</b></span><Link to={`/app/day/${at}`}>Open day</Link></> : <span>{subject.way === 'done' ? `${[...values.values()].filter(Boolean).length} days done` : `${values.size} ${values.size === 1 ? 'day' : 'days'} logged`}. Tap a day to read it.</span>}</div>
+      <div className="year-read" aria-live="polite">{at ? <><span>{longDay(at)}: <b>{say(at)}</b></span><Link to={`/app/day/${at}`}>Open day</Link></> : <span>{subject.way === 'done' ? `${[...values.values()].filter(Boolean).length} days done`  : subject.quit ? plural([...values.values()].reduce((sum, n) => sum + n, 0), 'slip') : `${plural(values.size, 'day')} logged`}. Tap a day to read it.</span>}</div>
       <div className="year-grid" style={{ '--tone': subject.color } as React.CSSProperties} data-picked={value}>
         {MONTHS.map((name, month) => (
           <div key={name} role="group" aria-label={name}>

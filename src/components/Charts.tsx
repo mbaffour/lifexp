@@ -3,14 +3,14 @@ import { format, parseISO } from 'date-fns';
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { axisTick } from '../utils/chart';
 import type { DailySeriesPoint } from '../utils/analytics';
-import { plural } from '../utils/format';
+import { plural, unitFor } from '../utils/format';
 
 export type Point = { date: string; value: number; smooth?: number };
 const shortDate = (key: string) => format(parseISO(key), 'MMM d');
 const longDate = (key: string) => format(parseISO(key), 'EEE, MMM d');
 const number = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 // "8 h" and "120 XP", but "7/10".
-const withUnit = (value: number, unit: string) => `${number(value)}${unit && !/^[/%]/.test(unit) ? ' ' : ''}${unit}`;
+const withUnit = (value: number, unit: string) => `${number(value)}${unit && !/^[/%]/.test(unit) ? ' ' : ''}${unitFor(value, unit)}`;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The figure above a chart. Pointing at the chart changes it, so a value is always read in the same place. */
@@ -41,7 +41,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   const latest = data[data.length - 1];
   const change = fit && data.length > 1 ? latest.value - data[0].value : 0;
   const resting = sum
-    ? { label: 'Total', value: withUnit(total, unit), note: `${number(mean)} a day` }
+    ? { label: 'Total', value: withUnit(total, unit), note: mean && mean < 0.1 ? `Over ${data.length} days` : `${number(mean)} a day` }
     : { label: `Latest, ${shortDate(latest.date)}`, value: withUnit(latest.value, unit), note: change ? `${change > 0 ? 'up' : 'down'} ${number(Math.abs(change))} since ${shortDate(data[0].date)}` : undefined };
   const pick = (state: { activeTooltipIndex?: number | string | null }) => {
     const index = Number(state.activeTooltipIndex ?? NaN);
@@ -57,7 +57,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
           <YAxis tick={axisTick} tickLine={false} axisLine={false} width={50} domain={fit ? [(low: number) => Math.floor(Math.min(low, goal ?? low)), (high: number) => Math.ceil(Math.max(high, goal ?? high))] : [0, 'auto']} allowDecimals={fit} tickCount={4} />
           <Tooltip content={<Tip unit={unit} />} cursor={kind === 'bars' ? { fill: 'var(--surface-3)', opacity: 0.6 } : { stroke: 'var(--text-3)', strokeWidth: 1 }} isAnimationActive={false} />
           {goal !== undefined ? <ReferenceLine y={goal} ifOverflow="extendDomain" stroke="var(--success)" strokeWidth={1.5} strokeDasharray="2 4" label={{ value: `${goalName} ${number(goal)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
-          {average && !dots && data.length > 2 && mean > 0 ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
+          {average && !dots && data.length > 2 && mean >= 0.05 ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {kind === 'bars'
             ? <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={!calm()} animationDuration={450} animationEasing="ease-out" />
             : dots

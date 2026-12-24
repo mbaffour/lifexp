@@ -279,7 +279,7 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
     return [
       { label: 'Days since', value: String(quit.days), note: quit.next ? `Next: ${milestoneName(quit.next)}` : 'Past every milestone' },
       { label: 'Best run', value: `${quit.best} ${unitFor(quit.best, 'days')}`, note: quit.days && quit.days === quit.best ? 'This one' : undefined },
-      { label: 'Slips', value: String(slips), note: before === undefined ? 'In this range' : `${round(before * range)} in the period before` },
+      { label: 'Slips', value: String(slips), note: before === undefined ? 'In this range' : `${Math.round(before * earlier.length)} in the period before` },
       ...(quit.saved ? [{ label: 'Saved', value: quit.saved.toLocaleString(undefined, { maximumFractionDigits: 2 }), note: `Over ${quit.clean} days without` }] : []),
       ...(time ? [{ label: 'Hardest time', value: time.name, note: time.note }] : []),
     ];
