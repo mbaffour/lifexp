@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import type { Achievement, Settings } from '../types';
 import type { Progress } from '../hooks/useProgress';
 import { FLAMES, reachedTierIds, TIERS } from '../utils/progression';
@@ -129,9 +128,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
   }, [level, flameIndex, tierIds, unlocked, progress, settings.soundEnabled, settings.xpEnabled]);
 
   return (
-    <AnimatePresence>
-      {moment ? <CelebrationCard key={moment.title} moment={moment} confetti={settings.confettiEnabled} onClose={() => setMoment(null)} /> : null}
-    </AnimatePresence>
+    moment ? <CelebrationCard key={moment.title} moment={moment} confetti={settings.confettiEnabled} onClose={() => setMoment(null)} /> : null
   );
 }
 
@@ -157,16 +154,12 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
   }, [onClose]);
 
   return (
-    <motion.div className="celebrate-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }} onClick={onClose}>
-      <motion.div
+    <div className="celebrate-backdrop" onClick={onClose}>
+      <div
         className="celebrate-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="celebrate-title"
-        initial={{ opacity: 0, y: 24, scale: 0.94 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: 0.97, transition: { duration: 0.15 } }}
-        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="celebrate-art">
@@ -178,17 +171,17 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
             </div>
           ) : null}
           {moment.kind === 'level' && moment.level ? (
-            <motion.div initial={{ rotate: -8, scale: 0.6 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
+            <div className="pop">
               <RankCrest level={moment.level} size={136} spin />
-            </motion.div>
+            </div>
           ) : moment.flame ? (
-            <motion.span className={`flame flame-xl lit flame-${moment.flame.id}`} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
+            <span className={`pop flame flame-xl lit flame-${moment.flame.id}`}>
               <FlameMark stage={moment.flame.index} size={60} />
-            </motion.span>
+            </span>
           ) : (
-            <motion.span className={`medal medal-art tone-${moment.tier ?? 2}`} style={{ backgroundImage: `url(${medalArt(moment.tier ?? 2)})` }} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>
+            <span className={`pop medal medal-art tone-${moment.tier ?? 2}`} style={{ backgroundImage: `url(${medalArt(moment.tier ?? 2)})` }}>
               <Icon name={moment.icon ?? 'Award'} size={46} />
-            </motion.span>
+            </span>
           )}
         </div>
         <p className="eyebrow">{moment.kind === 'level' ? 'Level up' : moment.kind === 'award' ? 'Award unlocked' : moment.kind === 'flame' ? 'Your flame grew' : 'Mastery'}</p>
@@ -201,7 +194,7 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
           </ul>
         ) : null}
         <button ref={button} className="btn primary block" onClick={onClose}>Keep going</button>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }

@@ -1,11 +1,17 @@
+import { useState } from 'react';
+import { Download, Plus } from 'lucide-react';
+import { CategorySheet } from '../components/CategorySheet';
 import { useToast } from '../components/Toast';
 import { changeWeightUnit } from '../utils/actions';
+import { plural } from '../utils/format';
+import { install, isApple, isInstalled, useInstallOffer } from '../utils/install';
 import { prettyClock } from '../utils/dates';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
-import type { Settings as SettingsRecord, ThemeName, WeekStart, WeightUnit } from '../types';
+import type { Category, Settings as SettingsRecord, ThemeName, WeekStart, WeightUnit } from '../types';
 
 const themes: { id: ThemeName; label: string; bg: string; fg: string }[] = [
+  { id: 'system', label: 'Match device', bg: 'linear-gradient(90deg, #f6f6f8 50%, #0e0e11 50%)', fg: 'linear-gradient(90deg, #ffffff 50%, #1a1a1f 50%)' },
   { id: 'light', label: 'Light', bg: '#f6f6f8', fg: '#ffffff' },
   { id: 'dark', label: 'Dark', bg: '#0e0e11', fg: '#1a1a1f' },
   { id: 'minimal', label: 'Paper', bg: '#fafaf9', fg: '#ffffff' },
@@ -18,9 +24,10 @@ const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48
 
 export function Settings() {
   const data = useLifeData();
-  const toast = useToast();
+  const toast = useToast(), offer = useInstallOffer(), [editing, setEditing] = useState<Category | 'new' | null>(null);
   if (!data?.settings || !data.profile) return null;
 
+  const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
   const updateSetting = async <K extends keyof SettingsRecord>(key: K, value: SettingsRecord[K]) => {
     await db.settings.update('settings', { [key]: value } as Partial<SettingsRecord>);
     // App applies the theme and accent to the page whenever settings change.
@@ -35,8 +42,7 @@ export function Settings() {
       <section className="card">
         <header className="card-head"><h2>Profile</h2></header>
         <div className="settings-stack two">
-          <label>Display name<input value={data.profile.displayName} onChange={(e) => updateProfile('displayName', e.target.value)} /></label>
-          <label>Avatar<input value={data.profile.avatar} onChange={(e) => updateProfile('avatar', e.target.value)} maxLength={4} /></label>
+          <label>Your name<input value={data.profile.displayName === 'Life Adventurer' ? '' : data.profile.displayName} placeholder="Your first name" autoComplete="given-name" onChange={(e) => updateProfile('displayName', e.target.value || 'Life Adventurer')} /></label>
         </div>
       </section>
 
@@ -60,6 +66,14 @@ export function Settings() {
         </div>
       </section>
 
+      {isInstalled() ? null : (
+        <section className="card">
+          <header className="card-head"><h2>Put it on your home screen</h2></header>
+          <p className="note">{offer ? 'It opens like any other app, full screen, and works offline.' : isApple() ? 'In Safari, tap Share, then Add to Home Screen. It opens full screen and works offline.' : 'In your browser menu, choose Install or Add to Home screen. It opens full screen and works offline.'}</p>
+          {offer ? <button className="btn" onClick={async () => { if (await install()) toast('LifeXP is on your home screen.'); }}><Download size={16} /> Install LifeXP</button> : null}
+        </section>
+      )}
+
       <section className="card">
         <header className="card-head"><h2>Game and feedback</h2></header>
         <div className="toggle-list">
@@ -81,14 +95,14 @@ export function Settings() {
       </section>
 
       <section className="card">
-        <header className="card-head"><h2>Categories</h2><span className="count">{data.categories.length}</span></header>
+        <header className="card-head"><h2>Categories</h2><span className="count">{data.categories.length}</span><button className="btn small" onClick={() => setEditing('new')}><Plus size={15} /> New category</button></header>
         <div className="category-manager">
           {data.categories.map((category) => (
-            <article key={category.id}>
+            <button key={category.id} aria-label={`Edit ${category.name}`} onClick={() => setEditing(category)}>
               <span className="color-dot" style={{ background: category.color }} />
               <strong>{category.name}</strong>
-              <small>{category.description}</small>
-            </article>
+              <small>{uses(category.id) ? plural(uses(category.id), 'item') : 'Not used yet'}</small>
+            </button>
           ))}
         </div>
       </section>
@@ -96,9 +110,10 @@ export function Settings() {
       <section className="card">
         <div className="privacy-note">
           <strong>Privacy note</strong>
-          <p>LifeXP has no remote backend and no real login. Your profile name, avatar, habits, timers, body metrics, reports, and backups stay in this browser unless you intentionally export them.</p>
+          <p>LifeXP has no remote backend and no real login. Your name, habits, timers, body metrics, reports, and backups stay in this browser unless you intentionally export them.</p>
         </div>
       </section>
+      {editing ? <CategorySheet category={editing === 'new' ? undefined : editing} all={data.categories} uses={editing === 'new' ? 0 : uses(editing.id)} onClose={() => setEditing(null)} /> : null}
     </main>
   );
 }

@@ -1,0 +1,102 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CornerDownLeft, RotateCcw, Search } from 'lucide-react';
+import type { useLifeData } from '../hooks/useLifeData';
+import type { Habit, MetricDefinition } from '../types';
+import { uuid } from '../db/lifexpDb';
+import { logHabit, logMetric, quickMetrics, saveDayNote, saveTodo } from '../utils/actions';
+import { todayKey } from '../utils/dates';
+import { unitFor } from '../utils/format';
+import { allMarks, contextOf, quitInfo } from '../utils/habits';
+import { amount } from '../utils/insights';
+import { quickList, type Place, type Quick } from '../utils/quick';
+import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
+import { dayWord, plainCategory } from '../utils/todos';
+import { SlipSheet } from './HabitCheck';
+import { Icon } from './Icon';
+import { LogSheet } from './LogSheet';
+import { useToast } from './Toast';
+
+type Next = { kind: 'slip'; habit: Habit } | { kind: 'open'; metric: MetricDefinition };
+
+/** One box for everything: log, tick, plan, time, write or go somewhere, by typing it. */
+export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<ReturnType<typeof useLifeData>>; places: Place[]; onUndo: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null), toast = useToast(), navigate = useNavigate(), today = todayKey();
+  const [text, setText] = useState(''), [at, setAt] = useState(0), [next, setNext] = useState<Next | null>(null);
+  useEffect(() => { ref.current?.showModal(); ref.current?.querySelector('input')?.focus(); }, []);
+  const marks = useMemo(() => allMarks(data.habits, data.habitCompletions), [data.habits, data.habitCompletions]);
+  const list = quickList(text, { habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
+  const here = Math.min(at, list.length - 1);
+  useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [here]);
+
+  const busy = useRef(false);
+  const run = async (item: Quick) => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await act(item); } finally { busy.current = false; }
+  };
+  const act = async (item: Quick) => {
+    if (item.kind === 'slip' || item.kind === 'open') return setNext(item);
+    const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, item.kind === 'habit' || item.kind === 'log' ? 'logged' : 'success');
+    const category = (title: string) => data.timeEntries.find((entry) => entry.title.toLowerCase() === title.toLowerCase())?.categoryId ?? plainCategory(data.categories);
+    if (item.kind === 'go') navigate(item.to);
+    else if (item.kind === 'habit') {
+      const result = await logHabit(item.habit, { count: item.count });
+      say(result.done ? `${item.habit.name} done.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}.`, result.xp);
+    } else if (item.kind === 'log') {
+      const xp = await logMetric(item.metric, { value: item.value });
+      say(`${item.metric.name} logged: ${typeof item.value === 'number' ? amount(item.value, item.metric.unit) : item.value ? 'yes' : 'no'}.`, xp);
+    } else if (item.kind === 'note') {
+      const old = data.dayNotes.find((note) => note.date === today)?.text;
+      await saveDayNote(today, { text: old ? `${old}\n${item.text}` : item.text });
+      say("Added to today's note.");
+    } else if (item.kind === 'todo') {
+      const { todo } = item, due = todo.due ?? today;
+      await saveTodo({ title: todo.title, description: '', checklist: [], due, repeat: todo.repeat, priority: todo.priority ?? 'normal', categoryId: plainCategory(data.categories, todo.title, data.todoItems) });
+      say(`${todo.title} added for ${dayWord(due, today).replace(/^(Today|Tomorrow)$/, (word) => word.toLowerCase())}.`);
+    } else {
+      if (getStopwatch() || getFocus()) return toast('A timer is already running. Stop it first.', 'warning');
+      const now = clockNow(), start = new Date(now).toISOString();
+      if (item.kind === 'timer') setStopwatch({ id: uuid('time_'), title: item.name, categoryId: category(item.name), start, elapsed: 0, running: true, mode: 'stopwatch' });
+      else setFocus({ id: uuid('time_'), title: item.name || 'Deep focus', categoryId: category(item.name), minutes: item.minutes, breakMinutes: 5, phase: 'focus', startedAt: start, endAt: now + item.minutes * 60000, left: item.minutes * 60 });
+      say(item.kind === 'timer' ? `Timer started for ${item.name}.` : `Focus started. ${item.minutes} min.`);
+    }
+    ref.current?.close();
+  };
+  const submit = (event: FormEvent) => { event.preventDefault(); if (list[here]) void run(list[here]); };
+  const keys = (event: KeyboardEvent) => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!step || !list.length) return;
+    event.preventDefault();
+    setAt((here + step + list.length) % list.length);
+  };
+
+  if (next?.kind === 'open') return <LogSheet metric={next.metric} last={data.metricLogs.find((log) => log.metricId === next.metric.id)} onClose={onClose} />;
+  if (next?.kind === 'slip') return <SlipSheet habit={next.habit} best={quitInfo(next.habit, marks.get(next.habit.id) ?? new Map(), today).best} onClose={onClose} />;
+  return (
+    <dialog ref={ref} className="quick-box" aria-label="Quick add" onClose={onClose} onClick={(event) => event.target === ref.current && ref.current?.close()}>
+      <form onSubmit={submit}>
+        <div className="quick-top">
+          <Search size={18} />
+          <input role="combobox" aria-expanded="true" aria-controls="quick-list" aria-activedescendant={list[here] ? `quick-${here}` : undefined} aria-label="Log, plan or find anything" placeholder="Weight 181, or buy milk" value={text} autoComplete="off" autoCapitalize="none" enterKeyHint="go" onChange={(e) => { setText(e.target.value); setAt(0); }} onKeyDown={keys} />
+          <button type="button" className="btn small ghost" onClick={() => ref.current?.close()}>Close</button>
+        </div>
+        <ul id="quick-list" role="listbox" aria-label="What to do">
+          {list.map((item, i) => (
+            <li key={item.id} id={`quick-${i}`} role="option" aria-selected={i === here} className={i === here ? 'on' : ''} onPointerMove={() => i !== here && setAt(i)} onClick={() => void run(item)}>
+              <span className="row-icon" style={item.color ? { color: item.color } : undefined}><Icon name={item.icon} size={18} /></span>
+              <span className="row-main"><strong>{item.title}</strong><small>{item.hint}</small></span>
+              {i === here ? <CornerDownLeft size={15} className="faint" /> : null}
+            </li>
+          ))}
+        </ul>
+        {text ? null : (
+          <footer>
+            <button type="button" className="btn small ghost" onClick={() => { ref.current?.close(); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
+            <small>Try “2 cups of water”, “focus 25” or “note slept badly”.</small>
+          </footer>
+        )}
+      </form>
+    </dialog>
+  );
+}

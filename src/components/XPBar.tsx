@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { getLevelInfo } from '../utils/gamification';
 
 export function XPBar({ totalXP, compact = false }: { totalXP: number; compact?: boolean }) {
@@ -11,12 +10,7 @@ export function XPBar({ totalXP, compact = false }: { totalXP: number; compact?:
         <span>{toNext.toLocaleString()} to level {level.level + 1}</span>
       </div>
       <div className="xp-track">
-        <motion.div
-          className="xp-fill"
-          initial={{ width: 0 }}
-          animate={{ width: `${level.progress}%` }}
-          transition={{ type: 'spring', stiffness: 90, damping: 18 }}
-        />
+        <div className="xp-fill" style={{ width: `${level.progress}%` }} />
       </div>
       {!compact ? (
         <div className="xp-meta faint">

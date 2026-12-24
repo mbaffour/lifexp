@@ -15,8 +15,8 @@ const withUnit = (value: number, unit: string) => `${number(value)}${unit && !/^
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The figure above a chart. Pointing at the chart changes it, so a value is always read in the same place. */
-function Readout({ label, value, note }: { label: string; value: string; note?: string }) {
-  return <div className="readout"><span>{label}</span><p><b>{value}</b>{note ? <small>{note}</small> : null}</p></div>;
+function Readout({ label, value, note, dashed }: { label: string; value: string; note?: string; dashed?: boolean }) {
+  return <div className="readout"><span>{label}</span><p><b>{value}</b>{note ? <small>{dashed ? <i /> : null}{note}</small> : null}</p></div>;
 }
 
 function Tip({ active, payload, unit, name }: Partial<TooltipContentProps> & { unit: string; name: (key: string) => string }) {
@@ -38,17 +38,19 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   if (!data.length) return null;
   const total = data.reduce((acc, point) => acc + point.value, 0);
   const mean = total / data.length;
+  const line = average && data.length > 2 && mean >= 0.05;
   const dots = data.some((point) => point.smooth !== undefined);
   const picked = at === null ? undefined : data[at];
   const latest = data[data.length - 1];
   const change = fit && data.length > 1 ? latest.value - data[0].value : 0;
   const resting = sum
-    ? { label: 'Total', value: withUnit(total, unit), note: mean && mean < 0.1 ? `Over ${data.length} days` : `${number(mean)} a ${monthly ? 'month' : 'day'}` }
+    ? { label: 'Total', value: withUnit(total, unit), note: mean && mean < 0.1 ? `Over ${data.length} days` : `${number(mean)} a ${monthly ? 'month' : 'day'}`, dashed: line && mean >= 0.1 }
     : { label: `Latest, ${shortDate(latest.date)}`, value: withUnit(latest.value, unit), note: change ? `${change > 0 ? 'up' : 'down'} ${number(Math.abs(change))} since ${shortDate(data[0].date)}` : undefined };
   const pick = (state: { activeTooltipIndex?: number | string | null }) => {
     const index = Number(state.activeTooltipIndex ?? NaN);
     setAt(Number.isInteger(index) && data[index] ? index : null);
   };
+  if (sum && !total) return <div className="empty-state">Nothing to draw yet. It fills in as you log.</div>;
   return (
     <div className="time-chart">
       <Readout {...(picked ? { label: long(picked.date), value: withUnit(picked.value, unit) } : resting)} />
@@ -59,7 +61,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
           <YAxis tick={axisTick} tickLine={false} axisLine={false} width={50} domain={fit ? [(low: number) => Math.floor(Math.min(low, goal ?? low)), (high: number) => Math.ceil(Math.max(high, goal ?? high))] : [0, 'auto']} allowDecimals={fit} tickCount={4} />
           <Tooltip content={<Tip unit={unit} name={long} />} cursor={kind === 'bars' ? { fill: 'var(--surface-3)', opacity: 0.6 } : { stroke: 'var(--text-3)', strokeWidth: 1 }} isAnimationActive={false} />
           {goal !== undefined ? <ReferenceLine y={goal} ifOverflow="extendDomain" stroke="var(--success)" strokeWidth={1.5} strokeDasharray="2 4" label={{ value: `${goalName} ${number(goal)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
-          {average && !dots && data.length > 2 && mean >= 0.05 ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
+          {line && !dots ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={sum ? undefined : { value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {kind === 'bars'
             ? <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={!calm()} animationDuration={450} animationEasing="ease-out" />
             : dots

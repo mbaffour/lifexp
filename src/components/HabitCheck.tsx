@@ -29,7 +29,7 @@ export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }:
       return toast(`${habit.name} unticked.`, 'info');
     }
     const result = await logHabit(habit, { date, count: many ? 1 : undefined });
-    if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`);
+    if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
   };
   const say = done ? `${habit.name}, done. ${many ? 'Change it' : 'Untick'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one'}` : `Complete ${habit.name}`;
   return (
@@ -53,7 +53,7 @@ export function AmountSheet({ habit, count, date = todayKey(), onClose }: { habi
     const amount = Number(value.replace(',', '.'));
     if (!(amount > 0)) { setError('Enter a number above 0.'); return false; }
     const result = await logHabit(habit, { date, count: amount });
-    toast(result.xp ? `${habit.name} done. +${result.xp} XP` : result.done ? `${habit.name} done.` : `${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.`);
+    toast(result.xp ? `${habit.name} done. +${result.xp} XP` : result.done ? `${habit.name} done.` : `${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.`, 'logged');
   };
   return (
     <Sheet title={habit.name} icon={<Icon name={habit.icon} size={20} style={{ color: habit.color }} />} onClose={onClose} onSubmit={save}>

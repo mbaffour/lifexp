@@ -51,7 +51,7 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
       toast(`${metric.name} updated.`);
     } else {
       const xp = await logMetric(metric, draft);
-      toast(xp ? `${metric.name} logged. +${xp} XP` : dayOf(when) === todayKey() ? `${metric.name} logged.` : `${metric.name} logged for ${format(new Date(`${dayOf(when)}T12:00:00`), 'MMM d')}.`);
+      toast(xp ? `${metric.name} logged. +${xp} XP` : dayOf(when) === todayKey() ? `${metric.name} logged.` : `${metric.name} logged for ${format(new Date(`${dayOf(when)}T12:00:00`), 'MMM d')}.`, 'logged');
     }
     ref.current?.close();
   };

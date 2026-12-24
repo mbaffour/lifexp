@@ -2,13 +2,14 @@
  * The logging actions shared by Today, Habits and Planner, so a check on any
  * screen writes the same records and pays the same XP.
  */
+import type { Table } from 'dexie';
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
-import type { Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
+import type { Category, Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { unitFor } from './format';
 import { marksOf } from './habits';
 import { isTap, wayOf } from './insights';
-import { focusLeft, type Focus } from './timer';
+import { focusLeft, getFocus, getStopwatch, setFocus, setStopwatch, type Focus } from './timer';
 import { reflectionId, type Period } from './review';
 import { PRIORITY_XP, dueOf, nextDue } from './todos';
 
@@ -304,3 +305,20 @@ export async function returnReward(reward: Reward, at: string) {
 }
 /** A reward that was enjoyed stays in the history, hidden. One never taken just goes. */
 export const removeReward = (reward: Reward) => (reward.taken.length ? db.rewards.update(reward.id, { archived: true, updatedAt: new Date().toISOString() }) : db.rewards.delete(reward.id));
+
+/* Categories */
+const FILED = [db.habits, db.metricDefinitions, db.routines, db.timeEntries, db.todoItems, db.timetableBlocks] as Table<{ categoryId: string }, string>[];
+export async function saveCategory(draft: Pick<Category, 'name' | 'color'>, category?: Category) {
+  const now = new Date().toISOString();
+  await db.categories.put(category ? { ...category, ...draft, updatedAt: now } : { id: uuid('cat_'), description: '', icon: 'Circle', xpMultiplier: 1, createdAt: now, updatedAt: now, ...draft });
+}
+/** Nothing is lost with a category: what was filed under it moves to another. */
+export async function removeCategory(category: Category, to: string) {
+  await db.transaction('rw', [db.categories, ...FILED], async () => {
+    for (const table of FILED) await table.filter((row) => row.categoryId === category.id).modify({ categoryId: to });
+    await db.categories.delete(category.id);
+  });
+  const watch = getStopwatch(), focus = getFocus();
+  if (watch?.categoryId === category.id) setStopwatch({ ...watch, categoryId: to });
+  if (focus?.categoryId === category.id) setFocus({ ...focus, categoryId: to });
+}

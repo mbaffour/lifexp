@@ -1,10 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { undoLastAction } from '../db/lifexpDb';
 import { CheckCircle2, Info, TriangleAlert } from 'lucide-react';
 
-type ToastType = 'success' | 'info' | 'warning';
-type Toast = { id: string; message: string; type: ToastType; xp?: number };
+/** `logged` is a success that can be taken back from the message itself. */
+type ToastType = 'success' | 'logged' | 'info' | 'warning';
+type Toast = { id: string; message: string; type: ToastType; at: number; xp?: number; leaving?: boolean };
 
 const ToastContext = createContext<(message: string, type?: ToastType) => void>(() => undefined);
 
@@ -19,36 +20,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const push = useCallback((raw: string, type: ToastType = 'success') => {
     const id = crypto.randomUUID();
-    const { message, xp } = splitXP(raw);
-    setToasts((current) => [...current.slice(-2), { id, message, type, xp }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 3200);
+    const { message, xp } = splitXP(raw), stay = type === 'logged' ? 5000 : 3200;
+    setToasts((current) => [...current.slice(-2), { id, message, type, xp, at: Date.now() }]);
+    window.setTimeout(() => setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast))), stay);
+    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), stay + 180);
   }, []);
   const value = useMemo(() => push, [push]);
+  const undo = async ({ id, at }: Toast) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+    const result = await undoLastAction(at);
+    push(result.message, result.undone ? 'info' : 'warning');
+  };
 
   return (
     <ToastContext.Provider value={value}>
       {children}
       <div className="toast-stack" role="status" aria-live="polite">
-        <AnimatePresence>
-          {toasts.map((toast) => {
+          {toasts.map((toast, index) => {
             const Icon = toast.type === 'warning' ? TriangleAlert : toast.type === 'info' ? Info : CheckCircle2;
             return (
-              <motion.div
-                className={`toast toast-${toast.type}`}
-                key={toast.id}
-                layout
-                initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              >
+              <div className={`toast toast-${toast.type === 'logged' ? 'success' : toast.type} ${toast.leaving ? 'leaving' : ''}`} key={toast.id}>
                 <Icon size={18} />
                 <span>{toast.message}</span>
                 {toast.xp ? <b className="xp-chip">+{toast.xp} XP</b> : null}
-              </motion.div>
+                {toast.type === 'logged' && index === toasts.length - 1 && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>Undo</button> : null}
+              </div>
             );
           })}
-        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.7:** one box to log, plan, time or find anything (Ctrl K), Undo on every log, a theme that follows your device, your own categories, a much smaller first download, and a new front page.
 - **1.6:** a proper Review page with week, month and year, a picture to share, calendar colours, and rewards for your coins.
 - **1.5:** quick add, repeating to-dos and left-over to-dos in the planner, a timetable for any day, and timers that keep going when you leave the page.
 - **1.4:** habits on any schedule, habits to break, any-day editing with notes, time off, a report for a doctor, import from other apps, and safer backups.
@@ -34,19 +35,19 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 - Rewards you choose yourself, paid for with coins.
 - Import from CSV files laid out like Daylio or Loop Habit Tracker exports, or any sheet with a date column, with a preview and an undo.
 - Data Backup / Restore with full JSON backup, CSV exports, import preview, merge/replace mode, and strong clear-data confirmation.
-- Local profile name/avatar stored only in the browser.
-- Light, dark, neon, forest, ocean, sunset, and minimal themes.
+- A local name, stored only in the browser.
+- Your own categories, with colours. Removing one moves its items to another.
+- Eight looks: match device, light, dark, paper, midnight, forest, ocean and sunset.
 - GitHub Pages ready as a static browser app, with manifest and service worker support for installable/offline use after first load.
 - GitHub Pages deployment workflow and issue templates.
 
 ## Screenshots
 
-Add screenshots after deployment:
+| Today | Habits | A metric | Review |
+|:--|:--|:--|:--|
+| ![Today](public/shots/today-light.webp) | ![Habits](public/shots/habits-light.webp) | ![Mood](public/shots/metric-light.webp) | ![Review](public/shots/review-light.webp) |
 
-- `screenshots/landing.png`
-- `screenshots/dashboard.png`
-- `screenshots/metrics.png`
-- `screenshots/analytics.png`
+The front page uses the same pictures. To make them again, run `npm run build`, serve `dist` at `/lifexp/`, and run `node tools/shots.cjs http://localhost:<port>`.
 
 ## Tech Stack
 
@@ -55,13 +56,10 @@ Add screenshots after deployment:
 - TypeScript
 - Dexie.js / IndexedDB
 - Recharts
-- Framer Motion
 - Lucide React
 - React Router
 - CSS design system
 - GitHub Pages
-
-Tailwind CSS is included in dev dependencies for future utility-class expansion, but the current production UI uses a custom CSS design system to avoid native Tailwind oxide build issues seen on this Windows environment.
 
 ## Data Privacy
 
@@ -196,11 +194,9 @@ Include:
 
 ## Roadmap
 
-- More editable category and achievement management.
 - Custom dashboard widget ordering.
 - More report templates.
 - Richer correlation explorer.
-- Additional accessibility refinements and keyboard shortcuts.
 
 ## Limitations
 

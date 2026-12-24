@@ -13,13 +13,14 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError
 
   render() {
     if (this.state.hasError) {
+      const offline = /dynamically imported module|module script failed|load failed/i.test(this.state.message);
       return (
         <main className="error-screen">
           <div className="panel">
-            <h1>LifeXP hit a snag</h1>
-            <p>Your data is still local in this browser. Try refreshing, then export a backup from Settings if the issue continues.</p>
-            <code>{this.state.message}</code>
-            <button className="btn primary" onClick={() => window.location.reload()}>Reload app</button>
+            <h1>{offline ? 'This page did not load' : 'LifeXP hit a snag'}</h1>
+            <p>{offline ? 'The connection dropped before it arrived. Everything you logged is safe on this device.' : 'Everything you logged is still in this browser. Try loading the app again. If that does not help, download a backup from the Backup page.'}</p>
+            {offline ? null : <code>{this.state.message}</code>}
+            <button className="btn primary" onClick={() => window.location.reload()}>{offline ? 'Try again' : 'Reload app'}</button>
           </div>
         </main>
       );

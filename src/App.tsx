@@ -1,29 +1,37 @@
-import { useEffect } from 'react';
-import type { ReactNode } from 'react';
+import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { ensureBootstrap } from './db/lifexpDb';
 import { useLifeData } from './hooks/useLifeData';
-import { Achievements } from './pages/Achievements';
-import { Analytics } from './pages/Analytics';
-import { BackupRestore } from './pages/BackupRestore';
-import { Calendar } from './pages/Calendar';
-import { Dashboard } from './pages/Dashboard';
-import { DayPage } from './pages/DayPage';
-import { Feedback } from './pages/Feedback';
-import { FocusMode } from './pages/FocusMode';
-import { Guide } from './pages/Guide';
-import { Habits } from './pages/Habits';
 import { Landing } from './pages/Landing';
-import { LifeMetrics } from './pages/LifeMetrics';
-import { Planner } from './pages/Planner';
-import { Reports } from './pages/Reports';
-import { Settings } from './pages/Settings';
-import { Setup } from './pages/Setup';
-import { SubjectPage } from './pages/SubjectPage';
-import { TimeTracker } from './pages/TimeTracker';
+import { fetchQuietly } from './utils/freshPages';
+import { applyLook } from './utils/look';
+
+/** Pages arrive one at a time, then the rest while nothing else is going on. */
+const loaders: (() => Promise<unknown>)[] = [];
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  loaders.push(load);
+  return lazy(() => load().then((module) => ({ default: module[name] })));
+}
+const AppShell = page(() => import('./components/AppShell'), 'AppShell');
+const Dashboard = page(() => import('./pages/Dashboard'), 'Dashboard');
+const Setup = page(() => import('./pages/Setup'), 'Setup');
+const Achievements = page(() => import('./pages/Achievements'), 'Achievements');
+const Analytics = page(() => import('./pages/Analytics'), 'Analytics');
+const BackupRestore = page(() => import('./pages/BackupRestore'), 'BackupRestore');
+const Calendar = page(() => import('./pages/Calendar'), 'Calendar');
+const DayPage = page(() => import('./pages/DayPage'), 'DayPage');
+const Feedback = page(() => import('./pages/Feedback'), 'Feedback');
+const FocusMode = page(() => import('./pages/FocusMode'), 'FocusMode');
+const Guide = page(() => import('./pages/Guide'), 'Guide');
+const Habits = page(() => import('./pages/Habits'), 'Habits');
+const LifeMetrics = page(() => import('./pages/LifeMetrics'), 'LifeMetrics');
+const Planner = page(() => import('./pages/Planner'), 'Planner');
+const Reports = page(() => import('./pages/Reports'), 'Reports');
+const Settings = page(() => import('./pages/Settings'), 'Settings');
+const SubjectPage = page(() => import('./pages/SubjectPage'), 'SubjectPage');
+const TimeTracker = page(() => import('./pages/TimeTracker'), 'TimeTracker');
 
 export default function App() {
   useEffect(() => {
@@ -34,6 +42,7 @@ export default function App() {
     <ErrorBoundary>
       <ToastProvider>
         <HashRouter>
+          <Suspense fallback={null}>
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/guide" element={<Guide />} />
@@ -57,6 +66,7 @@ export default function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </HashRouter>
       </ToastProvider>
     </ErrorBoundary>
@@ -65,10 +75,12 @@ export default function App() {
 
 function RequireSetup({ children }: { children: ReactNode }) {
   const data = useLifeData();
+  const theme = data?.settings?.theme, accent = data?.settings?.accentColor;
+  useEffect(() => (theme && accent ? applyLook(theme, accent) : undefined), [theme, accent]);
   useEffect(() => {
-    if (data?.settings?.theme) document.documentElement.dataset.theme = data.settings.theme;
-    if (data?.settings?.accentColor) document.documentElement.style.setProperty('--accent', data.settings.accentColor);
-  }, [data?.settings?.theme, data?.settings?.accentColor]);
+    const later = window.setTimeout(() => void fetchQuietly(loaders), 1500);
+    return () => window.clearTimeout(later);
+  }, []);
 
   if (!data) return <main className="setup-screen"><div className="loader">Loading LifeXP...</div></main>;
   if (!data.settings?.setupComplete) return <Setup />;
