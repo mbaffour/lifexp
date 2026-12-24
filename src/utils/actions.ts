@@ -3,11 +3,13 @@
  * screen writes the same records and pays the same XP.
  */
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
-import type { Habit, MetricDefinition, MetricLog, TimetableBlock, TodoItem, WeightUnit, XPTransaction } from '../types';
+import type { Habit, MetricDefinition, MetricLog, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { unitFor } from './format';
 import { marksOf } from './habits';
 import { isTap, wayOf } from './insights';
+import { focusLeft, type Focus } from './timer';
+import { PRIORITY_XP, dueOf, nextDue } from './todos';
 
 export function toMinutes(time: string) {
   const [hours, minutes] = time.split(':').map(Number);
@@ -79,16 +81,47 @@ export async function setDaysOff(from: string, to: string, off = true) {
   return days;
 }
 
+/** What the person is told they earned: nothing while XP is off. */
+const shown = async (xp: number) => ((await db.settings.get('settings'))?.xpEnabled === false ? 0 : xp);
+
+/** Tick a to-do. A repeating one leaves the next in its place. */
 export async function completeTodo(todo: TodoItem) {
   if (todo.status === 'completed') return 0;
-  await db.todoItems.update(todo.id, {
-    status: 'completed',
-    completedChecklist: todo.checklist,
-    completedAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+  const now = new Date().toISOString();
+  return db.transaction('rw', [db.todoItems, db.userStats, db.xpTransactions, db.settings], async () => {
+    await db.todoItems.update(todo.id, { status: 'completed', completedChecklist: todo.checklist, completedAt: now, updatedAt: now });
+    if (todo.repeat && !(await db.todoItems.filter((next) => next.follows === todo.id).count())) {
+      const from = dueOf(todo) || todayKey(), anchor = todo.anchor ?? from, due = nextDue(from, todo.repeat, todayKey(), anchor);
+      await db.todoItems.add({ ...todo, id: uuid('todo_'), status: 'open', completedChecklist: [], completedAt: undefined, dueDate: due, scheduledDate: due, anchor, follows: todo.id, createdAt: now, updatedAt: now });
+    }
+    await addXP(todo.xpReward, 'todo', todo.id, `Completed to-do: ${todo.title}`);
+    return shown(todo.xpReward);
   });
-  await addXP(todo.xpReward, 'todo', todo.id, `Completed to-do: ${todo.title}`);
-  return todo.xpReward;
+}
+
+/** Untick a to-do: its XP goes, and so does the repeat it left if that is untouched. */
+export async function reopenTodo(todo: TodoItem) {
+  await db.transaction('rw', [db.todoItems, db.userStats, db.xpTransactions], async () => {
+    await db.todoItems.update(todo.id, { status: 'open', completedAt: undefined, updatedAt: new Date().toISOString() });
+    await db.todoItems.filter((next) => next.follows === todo.id && next.status === 'open').delete();
+    await takeBackXP(await db.xpTransactions.where('sourceId').equals(todo.id).filter((row) => row.sourceType === 'todo').toArray());
+  });
+}
+
+export type TodoDraft = Pick<TodoItem, 'title' | 'description' | 'categoryId' | 'priority' | 'checklist'> & { due: string; repeat?: TodoRepeat };
+export async function saveTodo(draft: TodoDraft, old?: TodoItem) {
+  const { due, repeat, ...rest } = draft, now = new Date().toISOString(), xpReward = old?.priority === draft.priority ? old.xpReward : PRIORITY_XP[draft.priority];
+  const fields = {
+    ...rest, dueDate: due || undefined, scheduledDate: due || undefined, repeat, xpReward, coinReward: Math.max(1, Math.floor(xpReward / 10)), updatedAt: now,
+    anchor: old && old.repeat === repeat && dueOf(old) === due ? old.anchor : undefined,
+    completedChecklist: old?.completedChecklist.filter((step) => draft.checklist.includes(step)) ?? [],
+  };
+  if (old) await db.todoItems.put({ ...old, ...fields });
+  else await db.todoItems.add({ ...fields, id: uuid('todo_'), status: 'open', tags: [], createdAt: now });
+}
+export async function moveTodos(todos: TodoItem[], due: string) {
+  const updatedAt = new Date().toISOString();
+  await db.todoItems.bulkPut(todos.map((todo) => ({ ...todo, dueDate: due || undefined, scheduledDate: due || undefined, anchor: todo.repeat ? todo.anchor ?? (dueOf(todo) || undefined) : undefined, updatedAt })));
 }
 
 export async function finishBlock(block: TimetableBlock, status: 'completed' | 'skipped') {
@@ -98,8 +131,70 @@ export async function finishBlock(block: TimetableBlock, status: 'completed' | '
     actualMinutes: status === 'completed' ? toMinutes(block.endTime) - toMinutes(block.startTime) : undefined,
     updatedAt: new Date().toISOString(),
   });
-  if (status === 'completed') await addXP(block.xpReward, 'timetable', block.id, `Completed timetable block: ${block.title}`);
-  return status === 'completed' ? block.xpReward : 0;
+  if (status !== 'completed') return 0;
+  const xp = block.date === todayKey() ? block.xpReward : 0;
+  await addXP(xp, 'timetable', block.id, `Completed timetable block: ${block.title}`);
+  return shown(xp);
+}
+export async function reopenBlock(block: TimetableBlock) {
+  await db.transaction('rw', [db.timetableBlocks, db.userStats, db.xpTransactions], async () => {
+    await db.timetableBlocks.update(block.id, { status: 'planned', completedAt: undefined, actualMinutes: undefined, updatedAt: new Date().toISOString() });
+    await takeBackXP(await db.xpTransactions.where('sourceId').equals(block.id).filter((row) => row.sourceType === 'timetable').toArray());
+  });
+}
+
+export type BlockDraft = Pick<TimetableBlock, 'title' | 'description' | 'categoryId' | 'date' | 'startTime' | 'endTime' | 'todoIds'>;
+export async function saveBlock(draft: BlockDraft, old?: TimetableBlock) {
+  const now = new Date().toISOString(), xpReward = Math.max(15, Math.round((toMinutes(draft.endTime) - toMinutes(draft.startTime)) / 2));
+  if (old) await db.timetableBlocks.put({ ...old, ...draft, xpReward: old.startTime === draft.startTime && old.endTime === draft.endTime ? old.xpReward : xpReward, updatedAt: now });
+  else await db.timetableBlocks.add({ ...draft, id: uuid('block_'), repeat: 'none', status: 'planned', xpReward, notes: '', createdAt: now, updatedAt: now });
+}
+/** Put one day's blocks on another, all still to do. Links to to-dos stay behind. */
+export async function copyBlocks(blocks: TimetableBlock[], date: string) {
+  const now = new Date().toISOString();
+  await db.timetableBlocks.bulkAdd(blocks.map((block) => ({ ...block, id: uuid('block_'), date, todoIds: [], status: 'planned' as const, completedAt: undefined, actualMinutes: undefined, createdAt: now, updatedAt: now })));
+}
+
+export type TimeDraft = Pick<TimeEntry, 'title' | 'categoryId' | 'startTime' | 'endTime' | 'durationMinutes' | 'mode' | 'tags' | 'notes'>;
+/** Save tracked time. The id makes sure two open tabs save one session once. Returns undefined if it was already there. */
+export async function saveTime(draft: TimeDraft, { id = uuid('time_'), xp }: { id?: string; xp?: number } = {}) {
+  const now = new Date().toISOString(), focus = draft.mode === 'focus', tables = [db.timeEntries, db.userStats, db.xpTransactions, db.settings];
+  // Filling in an earlier day keeps the record right but is no way to farm XP.
+  const earned = dayOf(draft.endTime) === todayKey() ? xp ?? Math.max(5, Math.round(draft.durationMinutes / 5)) : 0;
+  return db.transaction('rw', tables, async () => {
+    if (await db.timeEntries.get(id)) return undefined;
+    await db.timeEntries.add({ ...draft, id, timerMode: draft.mode, createdAt: now, updatedAt: now });
+    await addXP(earned, focus ? 'focus' : 'time', id, `Tracked ${draft.title}`);
+    await updateStats({ timeMinutesTracked: ((await db.userStats.get('stats'))?.timeMinutesTracked ?? 0) + draft.durationMinutes });
+    return shown(earned);
+  });
+}
+const addMinutes = async (minutes: number) => updateStats({ timeMinutesTracked: Math.max(0, ((await db.userStats.get('stats'))?.timeMinutesTracked ?? 0) + minutes) });
+export async function editTime(entry: TimeEntry, draft: TimeDraft) {
+  await db.transaction('rw', [db.timeEntries, db.userStats], async () => {
+    await db.timeEntries.put({ ...entry, ...draft, updatedAt: new Date().toISOString() });
+    await addMinutes(draft.durationMinutes - entry.durationMinutes);
+  });
+}
+/** Delete tracked time, with the XP it earned. */
+export async function deleteTime(entry: TimeEntry) {
+  await db.transaction('rw', [db.timeEntries, db.userStats, db.xpTransactions], async () => {
+    await db.timeEntries.delete(entry.id);
+    await addMinutes(-entry.durationMinutes);
+    await takeBackXP(await db.xpTransactions.where('sourceId').equals(entry.id).filter((row) => ['time', 'focus'].includes(row.sourceType)).toArray());
+  });
+}
+
+/**
+ * Save a focus session as far as it got. When the time ran out while the app was closed it ends
+ * when it should have, not when the app was opened again.
+ */
+export async function saveFocus(focus: Focus, now = Date.now()) {
+  const left = focusLeft(focus, now), minutes = Math.round((focus.minutes * 60 - left) / 60), full = left === 0;
+  if (minutes < 1) return undefined;
+  const end = focus.phase === 'focus' ? Math.min(now, focus.endAt) : now;
+  const xp = await saveTime({ title: focus.title, categoryId: focus.categoryId, startTime: focus.startedAt, endTime: new Date(end).toISOString(), durationMinutes: minutes, mode: 'focus', tags: ['focus'], notes: '' }, { id: focus.id, xp: full ? Math.max(10, minutes) : minutes });
+  return xp === undefined ? undefined : { xp, minutes, full, end };
 }
 
 /** Delete an entry, with the XP it earned if that was today. */

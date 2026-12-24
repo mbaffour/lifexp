@@ -20,9 +20,10 @@ import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries } from '../utils/analytics';
 import { allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords } from '../utils/habits';
-import { completeTodo, finishBlock, quickMetrics } from '../utils/actions';
+import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo } from '../utils/actions';
+import { dueOf } from '../utils/todos';
 import { subjectsOf } from '../utils/insights';
-import { unitFor } from '../utils/format';
+import { plural, unitFor } from '../utils/format';
 import { playChime } from '../utils/sound';
 import { addDaysToKey, dateKey, prettyClock, todayKey } from '../utils/dates';
 import type { Habit } from '../types';
@@ -43,7 +44,8 @@ export function Dashboard() {
   const orderedHabits = [...due.filter((habit) => !settled(habit)), ...due.filter(settled)], resting = building.filter((habit) => !due.includes(habit));
   const habitsDone = due.filter((habit) => markOf(habit)?.done).length, habitsSettled = due.filter(settled).length;
 
-  const todayTodos = data.todoItems.filter((todo) => (todo.dueDate === today || todo.scheduledDate === today) && todo.status !== 'archived');
+  const todayTodos = data.todoItems.filter((todo) => dueOf(todo) === today && todo.status !== 'archived');
+  const leftOver = data.todoItems.filter((todo) => dueOf(todo) && dueOf(todo) < today && (todo.status === 'open' || todo.status === 'inProgress'));
   const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const planItems = todayBlocks.length + todayTodos.length;
   const planDone = todayBlocks.filter((b) => b.status !== 'planned').length + todayTodos.filter((t) => t.status === 'completed').length;
@@ -144,6 +146,7 @@ export function Dashboard() {
               <span className="count">{planDone} of {planItems}</span>
               <Link className="link" to="/app/planner">Planner <ChevronRight size={15} /></Link>
             </header>
+            {leftOver.length ? <p className="left-over"><span>{plural(leftOver.length, 'to-do')} left over from earlier</span><button className="btn small" onClick={async () => { await moveTodos(leftOver, today); toast(`${plural(leftOver.length, 'to-do')} moved to today.`, 'info'); }}>Move to today</button></p> : null}
             {planItems ? (
               <ul className="list">
                 {todayBlocks.map((block) => {
@@ -155,12 +158,12 @@ export function Dashboard() {
                         <strong>{block.title}</strong>
                         <small>{prettyClock(block.startTime)} to {prettyClock(block.endTime)}{block.status === 'skipped' ? ' · skipped' : ''}</small>
                       </span>
-                      <span className="row-xp">+{block.xpReward}</span>
+                      {progress.xpEnabled && !done ? <span className="row-xp">+{block.xpReward}</span> : null}
                       <button
                         className={`check ${done ? 'on' : ''}`}
-                        disabled={block.status !== 'planned'}
-                        onClick={async () => toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`)}
-                        aria-label={done ? `${block.title} done` : `Complete ${block.title}`}
+                        disabled={block.status === 'skipped'}
+                        onClick={async () => { if (done) { await reopenBlock(block); toast(`${block.title} is open again.`, 'info'); } else toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`); }}
+                        aria-label={done ? `${block.title} done. Undo` : `Complete ${block.title}`}
                       >
                         <Check size={18} strokeWidth={3} />
                       </button>
@@ -179,12 +182,11 @@ export function Dashboard() {
                           {todo.priority === 'normal' ? 'To-do' : `${todo.priority[0].toUpperCase()}${todo.priority.slice(1)} priority`}
                         </small>
                       </span>
-                      <span className="row-xp">+{todo.xpReward}</span>
+                      {progress.xpEnabled && !done ? <span className="row-xp">+{todo.xpReward}</span> : null}
                       <button
                         className={`check ${done ? 'on' : ''}`}
-                        disabled={done}
-                        onClick={async () => toast(`${todo.title} done. +${await completeTodo(todo)} XP`)}
-                        aria-label={done ? `${todo.title} done` : `Complete ${todo.title}`}
+                        onClick={async () => { if (done) { await reopenTodo(todo); toast(`${todo.title} is open again.`, 'info'); } else toast(`${todo.title} done. +${await completeTodo(todo)} XP`); }}
+                        aria-label={done ? `${todo.title} done. Undo` : `Complete ${todo.title}`}
                       >
                         <Check size={18} strokeWidth={3} />
                       </button>

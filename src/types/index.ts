@@ -189,6 +189,8 @@ export interface Quest {
   createdAt: string;
 }
 
+export type TodoRepeat = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
+
 export interface TodoItem {
   id: string;
   title: string;
@@ -203,6 +205,12 @@ export interface TodoItem {
   tags: string[];
   xpReward: number;
   coinReward: number;
+  /** Ticking a repeating to-do adds the next one. */
+  repeat?: TodoRepeat;
+  /** The first date of the series, so a monthly one on the 31st stays there. */
+  anchor?: string;
+  /** The to-do this one followed. */
+  follows?: string;
   completedAt?: string;
   createdAt: string;
   updatedAt: string;

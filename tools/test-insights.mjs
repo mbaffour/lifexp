@@ -1,7 +1,7 @@
 // Checks the analytics maths. Run: node tools/test-insights.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
 const I = await server.ssrLoadModule('/src/utils/insights.ts');
 const { addDaysToKey: plus } = await server.ssrLoadModule('/src/utils/dates.ts');
 const today = '2026-06-15';

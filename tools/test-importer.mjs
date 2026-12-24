@@ -1,7 +1,7 @@
 // Checks reading exports from other apps, using small made-up files in the same layouts. Run: node tools/test-importer.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
 const { readExport, readDate, parseCsv } = await server.ssrLoadModule('/src/utils/importer.ts');
 const { entriesCsv } = await server.ssrLoadModule('/src/utils/export.ts');
 const { reminderFile } = await server.ssrLoadModule('/src/utils/reminders.ts');

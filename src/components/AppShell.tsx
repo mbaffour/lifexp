@@ -26,6 +26,7 @@ import { todayKey } from '../utils/dates';
 import { newlyEarned } from '../utils/progression';
 import { useToast } from './Toast';
 import { RankCrest } from './RankCrest';
+import { TimerBar } from './TimerBar';
 import { Celebrations } from './Celebrations';
 
 type NavItem = { to: string; label: string; icon: typeof House; end?: boolean };
@@ -96,10 +97,6 @@ export function AppShell() {
     if (!earnedIds) return;
     void unlockAchievements(earnedIds.split(','));
   }, [earnedIds]);
-
-  useEffect(() => {
-    document.title = isToday ? 'LifeXP' : `${current.label} · LifeXP`;
-  }, [current.label, isToday]);
 
   const undo = async () => {
     const result = await undoLastAction();
@@ -174,6 +171,7 @@ export function AppShell() {
             </button>
           </div>
         </header>
+        <TimerBar settings={data?.settings} title={isToday ? 'LifeXP' : `${current.label} · LifeXP`} />
         <Outlet />
       </div>
 

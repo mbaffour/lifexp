@@ -20,7 +20,7 @@ const categorySeed: Array<[string, string, string, string]> = [
   ['Lab Work', 'Bench work, experiments, protocols, and analysis.', 'FlaskConical', '#14b8a6'],
   ['Writing', 'Manuscripts, notes, outlines, and reflections.', 'PenLine', '#f97316'],
   ['Reading', 'Books, papers, newsletters, and study.', 'BookOpen', '#06b6d4'],
-  ['Coding', 'Programming, data work, debugging, and builds.', 'Code2', '#8b5cf6'],
+  ['Coding', 'Programming, data work, debugging, and builds.', 'Code2', '#0d9488'],
   ['Fitness', 'Training, movement, mobility, and walks.', 'Dumbbell', '#ef4444'],
   ['Health', 'Care tasks, symptoms, medication, and recovery.', 'HeartPulse', '#ec4899'],
   ['Body Metrics', 'Private body and lifestyle metrics.', 'Activity', '#f59e0b'],

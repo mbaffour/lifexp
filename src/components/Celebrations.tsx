@@ -4,6 +4,7 @@ import type { Achievement, Settings } from '../types';
 import type { Progress } from '../hooks/useProgress';
 import { FLAMES, reachedTierIds, TIERS } from '../utils/progression';
 import { ranks, rankIndexForLevel } from '../utils/gamification';
+import { dateKey, todayKey } from '../utils/dates';
 import { buzz, playChime } from '../utils/sound';
 import { medalArt } from '../utils/art';
 import { RankCrest } from './RankCrest';
@@ -60,7 +61,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
       saveSeen({ level, tiers: tierIds, awards: awardIds, flame: flameIndex });
       return;
     }
-    const newAwards = unlocked.filter((a) => !seen.awards.includes(a.id));
+    const newAwards = unlocked.filter((a) => !seen.awards.includes(a.id) && dateKey(a.unlockedAt!) === todayKey());
     const newTiers = tierIds.filter((id) => !seen.tiers.includes(id));
     const leveled = level > seen.level;
     // The stage follows the streak down as well, so a rebuilt streak is celebrated again.
@@ -71,7 +72,8 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
       awards: Array.from(new Set([...seen.awards, ...awardIds])),
       flame: flameIndex,
     });
-    if (!leveled && !newAwards.length && !newTiers.length && !newFlame) return;
+    // With XP off the game stays quiet, and nothing is saved up for later.
+    if (!settings.xpEnabled || (!leveled && !newAwards.length && !newTiers.length && !newFlame)) return;
 
     const tierLabels = newTiers.map((id) => {
       const [trackId, index] = id.split(':');
@@ -124,7 +126,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     queueMicrotask(() => setMoment((current) => (current ? { ...current, also: Array.from(new Set([...current.also, next.title, ...next.also])) } : next)));
     if (settings.soundEnabled) playChime(next.kind === 'level' ? 'level' : 'award');
     buzz(next.kind === 'level' ? [18, 60, 18] : 14);
-  }, [level, flameIndex, tierIds, unlocked, progress, settings.soundEnabled]);
+  }, [level, flameIndex, tierIds, unlocked, progress, settings.soundEnabled, settings.xpEnabled]);
 
   return (
     <AnimatePresence>

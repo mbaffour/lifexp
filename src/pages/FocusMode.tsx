@@ -1,191 +1,113 @@
-import { useEffect, useRef, useState } from 'react';
-import { Coffee, Pause, Play, RotateCcw, Square } from 'lucide-react';
-import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Bell, Coffee, Pause, Play, Square, X } from 'lucide-react';
+import { uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useToast } from '../components/Toast';
 import { ProgressRing } from '../components/ProgressRing';
-import { playChime, buzz } from '../utils/sound';
+import { saveFocus } from '../utils/actions';
 import { dateKey, todayKey } from '../utils/dates';
+import { plural } from '../utils/format';
+import { clock, clockNow, focusLeft, getStopwatch, setFocus, spell, useFocus } from '../utils/timer';
+import { plainCategory } from '../utils/todos';
 
-type Phase = 'idle' | 'focus' | 'paused' | 'break';
 const PRESETS = [15, 25, 50, 90];
+const canAsk = () => 'Notification' in window && Notification.permission === 'default';
 
+/** A focus session. It lives outside this page (see utils/timer), and TimerBar ends it on time. */
 export function FocusMode() {
   const data = useLifeData();
   const toast = useToast();
-  const [minutes, setMinutes] = useState(25);
-  const [breakMinutes, setBreakMinutes] = useState(5);
-  const [title, setTitle] = useState('Deep focus');
-  const [categoryId, setCategoryId] = useState('');
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [endAt, setEndAt] = useState<number | null>(null);
-  const [left, setLeft] = useState(25 * 60);
-  const [startedAt, setStartedAt] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-  const onZero = useRef<() => void>(() => undefined);
-
-  // Time is read from the clock, not counted, so a backgrounded tab stays accurate.
-  useEffect(() => {
-    if (phase !== 'focus' && phase !== 'break') return undefined;
-    const timer = window.setInterval(() => {
-      setTick(Date.now());
-      if (endAt && Date.now() >= endAt) {
-        window.clearInterval(timer);
-        onZero.current();
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [phase, endAt]);
+  const wanted = (useLocation().state ?? {}) as { title?: string; categoryId?: string };
+  const focus = useFocus();
+  const [length, setLength] = useState('25');
+  const [rest, setRest] = useState('5');
+  const [title, setTitle] = useState(wanted.title ?? '');
+  const [picked, setPicked] = useState(wanted.categoryId ?? '');
+  const [now, setNow] = useState(() => Date.now());
+  const [askable, setAskable] = useState(canAsk);
+  const ticking = Boolean(focus && focus.phase !== 'paused');
 
   useEffect(() => {
-    const running = phase === 'focus' || phase === 'break';
-    const remaining = running && endAt ? Math.max(0, Math.ceil((endAt - (tick || endAt)) / 1000)) : left;
-    document.title = running ? `${format(remaining)} · ${phase === 'break' ? 'Break' : title}` : 'Focus · LifeXP';
-  }, [tick, phase, endAt, left, title]);
-
-  const categories = data?.categories ?? [];
-  const category = categoryId || categories.find((c) => c.name === 'Research')?.id || categories[0]?.id || '';
-  const running = phase === 'focus' || phase === 'break';
-  const remaining = running && endAt ? Math.max(0, Math.ceil((endAt - tick) / 1000)) : left;
-  const total = (phase === 'break' ? breakMinutes : minutes) * 60;
-  const pct = total ? ((total - remaining) / total) * 100 : 0;
-  const today = todayKey();
-  const sessionsToday = (data?.timeEntries ?? []).filter((e) => dateKey(e.startTime) === today && (e.mode === 'focus' || e.mode === 'pomodoro'));
-  const focusMinutesToday = sessionsToday.reduce((s, e) => s + e.durationMinutes, 0);
-
-  const save = async (finished: boolean) => {
-    const elapsedSeconds = minutes * 60 - remaining;
-    const durationMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
-    const startTime = startedAt ?? new Date(Date.now() - durationMinutes * 60000).toISOString();
-    const id = uuid('time_');
-    await db.timeEntries.add({
-      id,
-      title,
-      categoryId: category,
-      tags: ['focus'],
-      startTime,
-      endTime: new Date().toISOString(),
-      durationMinutes,
-      timerMode: 'focus',
-      mode: 'focus',
-      notes: `Break target: ${breakMinutes} min.`,
-      focusScore: finished ? 8 : 6,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    const xp = Math.max(10, durationMinutes);
-    await addXP(xp, 'focus', id, `Completed ${title}`);
-    const stats = await db.userStats.get('stats');
-    await updateStats({ timeMinutesTracked: (stats?.timeMinutesTracked ?? 0) + durationMinutes });
-    if (data?.settings?.soundEnabled) playChime('quest');
-    buzz([20, 80, 20]);
-    toast(`${durationMinutes} minutes of focus saved. +${xp} XP`);
-  };
-
-  const handleZero = () => {
-    if (phase === 'focus') {
-      void save(true).then(() => {
-        setPhase('break');
-        setEndAt(Date.now() + breakMinutes * 60000);
-        setStartedAt(null);
-      });
-    } else if (phase === 'break') {
-      setPhase('idle');
-      setEndAt(null);
-      setLeft(minutes * 60);
-      if (data?.settings?.soundEnabled) playChime('award');
-      toast('Break over. Ready for another round?', 'info');
-    }
-  };
-
-  useEffect(() => {
-    onZero.current = handleZero;
-  });
-
-  const start = () => {
-    const seconds = phase === 'paused' ? left : minutes * 60;
-    if (phase !== 'paused') setStartedAt(new Date().toISOString());
-    setEndAt(Date.now() + seconds * 1000);
-    setTick(Date.now());
-    setPhase('focus');
-  };
-  const pause = () => {
-    setLeft(remaining);
-    setEndAt(null);
-    setPhase('paused');
-  };
-  const reset = () => {
-    setPhase('idle');
-    setEndAt(null);
-    setStartedAt(null);
-    setLeft(minutes * 60);
-  };
-  const saveEarly = async () => {
-    if (phase === 'idle' || phase === 'break') return toast('Start a focus block first.', 'info');
-    await save(false);
-    reset();
-  };
-  const setLength = (next: number) => {
-    setMinutes(next);
-    if (phase === 'idle') setLeft(next * 60);
-  };
+    if (!ticking) return undefined;
+    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(interval);
+  }, [ticking]);
 
   if (!data) return null;
+  const sessions = data.timeEntries.filter((entry) => entry.mode === 'focus' || entry.mode === 'pomodoro'), last = [...sessions].sort((a, b) => b.startTime.localeCompare(a.startTime))[0];
+  const today = sessions.filter((entry) => dateKey(entry.startTime) === todayKey()), xpOn = data.settings?.xpEnabled !== false;
+  const minutes = Math.min(600, Math.max(1, Math.round(Number(length)) || 25)), breakMinutes = Math.min(120, Math.max(0, Math.round(Number(rest)) || 0));
+  const category = focus?.categoryId ?? (picked || last?.categoryId || plainCategory(data.categories));
+  const phase = focus?.phase ?? 'idle';
+  const left = focus ? focusLeft(focus, Math.max(now, focus.phase === 'paused' ? 0 : now)) : minutes * 60;
+  const whole = (focus ? (phase === 'break' ? focus.breakMinutes : focus.minutes) : minutes) * 60, remaining = Math.min(left, whole);
+
+  const start = () => {
+    if (getStopwatch()) return toast('A timer is running. Stop it first.', 'warning');
+    const at = clockNow();
+    setNow(at);
+    setFocus({ id: uuid('time_'), title: title.trim() || last?.title || 'Deep focus', categoryId: category, minutes, breakMinutes, phase: 'focus', startedAt: new Date(at).toISOString(), endAt: at + minutes * 60000, left: minutes * 60 });
+  };
+  const pause = () => focus && setFocus({ ...focus, phase: 'paused', left: focusLeft(focus, Date.now()) });
+  const resume = () => { if (!focus) return; const at = Date.now(); setNow(at); setFocus({ ...focus, phase: 'focus', endAt: at + focus.left * 1000 }); };
+  const finish = async () => {
+    if (!focus) return;
+    const saved = await saveFocus(focus);
+    setFocus(null);
+    toast(saved ? `${spell(saved.minutes)} of focus saved. +${saved.xp} XP` : 'Under a minute, so nothing was saved.', saved ? 'success' : 'info');
+  };
+  const discard = () => { if (whole - remaining < 60 || window.confirm('Discard this session without saving?')) setFocus(null); };
 
   return (
     <main className="page focus-page">
       <section className={`card focus-card phase-${phase}`}>
-        <div className="focus-top">
-          <input className="focus-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="What are you focusing on?" disabled={phase !== 'idle'} />
-          <select value={category} onChange={(e) => setCategoryId(e.target.value)} aria-label="Category" disabled={phase !== 'idle'}>
-            {categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
-          </select>
-        </div>
+        {focus ? <h2 className="focus-name">{focus.title}</h2> : (
+          <div className="focus-top">
+            <input className="focus-title" value={title} list="focus-titles" onChange={(e) => setTitle(e.target.value)} placeholder={last?.title ?? 'Deep focus'} aria-label="What are you focusing on?" />
+            <datalist id="focus-titles">{[...new Set([...data.todoItems.filter((todo) => todo.status === 'open').map((todo) => todo.title), ...sessions.map((entry) => entry.title)])].slice(0, 30).map((name) => <option key={name} value={name} />)}</datalist>
+            <select value={category} onChange={(e) => setPicked(e.target.value)} aria-label="Category">{data.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          </div>
+        )}
 
-        <ProgressRing value={pct} size={280} stroke={14} color={phase === 'break' ? 'var(--success)' : 'var(--accent)'} label={`${format(remaining)} left`}>
-          <strong className="focus-time">{format(remaining)}</strong>
-          <span>{phase === 'break' ? 'Break' : phase === 'focus' ? 'Stay with it' : phase === 'paused' ? 'Paused' : `${minutes} minute block`}</span>
-          {phase !== 'break' ? <em className="xp-chip">+{Math.max(10, minutes)} XP</em> : null}
+        <ProgressRing value={whole ? ((whole - remaining) / whole) * 100 : 0} size={280} stroke={14} color={phase === 'break' ? 'var(--success)' : 'var(--accent)'} label={`${clock(remaining)} left`}>
+          <strong className="focus-time">{clock(remaining)}</strong>
+          <span>{phase === 'break' ? 'Break' : phase === 'focus' ? 'Stay with it' : phase === 'paused' ? 'Paused' : `${minutes}-minute session`}</span>
+          {phase !== 'break' && xpOn ? <em className="xp-chip">+{Math.max(10, focus?.minutes ?? minutes)} XP</em> : null}
         </ProgressRing>
 
-        {phase === 'idle' ? (
+        {!focus ? (
           <div className="seg" role="group" aria-label="Focus length">
-            {PRESETS.map((p) => <button key={p} className={minutes === p ? 'on' : ''} aria-pressed={minutes === p} onClick={() => setLength(p)}>{p} min</button>)}
+            {PRESETS.map((preset) => <button key={preset} className={minutes === preset ? 'on' : ''} aria-pressed={minutes === preset} onClick={() => setLength(String(preset))}>{preset} min</button>)}
           </div>
         ) : null}
 
         <div className="focus-actions">
-          {phase === 'focus' ? (
-            <button className="btn lg" onClick={pause}><Pause size={18} /> Pause</button>
-          ) : phase === 'break' ? (
-            <button className="btn lg" onClick={reset}><Coffee size={18} /> End break</button>
-          ) : (
-            <button className="btn primary lg" onClick={start}><Play size={18} /> {phase === 'paused' ? 'Resume' : 'Start focus'}</button>
-          )}
+          {phase === 'idle' ? <button className="btn primary lg" onClick={start}><Play size={18} /> Start focus</button> : null}
+          {phase === 'focus' ? <button className="btn lg" onClick={pause}><Pause size={18} /> Pause</button> : null}
+          {phase === 'paused' ? <button className="btn primary lg" onClick={resume}><Play size={18} /> Resume</button> : null}
+          {phase === 'break' ? <button className="btn lg" onClick={() => setFocus(null)}><Coffee size={18} /> End break</button> : null}
           {phase === 'focus' || phase === 'paused' ? (
             <>
-              <button className="btn lg" onClick={saveEarly}><Square size={16} /> Finish now</button>
-              <button className="icon-btn lg" onClick={reset} aria-label="Reset" title="Reset without saving"><RotateCcw size={18} /></button>
+              <button className="btn lg" onClick={() => void finish()}><Square size={16} /> Finish now</button>
+              <button className="icon-btn lg" onClick={discard} aria-label="Discard session" title="Discard without saving"><X size={18} /></button>
             </>
           ) : null}
         </div>
 
-        <details className="focus-settings">
-          <summary>Custom lengths</summary>
-          <div className="settings-row">
-            <label>Focus minutes<input type="number" min="1" value={minutes} disabled={phase !== 'idle'} onChange={(e) => setLength(Math.max(1, Number(e.target.value)))} /></label>
-            <label>Break minutes<input type="number" min="1" value={breakMinutes} onChange={(e) => setBreakMinutes(Math.max(1, Number(e.target.value)))} /></label>
-          </div>
-        </details>
+        {!focus ? (
+          <details className="focus-settings">
+            <summary>Other lengths</summary>
+            <div className="settings-row">
+              <label>Focus minutes<input inputMode="numeric" value={length} onChange={(e) => setLength(e.target.value.replace(/\D/g, ''))} /></label>
+              <label>Break minutes<input inputMode="numeric" value={rest} onChange={(e) => setRest(e.target.value.replace(/\D/g, ''))} /></label>
+            </div>
+          </details>
+        ) : phase !== 'break' ? <p className="note">You can leave this page. The session keeps going.</p> : null}
+        {askable ? <button className="btn small ghost" onClick={() => void Notification.requestPermission().then((answer) => { setAskable(canAsk()); toast(answer === 'granted' ? 'You will get a notification while LifeXP is open in a tab.' : 'No notifications, then.', 'info'); })}><Bell size={15} /> Notify me when time is up</button> : null}
 
-        <p className="focus-foot">
-          <b>{sessionsToday.length}</b> session{sessionsToday.length === 1 ? '' : 's'} today · <b>{focusMinutesToday}</b> minutes of focus
-        </p>
+        <p className="focus-foot">{today.length ? <><b>{plural(today.length, 'session')}</b> today, <b>{spell(today.reduce((sum, entry) => sum + entry.durationMinutes, 0))}</b> in all</> : 'No sessions yet today'}</p>
       </section>
     </main>
   );
-}
-
-function format(seconds: number) {
-  return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
 }
