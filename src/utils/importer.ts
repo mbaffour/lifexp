@@ -3,7 +3,7 @@
  * It knows the layouts of Daylio and Loop Habit Tracker, a sheet with a column for each thing,
  * and a list with a date, a name and a value on each line.
  */
-export interface Series { name: string; days: { date: string; time?: string; value: number }[]; skips: string[]; kind: 'habit' | 'metric'; unit: string; scale: boolean }
+export interface Series { name: string; days: { date: string; time?: string; value: number }[]; skips: string[]; kind: 'habit' | 'metric'; unit: string; scale: boolean; /** Just something that happened, with no promise to do it every day. */ happens?: boolean }
 export interface Parsed { from: string; series: Series[]; notes: { date: string; text: string }[]; unread: number; unclearDates: boolean }
 
 export function parseCsv(text: string): string[][] {
@@ -47,6 +47,20 @@ const readTime = (text = '') => {
   return hour < 24 && +found[2] < 60 ? `${String(hour).padStart(2, '0')}:${found[2]}` : undefined;
 };
 
+/** "reading" as "Reading". A name with a capital anywhere was written that way on purpose. */
+export const capital = (name: string) => (name === name.toLowerCase() ? name.charAt(0).toUpperCase() + name.slice(1) : name);
+/** "running", "runs" and "run" as the same word. */
+function stem(word: string) {
+  const bare = word.length > 5 && /ing$/.test(word) ? word.slice(0, -3) : word.length > 4 && /ed$/.test(word) ? word.slice(0, -2) : word.length > 3 && /[^s]s$/.test(word) ? word.slice(0, -1) : word;
+  return bare.replace(/([bdfgmnprt])\1$/, '$1').replace(/(.{3,})e$/, '$1');
+}
+const stems = (name: string) => new Set(name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word && !['a', 'an', 'the', 'my', 'some', 'of', 'to', 'go', 'for'].includes(word)).map(stem));
+/** What the person already has under nearly the same name: "Read" for "reading", "Go for a walk" for "walking". */
+export function similar<T extends { name: string }>(name: string, own: T[]): T | undefined {
+  const asked = stems(name);
+  return asked.size ? own.find((item) => { const has = stems(item.name); return has.size === asked.size && [...asked].every((word) => has.has(word)); }) : undefined;
+}
+
 const YES = /^(1|yes|y|true|x|✓|✔|✅|done|completed?|yes_manual)$/i, NO = /^(0|-1|no|n|false|-|❌|missed|unknown|yes_auto|)$/i, SKIP = /^(skip|skipped)$/i;
 const MOODS: Record<string, number> = { rad: 10, awesome: 10, great: 9, good: 8, happy: 8, okay: 6, ok: 6, meh: 6, neutral: 6, bad: 4, sad: 4, awful: 2, terrible: 2 };
 const number = (text: string) => { const value = Number(/^-?\d+,\d{1,2}$/.test(text) ? text.replace(',', '.') : text.replace(/,(?=\d{3}\b)/g, '')); return text !== '' && Number.isFinite(value) ? value : undefined; };
@@ -78,7 +92,7 @@ export function readExport(text: string, dayFirst?: boolean): Parsed {
       const value = MOODS[row[mood]?.toLowerCase()] ?? number(row[mood] ?? '');
       if (value !== undefined) into('Mood', 'metric', '/10', true).days.push({ date, time, value });
       else if (row[mood]) unread += 1;
-      new Set((row[activities] ?? '').split('|').map((item) => item.trim()).filter(Boolean)).forEach((name) => into(name, 'habit').days.push({ date, time, value: 1 }));
+      new Set((row[activities] ?? '').split('|').map((item) => item.trim()).filter(Boolean)).forEach((name) => { const item = into(name, 'habit'); item.happens = true; item.days.push({ date, time, value: 1 }); });
       const note = [row[titleAt], row[noteAt]].filter(Boolean).join('\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
       if (note) notes.push({ date, text: note });
     });

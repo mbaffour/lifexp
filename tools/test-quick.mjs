@@ -43,6 +43,20 @@ try {
     const row = first('call the bank friday !'); assert.equal(row.kind, 'todo'); assert.equal(row.todo.title, 'call the bank'); assert.equal(row.todo.due, '2026-06-19');
     assert.equal(first('call mum at 5').kind, 'todo'); assert.equal(quickList('weight', data).at(-1).kind, 'todo');
   });
+  check('the row says what will be saved, and what was not understood', () => {
+    const hint = (text) => quickList(text, data).find((row) => row.kind === 'todo').hint;
+    assert.equal(hint('meeting tuesday 3pm'), 'Add a to-do. Tuesday, 3:00 PM'); assert.equal(hint('laundry every 2 weeks'), 'Add a to-do. Today, Every 2 weeks'); assert.equal(hint('buy milk'), 'Add a to-do. Today');
+    assert.equal(hint('finish it before friday'), 'Add a to-do. Today. “before friday” was not read as a day, so it stays in the name');
+  });
+  check('what is hidden or new can be started here', () => {
+    const more = { ...data, metrics: [...data.metrics, metric('ca', 'Caffeine', 'mg', { archived: true }), metric('f', 'Food', '', { type: 'text' })] }, rows = (text) => quickList(text, more);
+    assert.deepEqual(rows('coffee').map((row) => row.kind), ['track', 'todo']); assert.equal(rows('coffee')[0].hint, 'Start tracking it'); assert.equal(rows('coffee 80')[0].value, 80); assert.ok(!rows('weight').some((row) => row.kind === 'track'));
+    const [fresh, todo] = rows('bloating 6'); assert.deepEqual([fresh.title, fresh.hint, fresh.draft], ['Track Bloating, 6', 'New metric, from 1 to 10', { name: 'Bloating', type: 'scale', unit: '/10' }]); assert.equal(todo.kind, 'todo');
+    assert.deepEqual(rows('eggs 3').map((row) => row.kind), ['todo', 'new']); assert.equal(rows('3 cups of smoothie')[0].draft.unit, 'cups');
+    for (const text of ['call mum at 5', 'buy milk 2', 'book 1984', 'Apollo 1969', 'dentist sep 3', 'read chapter 9', 'weight 81']) assert.ok(!rows(text).some((row) => row.kind === 'new'), text);
+    assert.deepEqual([rows('food pasta with cream')[0].metric.id, rows('food pasta with cream')[0].value], ['f', 'pasta with cream']); assert.equal(rows('Food: two eggs')[0].value, 'two eggs'); assert.equal(rows('food')[0].kind, 'open'); assert.equal(rows('foodie fair')[0].kind, 'todo');
+    assert.equal(rows('food shopping tomorrow')[0].kind, 'todo'); assert.equal(rows('food pasta').at(-1).kind, 'todo');
+  });
   check('timer, focus, note and pages', () => {
     assert.deepEqual([first('start reading').kind, first('start reading').name], ['timer', 'reading']);
     assert.equal(first('focus 50').minutes, 50); assert.equal(first('focus').minutes, 25); assert.equal(first('focus on thesis').name, 'thesis'); assert.deepEqual([first('focus thesis 45').name, first('focus thesis 45').minutes], ['thesis', 45]);

@@ -24,6 +24,7 @@ import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries } from '../utils/analytics';
 import { allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
 import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
+import { blockTimes, byDayOrder } from '../utils/blocks';
 import { dueOf } from '../utils/todos';
 import { subjectsOf } from '../utils/insights';
 import { plural, unitFor } from '../utils/format';
@@ -50,7 +51,7 @@ export function Dashboard() {
 
   const todayTodos = data.todoItems.filter((todo) => dueOf(todo) === today && todo.status !== 'archived');
   const leftOver = data.todoItems.filter((todo) => dueOf(todo) && dueOf(todo) < today && (todo.status === 'open' || todo.status === 'inProgress'));
-  const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort(byDayOrder);
   const planItems = todayBlocks.length + todayTodos.length;
   const planDone = todayBlocks.filter((b) => b.status !== 'planned').length + todayTodos.filter((t) => t.status === 'completed').length;
 
@@ -160,7 +161,7 @@ export function Dashboard() {
                       <span className="row-time">{prettyClock(block.startTime)}</span>
                       <span className="row-main">
                         <strong>{block.title}</strong>
-                        <small>{prettyClock(block.startTime)} to {prettyClock(block.endTime)}{block.status === 'skipped' ? ' · skipped' : ''}</small>
+                        <small>{blockTimes(block)}{block.status === 'skipped' ? ' · skipped' : ''}</small>
                       </span>
                       {progress.xpEnabled && !done ? <span className="row-xp">+{block.xpReward}</span> : null}
                       <DoneCheck of={block} done={done} name={block.title} disabled={block.status === 'skipped'} onTick={async () => { if (done) { await reopenBlock(block); toast(`${block.title} is open again.`, 'info'); } else toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`); }} />
@@ -176,6 +177,7 @@ export function Dashboard() {
                         <strong>{todo.title}</strong>
                         <small>
                           {todo.checklist.length ? `${todo.completedChecklist.length}/${todo.checklist.length} steps · ` : ''}
+                          {todo.dueTime ? `${prettyClock(todo.dueTime)} · ` : ''}
                           {todo.priority === 'normal' ? 'To-do' : `${todo.priority[0].toUpperCase()}${todo.priority.slice(1)} priority`}
                         </small>
                       </span>

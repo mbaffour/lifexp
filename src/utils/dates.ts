@@ -38,6 +38,9 @@ export function dayOf(moment: Date | string) {
   }
   return key;
 }
+/** How far into the person's day a clock time is. With a 4 AM start, 1 AM comes after 11 PM. */
+export const minutesIntoDay = (time: string) => { const [hours, minutes] = time.split(':').map(Number); return (hours * 60 + minutes - dayStart + 1440) % 1440; };
+export const readsClock24 = () => clock24;
 export const todayKey = () => dayOf(new Date());
 /** A calendar date as a key. A full timestamp is a moment, so it follows the day start. */
 export const dateKey = (date: Date | string) => (typeof date === 'string' ? (date.includes('T') ? dayOf(date) : date.slice(0, 10)) : keyOf(date));

@@ -5,6 +5,7 @@
 import type { Table } from 'dexie';
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
 import type { Category, Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
+import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries } from './blocks';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { unitFor } from './format';
 import { marksOf } from './habits';
@@ -12,11 +13,6 @@ import { isTap, wayOf } from './insights';
 import { focusLeft, getFocus, getStopwatch, setFocus, setStopwatch, type Focus } from './timer';
 import { reflectionId, type Period } from './review';
 import { PRIORITY_XP, dueOf, nextDue } from './todos';
-
-export function toMinutes(time: string) {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
-}
 
 /**
  * Log a habit, or part of one. The day counts as done when the count reaches the target, and
@@ -94,7 +90,7 @@ export async function completeTodo(todo: TodoItem) {
     if ((await db.todoItems.get(todo.id))?.status === 'completed') return 0;
     await db.todoItems.update(todo.id, { status: 'completed', completedChecklist: todo.checklist, completedAt: now, updatedAt: now });
     if (todo.repeat && !(await db.todoItems.filter((next) => next.follows === todo.id).count())) {
-      const from = dueOf(todo) || todayKey(), anchor = todo.anchor ?? from, due = nextDue(from, todo.repeat, todayKey(), anchor);
+      const from = dueOf(todo) || todayKey(), anchor = todo.anchor ?? from, due = nextDue(from, todo.repeat, todayKey(), anchor, todo.every);
       await db.todoItems.add({ ...todo, id: uuid('todo_'), status: 'open', completedChecklist: [], completedAt: undefined, dueDate: due, scheduledDate: due, anchor, follows: todo.id, createdAt: now, updatedAt: now });
     }
     await addXP(todo.xpReward, 'todo', todo.id, `Completed to-do: ${todo.title}`);
@@ -111,12 +107,12 @@ export async function reopenTodo(todo: TodoItem) {
   });
 }
 
-export type TodoDraft = Pick<TodoItem, 'title' | 'description' | 'categoryId' | 'priority' | 'checklist'> & { due: string; repeat?: TodoRepeat };
+export type TodoDraft = Pick<TodoItem, 'title' | 'description' | 'categoryId' | 'priority' | 'checklist'> & { due: string; repeat?: TodoRepeat; every?: number; time?: string };
 export async function saveTodo(draft: TodoDraft, old?: TodoItem) {
-  const { due, repeat, ...rest } = draft, now = new Date().toISOString(), xpReward = old?.priority === draft.priority ? old.xpReward : PRIORITY_XP[draft.priority];
+  const { due, repeat, time, every, ...rest } = draft, now = new Date().toISOString(), xpReward = old?.priority === draft.priority ? old.xpReward : PRIORITY_XP[draft.priority];
   const fields = {
-    ...rest, dueDate: due || undefined, scheduledDate: due || undefined, repeat, xpReward, coinReward: Math.max(1, Math.floor(xpReward / 10)), updatedAt: now,
-    anchor: old && old.repeat === repeat && dueOf(old) === due ? old.anchor : undefined,
+    ...rest, dueDate: due || undefined, scheduledDate: due || undefined, repeat, every: repeat && every && every > 1 ? every : undefined, dueTime: (due && time) || undefined, xpReward, coinReward: Math.max(1, Math.floor(xpReward / 10)), updatedAt: now,
+    anchor: old && old.repeat === repeat && (old.every ?? 1) === (every ?? 1) && dueOf(old) === due ? old.anchor : undefined,
     completedChecklist: old?.completedChecklist.filter((step) => draft.checklist.includes(step)) ?? [],
   };
   if (old) await db.todoItems.put({ ...old, ...fields });
@@ -124,16 +120,19 @@ export async function saveTodo(draft: TodoDraft, old?: TodoItem) {
 }
 export async function moveTodos(todos: TodoItem[], due: string) {
   const updatedAt = new Date().toISOString();
-  await db.todoItems.bulkPut(todos.map((todo) => ({ ...todo, dueDate: due || undefined, scheduledDate: due || undefined, anchor: todo.repeat ? todo.anchor ?? (dueOf(todo) || undefined) : undefined, updatedAt })));
+  await db.todoItems.bulkPut(todos.map((todo) => ({ ...todo, dueDate: due || undefined, scheduledDate: due || undefined, anchor: todo.repeat ? todo.anchor ?? (dueOf(todo) || undefined) : undefined, dueTime: due ? todo.dueTime : undefined, updatedAt })));
 }
 
 export async function finishBlock(block: TimetableBlock, status: 'completed' | 'skipped') {
   const now = new Date().toISOString(), done = status === 'completed';
   return db.transaction('rw', [db.timetableBlocks, db.userStats, db.xpTransactions, db.settings], async () => {
-    if ((await db.timetableBlocks.get(block.id))?.status === status) return 0;
-    await db.timetableBlocks.update(block.id, { status, completedAt: done ? now : undefined, actualMinutes: done ? toMinutes(block.endTime) - toMinutes(block.startTime) : undefined, updatedAt: now });
+    const saved = await db.timetableBlocks.get(block.id);
+    if (saved?.status === status || (!saved && !block.on)) return 0;
+    // A day of a repeating block is saved the first time something happens to it.
+    await db.timetableBlocks.put({ ...(saved ?? { ...block, createdAt: now }), status, completedAt: done ? now : undefined, actualMinutes: done ? blockMinutes(saved ?? block) : undefined, updatedAt: now });
     if (!done) return 0;
-    const xp = block.date === todayKey() ? block.xpReward : 0;
+    // A night shift ends after the day it belongs to has.
+    const xp = block.date === todayKey() || (block.date === addDaysToKey(todayKey(), -1) && runsOver(block)) ? block.xpReward : 0;
     await addXP(xp, 'timetable', block.id, `Completed timetable block: ${block.title}`);
     return shown(xp);
   });
@@ -146,17 +145,42 @@ export async function reopenBlock(block: TimetableBlock) {
 }
 
 export type BlockDraft = Pick<TimetableBlock, 'title' | 'description' | 'categoryId' | 'date' | 'startTime' | 'endTime' | 'todoIds'>;
-export async function saveBlock(draft: BlockDraft, old?: TimetableBlock) {
-  const now = new Date().toISOString(), xpReward = Math.max(15, Math.round((toMinutes(draft.endTime) - toMinutes(draft.startTime)) / 2));
-  if (old) await db.timetableBlocks.put({ ...old, ...draft, xpReward: old.startTime === draft.startTime && old.endTime === draft.endTime ? old.xpReward : xpReward, updatedAt: now });
-  else await db.timetableBlocks.add({ ...draft, id: uuid('block_'), repeat: 'none', status: 'planned', xpReward, notes: '', createdAt: now, updatedAt: now });
+/** Save a block. `days` are the weekdays it repeats on; `later` changes this and every later one of a series, and otherwise only this one. */
+export async function saveBlock(draft: BlockDraft, old?: TimetableBlock, { days = [], later = false }: { days?: number[]; later?: boolean } = {}) {
+  const now = new Date().toISOString(), today = todayKey(), { date, ...content } = draft;
+  const fields = { ...content, xpReward: old && old.startTime === draft.startTime && old.endTime === draft.endTime ? old.xpReward : Math.max(15, Math.round(blockMinutes(draft) / 2)) };
+  await db.transaction('rw', db.timetableBlocks, async () => {
+    const rows = await db.timetableBlocks.toArray(), saved = old && (rows.find((row) => row.id === old.id) ?? old);
+    if (saved && ruleFor(rows, saved)) {
+      if (!later) { await db.timetableBlocks.put({ ...saved, ...fields, date, updatedAt: now }); return; }
+      const { put, remove } = changeFrom(rows, saved, { fields, days, date: date === saved.date ? undefined : date }, now);
+      await db.timetableBlocks.bulkDelete(remove);
+      await db.timetableBlocks.bulkPut(put);
+      return;
+    }
+    const block: TimetableBlock = { id: uuid('block_'), repeat: 'none', status: 'planned', notes: '', createdAt: now, ...saved, ...fields, date, updatedAt: now };
+    // A series starts on one of its own days. A day that is over stays where it was.
+    await db.timetableBlocks.put(days.length ? startSeries({ ...block, date: date < today ? date : firstOn(date, days) }, days, today) : block);
+  });
+}
+/** Delete a block. One day taken out of a series leaves a note that it is gone, so it does not come back. */
+export async function deleteBlock(block: TimetableBlock, later = false) {
+  const now = new Date().toISOString();
+  await db.transaction('rw', db.timetableBlocks, async () => {
+    const rows = await db.timetableBlocks.toArray(), saved = rows.find((row) => row.id === block.id) ?? block;
+    if (!ruleFor(rows, saved)) { await db.timetableBlocks.delete(block.id); return; }
+    if (!later) { await db.timetableBlocks.put({ ...saved, status: 'skipped', gone: true, updatedAt: now }); return; }
+    const { put, remove } = changeFrom(rows, saved, undefined, now);
+    await db.timetableBlocks.bulkDelete(remove);
+    await db.timetableBlocks.bulkPut(put);
+  });
 }
 /** Put one day's blocks on another, all still to do. Links to to-dos stay behind. */
 export async function copyBlocks(blocks: TimetableBlock[], date: string) {
   const now = new Date().toISOString();
   await db.transaction('rw', db.timetableBlocks, async () => {
     if (await db.timetableBlocks.where('date').equals(date).count()) return;
-    await db.timetableBlocks.bulkAdd(blocks.map((block) => ({ ...block, id: uuid('block_'), date, todoIds: [], status: 'planned' as const, completedAt: undefined, actualMinutes: undefined, createdAt: now, updatedAt: now })));
+    await db.timetableBlocks.bulkAdd(blocks.map((block) => ({ ...block, id: uuid('block_'), date, root: undefined, on: undefined, rule: undefined, repeat: 'none' as const, todoIds: [], status: 'planned' as const, completedAt: undefined, actualMinutes: undefined, createdAt: now, updatedAt: now })));
   });
 }
 
@@ -246,6 +270,18 @@ export async function editMetricLog(log: MetricLog, { value, note = '', at = new
   });
 }
 
+/** Start keeping something new, or show it again if it is only hidden. */
+export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' | 'unit'>) {
+  return db.transaction('rw', [db.metricDefinitions, db.categories], async () => {
+    const found = await db.metricDefinitions.filter((metric) => metric.name.trim().toLowerCase() === draft.name.trim().toLowerCase()).first(), now = new Date().toISOString();
+    if (found) { if (found.archived) await db.metricDefinitions.update(found.id, { archived: false, updatedAt: now }); return { ...found, archived: false }; }
+    const categories = await db.categories.toArray(), home = (categories.find((category) => category.name === 'Health') ?? categories[0])?.id;
+    const metric: MetricDefinition = { ...draft, id: uuid('metric_'), description: '', categoryId: home, icon: 'Activity', color: '#14b8a6', goalDirection: 'none', quickLogEnabled: true, logMode: 'both', createdAt: now, updatedAt: now, archived: false };
+    await db.metricDefinitions.add(metric);
+    return metric;
+  });
+}
+
 const KG = 0.45359237;
 /** Change the unit weight is kept in, and convert what is already logged. */
 export async function changeWeightUnit(to: WeightUnit) {
@@ -321,6 +357,7 @@ export async function saveCategory(draft: Pick<Category, 'name' | 'color'>, cate
 export async function removeCategory(category: Category, to: string) {
   await db.transaction('rw', [db.categories, ...FILED], async () => {
     for (const table of FILED) await table.filter((row) => row.categoryId === category.id).modify({ categoryId: to });
+    await db.timetableBlocks.filter((row) => row.rule?.categoryId === category.id).modify((row) => { row.rule!.categoryId = to; });
     await db.categories.delete(category.id);
   });
   const watch = getStopwatch(), focus = getFocus();

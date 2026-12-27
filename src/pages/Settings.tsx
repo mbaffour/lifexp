@@ -31,7 +31,7 @@ export function Settings() {
   useEffect(() => { if (loaded && hash === '#sync') document.getElementById('sync')?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
   if (!data?.settings || !data.profile) return null;
 
-  const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
+  const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks.filter((row) => !row.on || row.rule)].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
   const updateSetting = async <K extends keyof SettingsRecord>(key: K, value: SettingsRecord[K]) => {
     await db.settings.update('settings', { [key]: value } as Partial<SettingsRecord>);
     // App applies the theme and accent to the page whenever settings change.

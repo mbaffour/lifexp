@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import Dexie, { type ObservabilitySet, type Table } from 'dexie';
 import { db } from '../db/lifexpDb';
 import type { Category, DayNote, Habit, HabitCompletion, MetricLog, Reward, Settings, TimeEntry, TodoItem, XPTransaction } from '../types';
-import { applyTimeSettings, todayKey } from '../utils/dates';
+import { expandBlocks } from '../utils/blocks';
+import { addDaysToKey, applyTimeSettings, todayKey } from '../utils/dates';
 
 const emptyData = {
   profile: undefined,
@@ -47,7 +48,8 @@ const READ = {
   xpTransactions: { as: 'xpTransactions', get: () => db.xpTransactions.toArray() },
   quests: { as: 'quests', get: () => db.quests.toArray() },
   todoItems: { as: 'todoItems', get: () => db.todoItems.toArray() },
-  timetableBlocks: { as: 'timetableBlocks', get: () => db.timetableBlocks.toArray() },
+  // Repeating blocks are filled in for a good year ahead.
+  timetableBlocks: { as: 'timetableBlocks', get: async () => expandBlocks(await db.timetableBlocks.toArray(), addDaysToKey(todayKey(), 400)) },
   reports: { as: 'reports', get: () => db.reports.toArray() },
   dayNotes: { as: 'dayNotes', get: () => db.dayNotes.toArray() },
   rewards: { as: 'rewards', get: () => db.rewards.toArray() },

@@ -4,7 +4,7 @@ import { CornerDownLeft, RotateCcw, Search } from 'lucide-react';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
-import { logHabit, logMetric, quickMetrics, saveDayNote, saveTodo } from '../utils/actions';
+import { logHabit, logMetric, quickMetrics, saveDayNote, saveTodo, trackMetric } from '../utils/actions';
 import { todayKey } from '../utils/dates';
 import { unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
@@ -12,7 +12,7 @@ import { amount } from '../utils/insights';
 import { MORE_PLACES, quickList, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
 import { leave } from '../utils/motion';
-import { dayWord, plainCategory } from '../utils/todos';
+import { forDay, plainCategory, readingOf } from '../utils/todos';
 import { SlipSheet } from './HabitCheck';
 import { Icon } from './Icon';
 import { LogSheet } from './LogSheet';
@@ -26,7 +26,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   const [text, setText] = useState(''), [at, setAt] = useState(0), [next, setNext] = useState<Next | null>(null);
   useEffect(() => { ref.current?.showModal(); ref.current?.querySelector('input')?.focus(); }, []);
   const marks = useMemo(() => allMarks(data.habits, data.habitCompletions), [data.habits, data.habitCompletions]);
-  const list = quickList(text, { habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES] }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
+  const list = quickList(text, { habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES], read: readingOf(data.settings) }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
   const here = Math.min(at, list.length - 1);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [here]);
 
@@ -38,23 +38,29 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   };
   const act = async (item: Quick) => {
     if (item.kind === 'slip' || item.kind === 'open') return setNext(item);
-    const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, item.kind === 'habit' || item.kind === 'log' ? 'logged' : 'success');
+    const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, ['habit', 'log', 'track', 'new'].includes(item.kind) ? 'logged' : 'success');
     const category = (title: string) => data.timeEntries.find((entry) => entry.title.toLowerCase() === title.toLowerCase())?.categoryId ?? plainCategory(data.categories);
+    const said = (value: number | boolean | string, metric: MetricDefinition) => (typeof value === 'number' ? amount(value, metric.unit) : typeof value === 'string' ? value : value ? 'yes' : 'no');
     if (item.kind === 'go') navigate(item.to);
     else if (item.kind === 'habit') {
       const result = await logHabit(item.habit, { count: item.count });
       say(result.done ? `${item.habit.name} done.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}.`, result.xp);
     } else if (item.kind === 'log') {
       const xp = await logMetric(item.metric, { value: item.value });
-      say(`${item.metric.name} logged: ${typeof item.value === 'number' ? amount(item.value, item.metric.unit) : item.value ? 'yes' : 'no'}.`, xp);
+      say(`${item.metric.name} logged: ${said(item.value, item.metric)}.`, xp);
+    } else if (item.kind === 'track' || item.kind === 'new') {
+      const metric = await trackMetric(item.kind === 'new' ? item.draft : item.metric);
+      if (item.value === undefined) return setNext({ kind: 'open', metric });
+      const xp = await logMetric(metric, { value: item.value });
+      say(`${metric.name} is on your metrics now. Logged ${said(item.value, metric)}.`, xp);
     } else if (item.kind === 'note') {
       const old = data.dayNotes.find((note) => note.date === today)?.text;
       await saveDayNote(today, { text: old ? `${old}\n${item.text}` : item.text });
       say("Added to today's note.");
     } else if (item.kind === 'todo') {
       const { todo } = item, due = todo.due ?? today;
-      await saveTodo({ title: todo.title, description: '', checklist: [], due, repeat: todo.repeat, priority: todo.priority ?? 'normal', categoryId: plainCategory(data.categories, todo.title, data.todoItems) });
-      say(`${todo.title} added for ${dayWord(due, today).replace(/^(Today|Tomorrow)$/, (word) => word.toLowerCase())}.`);
+      await saveTodo({ title: todo.title, description: '', checklist: [], due, repeat: todo.repeat, every: todo.every, time: todo.time, priority: todo.priority ?? 'normal', categoryId: plainCategory(data.categories, todo.title, data.todoItems) });
+      say(`${todo.title} added for ${forDay(due, today, todo.time)}.`);
     } else {
       if (getStopwatch() || getFocus()) return toast('A timer is already running. Stop it first.', 'warning');
       const now = clockNow(), start = new Date(now).toISOString();

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
-const { readExport, readDate, parseCsv } = await server.ssrLoadModule('/src/utils/importer.ts');
+const { firstTarget, likely } = await server.ssrLoadModule('/src/utils/importRows.ts');
+const { readExport, readDate, parseCsv, capital, similar } = await server.ssrLoadModule('/src/utils/importer.ts');
 const { entriesCsv } = await server.ssrLoadModule('/src/utils/export.ts');
 const { reminderFile } = await server.ssrLoadModule('/src/utils/reminders.ts');
 let n = 0;
@@ -14,6 +15,15 @@ test('Daylio: mood, activities and notes', () => {
   assert.equal(p.from, 'Daylio'); assert.deepEqual(find(p, 'Mood').days[0], { date: '2024-03-05', time: '22:30', value: 8 });
   assert.equal(find(p, 'gym').days.length, 2); assert.equal(find(p, 'reading').kind, 'habit');
   assert.deepEqual(p.notes, [{ date: '2024-03-05', text: 'Good day\nRan, then "slept"\nearly' }]);
+});
+test('Daylio activities happen, they are not promised, and names are tidied', () => {
+  const p = readExport('full_date,date,weekday,time,mood,activities,note_title,note\n2024-03-05,March 5,Tuesday,10:30 PM,good,"reading | gym",,\n'), reading = find(p, 'reading'), habit = (name, more = {}) => ({ id: name, name, status: 'active', ...more });
+  assert.equal(reading.happens, true); assert.equal(find(p, 'Mood').happens, undefined); assert.equal(find(readExport('Date,Meditate\n2024-03-05,2\n2024-03-04,-1\n'), 'Meditate').happens, undefined);
+  assert.equal(firstTarget(reading, []), 'metric'); assert.equal(firstTarget(reading, [habit('Reading')]), 'habit'); assert.equal(firstTarget(find(p, 'Mood'), []), 'metric');
+  assert.deepEqual([capital('reading'), capital('iPhone games'), capital('good sleep')], ['Reading', 'iPhone games', 'Good sleep']);
+  const own = ['Read', 'Go for a walk', 'Run', 'Exercise', 'Sleep hours'].map((name) => habit(name)), like = (name) => similar(name, own)?.name;
+  assert.deepEqual(['reading', 'walking', 'running', 'runs', 'exercising', 'sleep', 'red wine', 'ready meal'].map(like), ['Read', 'Go for a walk', 'Run', 'Run', 'Exercise', undefined, undefined, undefined]);
+  assert.equal(likely(reading, own, []).name, 'Read'); assert.equal(likely(reading, [...own, habit('reading')], []), undefined); assert.equal(likely(find(p, 'Mood'), [habit('Moods')], []), undefined);
 });
 test('Daylio, older layout with the year in its own column', () => {
   const p = readExport('year,date,weekday,time,mood,activities,note\n2020,March 5,Thursday,21:10,rad,walk,\n2020,5 April,Sunday,9:00,meh,,\n');

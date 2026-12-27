@@ -207,6 +207,10 @@ export interface TodoItem {
   coinReward: number;
   /** Ticking a repeating to-do adds the next one. */
   repeat?: TodoRepeat;
+  /** Every how many days, weeks, months or years it repeats. Left out, it is every one. */
+  every?: number;
+  /** A time on that day, as "15:00". */
+  dueTime?: string;
   /** The first date of the series, so a monthly one on the 31st stays there. */
   anchor?: string;
   /** The to-do this one followed. */
@@ -214,6 +218,19 @@ export interface TodoItem {
   completedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A block that repeats: what each day of it looks like, and on which days (0 is Sunday) from when. */
+export interface BlockRule {
+  from: string;
+  until?: string;
+  days: number[];
+  title: string;
+  description: string;
+  categoryId: string;
+  startTime: string;
+  endTime: string;
+  xpReward: number;
 }
 
 export interface TimetableBlock {
@@ -226,6 +243,13 @@ export interface TimetableBlock {
   endTime: string;
   todoIds: string[];
   repeat: 'none' | 'daily' | 'weekly' | 'weekdays';
+  /** The first block of the series this one belongs to, and the day of the series it stands for. */
+  root?: string;
+  on?: string;
+  /** On the block a series starts with. The days after it are worked out from this (see blocks.ts). */
+  rule?: BlockRule;
+  /** One day taken out of a series. Kept, so that it does not come back. */
+  gone?: boolean;
   status: TimetableBlockStatus;
   xpReward: number;
   actualMinutes?: number;
