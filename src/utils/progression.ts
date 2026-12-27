@@ -19,8 +19,8 @@ import type {
   TodoItem,
   XPTransaction,
 } from '../types';
-import { FIRST_DAY, addDaysToKey, dateKey, todayKey } from './dates';
-import { contextOf, doneDays, isDue, isQuit, marksOf, offDays } from './habits';
+import { FIRST_DAY, addDaysToKey, dateKey, dayRule, todayKey } from './dates';
+import { allMarks, contextOf, doneDays, isDue, isQuit, offDays } from './habits';
 
 export interface ProgressInput {
   habits: Habit[];
@@ -40,12 +40,23 @@ export interface ProgressInput {
 /* Activity days and the daily streak                                 */
 /* ------------------------------------------------------------------ */
 
+/** The days in one table, kept until that table changes. */
+function daysIn<T extends object>(dayOf: (row: T) => string | undefined) {
+  const known = new WeakMap<T[], { rule: number; days: Set<string> }>();
+  return (rows: T[]) => {
+    let found = known.get(rows);
+    if (found?.rule !== dayRule()) { found = { rule: dayRule(), days: new Set(rows.flatMap((row) => dayOf(row) || [])) }; known.set(rows, found); }
+    return found.days;
+  };
+}
+const habitDays = daysIn((c: HabitCompletion) => (c.skipped ? '' : c.date)), timeDays = daysIn((t: TimeEntry) => dateKey(t.startTime)), metricDays = daysIn((m: MetricLog) => m.date);
+
 /** Days on which the person logged anything meaningful. */
 export function activityDates(input: ProgressInput) {
   return new Set<string>([
-    ...input.habitCompletions.filter((c) => !c.skipped).map((c) => c.date),
-    ...input.timeEntries.map((t) => dateKey(t.startTime)),
-    ...input.metricLogs.map((m) => m.date),
+    ...habitDays(input.habitCompletions),
+    ...timeDays(input.timeEntries),
+    ...metricDays(input.metricLogs),
     ...input.todoItems.flatMap((t) => (t.completedAt ? [dateKey(t.completedAt)] : [])),
     ...input.timetableBlocks.filter((b) => b.status === 'completed').map((b) => b.date),
     ...(input.dayNotes ?? []).filter((n) => n.text.trim()).map((n) => n.date),
@@ -170,10 +181,10 @@ export interface DailyQuest {
 
 /** Habits asked for on the day. Quests should never ask for more than there is to do. */
 const dueHabits = (input: ProgressInput, day: string) => {
-  const ctx = contextOf(input, day);
-  return input.habits.filter((h) => h.status === 'active' && !isQuit(h) && isDue(h, marksOf(h, input.habitCompletions), day, ctx));
+  const ctx = contextOf(input, day), marks = allMarks(input.habits, input.habitCompletions);
+  return input.habits.filter((h) => h.status === 'active' && !isQuit(h) && isDue(h, marks.get(h.id)!, day, ctx));
 };
-const habitsDoneOn = (input: ProgressInput, day: string) => doneDays(input.habits, input.habitCompletions.filter((c) => c.date === day)).length;
+const habitsDoneOn = (input: ProgressInput, day: string) => [...allMarks(input.habits, input.habitCompletions).values()].filter((days) => days.get(day)?.done).length;
 const minutesOn = (input: ProgressInput, day: string) =>
   input.timeEntries.filter((t) => dateKey(t.startTime) === day).reduce((sum, t) => sum + t.durationMinutes, 0);
 const metricNamed = (input: ProgressInput, name: string) => input.metricDefinitions.find((m) => m.name === name && !m.archived);

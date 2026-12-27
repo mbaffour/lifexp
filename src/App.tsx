@@ -1,5 +1,6 @@
-import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { flushSync } from 'react-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider, useToast } from './components/Toast';
 import { ensureBootstrap } from './db/lifexpDb';
@@ -8,16 +9,23 @@ import { Landing } from './pages/Landing';
 import { bring } from './sync/server';
 import { fetchQuietly } from './utils/freshPages';
 import { applyLook } from './utils/look';
+import { turnOf, turnPage } from './utils/motion';
 
 /** Pages arrive one at a time, then the rest while nothing else is going on. */
 const loaders: (() => Promise<unknown>)[] = [];
-function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
-  loaders.push(load);
-  return lazy(() => load().then((module) => {
+type Page<P> = ComponentType<P> & { load: () => Promise<unknown> };
+function page<K extends string, P extends object = object>(load: () => Promise<Record<K, ComponentType<P>>>, name: K): Page<P> {
+  let Here: ComponentType<P> | undefined;
+  const get = () => load().then((module) => {
     // While pages are fetched ahead, one that fails to load comes back empty.
     if (!module) throw new Error('Load failed');
-    return { default: module[name] };
-  }));
+    return { default: (Here = module[name]) };
+  });
+  const Later = lazy(get);
+  loaders.push(get);
+  // A page that is already here is drawn at once. `lazy` alone would leave a blank moment even then.
+  const Shown = (props: P) => { const [Content] = useState<ComponentType<P>>(() => Here ?? (Later as unknown as ComponentType<P>)); return <Content {...props} />; };
+  return Object.assign(Shown, { load: get });
 }
 const AppShell = page(() => import('./components/AppShell'), 'AppShell');
 const Dashboard = page(() => import('./pages/Dashboard'), 'Dashboard');
@@ -38,6 +46,61 @@ const Settings = page(() => import('./pages/Settings'), 'Settings');
 const SubjectPage = page(() => import('./pages/SubjectPage'), 'SubjectPage');
 const TimeTracker = page(() => import('./pages/TimeTracker'), 'TimeTracker');
 
+/** The page an address opens, so it can be fetched before anything on screen changes. */
+const PAGES: Record<string, Page<object>> = { '': Dashboard, planner: Planner, habits: Habits, time: TimeTracker, focus: FocusMode, metrics: LifeMetrics, calendar: Calendar, day: DayPage, analytics: Analytics, achievements: Achievements, reports: Reports, backup: BackupRestore, settings: Settings };
+const pageAt = (path: string): Page<object> | undefined => {
+  const [, first, second = '', third] = path.split('/');
+  return first === 'guide' ? Guide : first === 'feedback' ? Feedback : first !== 'app' ? undefined : third && (second === 'habits' || second === 'metrics') ? SubjectPage : PAGES[second];
+};
+// The first page and the frame around it, while the records are being read.
+const opened = window.location.hash.slice(1).split('?')[0];
+if (opened.startsWith('/app')) { void AppShell.load().catch(() => undefined); void pageAt(opened)?.load().catch(() => undefined); }
+
+/** Where each page was left, by its place in the browser's history. */
+const left = new Map<string, number>();
+/** The name of this place in the history. An address typed by hand has none, so it gets one. */
+function placeName(): string {
+  const state = window.history.state as { key?: string; place?: string } | null, known = state?.key ?? state?.place;
+  if (known) return known;
+  const place = Math.random().toString(36).slice(2);
+  window.history.replaceState({ ...state, place }, '');
+  return place;
+}
+
+/**
+ * Shows the address a moment after it changes: once the next page is here, so there is never a blank
+ * one in between. Going Back returns to where that page was left. A new page starts at the top.
+ */
+function Pages({ children }: { children: ReactNode }) {
+  const location = useLocation(), kind = useNavigationType();
+  const [shown, setShown] = useState(location), here = useRef('');
+  // The same page with something else to show, such as a sheet or a filter, changes at once.
+  if (location !== shown && location.pathname === shown.pathname) setShown(location);
+
+  useLayoutEffect(() => {
+    const name = placeName();
+    if (location.pathname === shown.pathname) { here.current = name; return undefined; }
+    let wanted = true;
+    const next = pageAt(location.pathname), from = pageAt(shown.pathname);
+    const change = () => {
+      left.set(here.current, window.scrollY);
+      here.current = name;
+      const stay = kind === 'REPLACE' && next === from ? window.scrollY : 0;
+      setShown(location);
+      return () => window.scrollTo(0, left.get(name) ?? stay);
+    };
+    void (next?.load() ?? Promise.resolve()).catch(() => undefined).then(() => {
+      if (!wanted) return;
+      if (next === from) { flushSync(change)(); return; }
+      let place = () => {};
+      turnPage(turnOf(shown.pathname, location.pathname), () => { place = change(); }, () => place());
+    });
+    return () => { wanted = false; };
+  }, [location, shown, kind]);
+
+  return <Routes location={shown}>{children}</Routes>;
+}
+
 export default function App() {
   useEffect(() => {
     ensureBootstrap();
@@ -48,7 +111,7 @@ export default function App() {
       <ToastProvider>
         <HashRouter>
           <Suspense fallback={null}>
-          <Routes>
+          <Pages>
             <Route path="/" element={<Landing />} />
             <Route path="/guide" element={<Guide />} />
             <Route path="/feedback" element={<Feedback />} />
@@ -70,7 +133,7 @@ export default function App() {
               <Route path="settings" element={<Settings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          </Pages>
           </Suspense>
         </HashRouter>
       </ToastProvider>
@@ -103,7 +166,7 @@ function RequireSetup({ children }: { children: ReactNode }) {
 
   // Until the records have been read nobody knows whether this person is new. Setup must wait for that:
   // it replaces everything, so showing it a moment too early once cost people their records.
-  if (joining || !data?.settings) return <main className="setup-screen"><div className="loader">Loading LifeXP...</div></main>;
+  if (joining || !data?.settings) return <main className="setup-screen"><div className="loader" role="status">Loading LifeXP...</div></main>;
   if (!data.settings.setupComplete) return <Setup />;
   return children;
 }

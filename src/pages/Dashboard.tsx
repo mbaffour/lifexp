@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Brain, Check, ChevronRight, Gift, Plus, Snowflake, Timer } from 'lucide-react';
 import { claimQuest } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
+import { useHeld } from '../hooks/useHeld';
 import { useProgress } from '../hooks/useProgress';
 import { XPBar } from '../components/XPBar';
 import { FlameMark } from '../components/FlameMark';
@@ -15,6 +16,9 @@ import { RankCrest } from '../components/RankCrest';
 import { useToast } from '../components/Toast';
 import { NoteBox } from '../components/NoteBox';
 import { HabitCheck } from '../components/HabitCheck';
+import { Count } from '../components/Count';
+import { DoneCheck } from '../components/DoneCheck';
+import { Glide } from '../components/Glide';
 import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries } from '../utils/analytics';
@@ -23,6 +27,7 @@ import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopen
 import { dueOf } from '../utils/todos';
 import { subjectsOf } from '../utils/insights';
 import { plural, unitFor } from '../utils/format';
+import { fill } from '../utils/motion';
 import { playChime } from '../utils/sound';
 import { addDaysToKey, dateKey, prettyClock, todayKey } from '../utils/dates';
 import type { Habit } from '../types';
@@ -97,18 +102,18 @@ export function Dashboard() {
   return (
     <main className="page today">
       <div className="today-grid">
-        <div className="today-main">
+        <Glide as="div" className="today-main">
           <TodayNudge data={data} activeDays={progress.active.size} />
           <section className="card day-card">
             <ProgressRing value={dayPct} size={108} stroke={10} label={`${dayPct}% of today done`}>
-              <strong>{dayPct}%</strong>
+              <strong><Count value={dayPct} />%</strong>
               <span>today</span>
             </ProgressRing>
             <div className="day-copy">
               <h2>{dayOff && doneItems >= totalItems ? 'A day off' : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
               <p>{dayOff ? 'Nothing counts as missed today. Anything you log still counts.' : streakLine}</p>
               <div className="day-facts">
-                {progress.xpEnabled ? <span><b>{xpToday.toLocaleString()}</b> XP today</span> : null}
+                {progress.xpEnabled ? <span><b><Count value={xpToday} /></b> XP today</span> : null}
                 <span><b>{habitsDone}</b>/{due.length} habits</span>
                 <span><b>{Math.round((minutesToday / 60) * 10) / 10}</b> h tracked</span>
               </div>
@@ -125,7 +130,7 @@ export function Dashboard() {
               <span className="count">{habitsDone} of {due.length}</span>
               <Link className="link" to="/app/habits">Manage <ChevronRight size={15} /></Link>
             </header>
-            {orderedHabits.length ? <ul className="list">{orderedHabits.slice(0, showAll ? undefined : 10).map(habitRow)}</ul> : building.length ? <p className="note">{dayOff ? 'Day off, so nothing is due.' : 'Nothing due today.'}</p> : breaking.length ? null : (
+            {orderedHabits.length ? <HabitRows habits={orderedHabits} limit={showAll ? undefined : 10} row={habitRow} /> : building.length ? <p className="note">{dayOff ? 'Day off, so nothing is due.' : 'Nothing due today.'}</p> : breaking.length ? null : (
               <Empty text="No habits yet. One small one is plenty." to="/app/habits" action="Add a habit" />
             )}
             {!showAll && orderedHabits.length > 10 ? <button className="btn small" onClick={() => setShowAll(true)}>Show {orderedHabits.length - 10} more</button> : null}
@@ -147,7 +152,7 @@ export function Dashboard() {
             </header>
             {leftOver.length ? <p className="left-over"><span>{plural(leftOver.length, 'to-do')} left over from earlier</span><button className="btn small" onClick={async () => { await moveTodos(leftOver, today); toast(`${plural(leftOver.length, 'to-do')} moved to today.`, 'info'); }}>Move to today</button></p> : null}
             {planItems ? (
-              <ul className="list">
+              <Glide className="list">
                 {todayBlocks.map((block) => {
                   const done = block.status === 'completed';
                   return (
@@ -158,14 +163,7 @@ export function Dashboard() {
                         <small>{prettyClock(block.startTime)} to {prettyClock(block.endTime)}{block.status === 'skipped' ? ' · skipped' : ''}</small>
                       </span>
                       {progress.xpEnabled && !done ? <span className="row-xp">+{block.xpReward}</span> : null}
-                      <button
-                        className={`check ${done ? 'on' : ''}`}
-                        disabled={block.status === 'skipped'}
-                        onClick={async () => { if (done) { await reopenBlock(block); toast(`${block.title} is open again.`, 'info'); } else toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`); }}
-                        aria-label={done ? `${block.title} done. Undo` : `Complete ${block.title}`}
-                      >
-                        <Check size={18} strokeWidth={3} />
-                      </button>
+                      <DoneCheck of={block} done={done} name={block.title} disabled={block.status === 'skipped'} onTick={async () => { if (done) { await reopenBlock(block); toast(`${block.title} is open again.`, 'info'); } else toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`); }} />
                     </li>
                   );
                 })}
@@ -182,17 +180,11 @@ export function Dashboard() {
                         </small>
                       </span>
                       {progress.xpEnabled && !done ? <span className="row-xp">+{todo.xpReward}</span> : null}
-                      <button
-                        className={`check ${done ? 'on' : ''}`}
-                        onClick={async () => { if (done) { await reopenTodo(todo); toast(`${todo.title} is open again.`, 'info'); } else toast(`${todo.title} done. +${await completeTodo(todo)} XP`); }}
-                        aria-label={done ? `${todo.title} done. Undo` : `Complete ${todo.title}`}
-                      >
-                        <Check size={18} strokeWidth={3} />
-                      </button>
+                      <DoneCheck of={todo} done={done} name={todo.title} onTick={async () => { if (done) { await reopenTodo(todo); toast(`${todo.title} is open again.`, 'info'); } else toast(`${todo.title} done. +${await completeTodo(todo)} XP`); }} />
                     </li>
                   );
                 })}
-              </ul>
+              </Glide>
             ) : (
               <Empty text="No blocks or to-dos for today." to="/app/planner" action="Plan the day" />
             )}
@@ -214,7 +206,7 @@ export function Dashboard() {
             <header className="card-head"><h2>Note for today</h2><Link className="link" to={`/app/day/${addDaysToKey(today, -1)}`}>Yesterday <ChevronRight size={15} /></Link></header>
             <NoteBox key={today} onSave={(text) => saveDayNote(today, { text })} text={data.dayNotes.find((note) => note.date === today)?.text ?? ''} label="How is today going?" rows={2} />
           </section>
-        </div>
+        </Glide>
 
         <aside className="today-aside">
           {progress.xpEnabled ? <Link to="/app/achievements" className="card level-card">
@@ -238,7 +230,7 @@ export function Dashboard() {
                   <span className="quest-icon"><Icon name={quest.icon} size={17} /></span>
                   <span className="quest-main">
                     <strong>{quest.title}</strong>
-                    <span className="bar"><span style={{ width: `${(quest.progress / quest.target) * 100}%` }} /></span>
+                    <span className="bar"><span style={fill((quest.progress / quest.target) * 100)} /></span>
                   </span>
                   {quest.claimed ? (
                     <span className="quest-state"><Check size={16} strokeWidth={3} /></span>
@@ -317,6 +309,12 @@ export function Dashboard() {
       </div>
     </main>
   );
+}
+
+/** The habits of today, what is left first. */
+function HabitRows({ habits, limit, row }: { habits: Habit[]; limit?: number; row: (habit: Habit) => ReactNode }) {
+  const order = useHeld(habits.map((habit) => habit.id)), byId = new Map(habits.map((habit) => [habit.id, habit]));
+  return <Glide className="list" still={String(limit)}>{order.slice(0, limit).map((id) => row(byId.get(id)!))}</Glide>;
 }
 
 function Empty({ text, to, action }: { text: string; to: string; action: string }) {

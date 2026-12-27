@@ -97,7 +97,7 @@ export const goalMet = (subject: Subject, value: number) => (subject.goalKind ==
 export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
   const logsBy = new Map<string, MetricLog[]>();
   const opened = new Set<string>();
-  [...data.metricLogs].sort((a, b) => a.timestamp.localeCompare(b.timestamp)).forEach((log) => {
+  [...data.metricLogs].sort((a, b) => (a.timestamp < b.timestamp ? -1 : Number(a.timestamp > b.timestamp))).forEach((log) => {
     opened.add(log.date);
     const own = logsBy.get(log.metricId);
     if (own) own.push(log); else logsBy.set(log.metricId, [log]);

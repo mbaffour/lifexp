@@ -11,8 +11,8 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
   const at = (date: string, hour: number, minute = Math.floor(chance() * 60)) => new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`);
   const pick = (name: string) => [...HABIT_IDEAS, ...QUIT_IDEAS].find((idea) => idea.name === name)!;
   const born = momentOn(day(START)).toISOString();
-  const habits: Habit[] = ['Drink water', 'Exercise', 'Read', 'Sleep on time', 'Call family', 'Tidy up', 'Late-night scrolling'].map((name) => ({ ...makeHabit(pick(name), categories), createdAt: born, quitFrom: name === 'Late-night scrolling' ? day(START) : undefined }));
-  const write: Habit = { ...makeHabit({ name: 'Write', icon: 'PenLine', color: '#f97316', category: 'Writing', unit: 'minutes', target: 30, frequency: { type: 'specificDays', days: [1, 2, 3, 4, 5] } }, categories), createdAt: born };
+  const habits: Habit[] = ['Drink water', 'Exercise', 'Read', 'Sleep on time', 'Call family', 'Tidy up', 'Late-night scrolling'].map((name, i) => ({ ...makeHabit(pick(name), categories), createdAt: new Date(Date.parse(born) + i).toISOString(), quitFrom: name === 'Late-night scrolling' ? day(START) : undefined }));
+  const write: Habit = { ...makeHabit({ name: 'Write', icon: 'PenLine', color: '#f97316', category: 'Writing', unit: 'minutes', target: 30, frequency: { type: 'specificDays', days: [1, 2, 3, 4, 5] } }, categories), createdAt: new Date(Date.parse(born) + 7).toISOString() };
   habits.splice(3, 0, write);
   const habit = (name: string) => habits.find((item) => item.name === name)!, metric = (name: string) => metrics.find((item) => item.name === name)!;
   const completions: HabitCompletion[] = [], logs: MetricLog[] = [], time: TimeEntry[] = [], now = new Date();

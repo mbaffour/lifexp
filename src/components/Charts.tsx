@@ -1,9 +1,10 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { axisTick } from '../utils/chart';
 import type { DailySeriesPoint } from '../utils/analytics';
 import { plural, unitFor } from '../utils/format';
+import { calm } from '../utils/motion';
 
 export type Point = { date: string; value: number; smooth?: number };
 const shortDate = (key: string) => format(parseISO(key), 'MMM d');
@@ -12,7 +13,18 @@ const monthName = (key: string) => format(parseISO(key), 'MMMM yyyy');
 const number = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 // "8 h" and "120 XP", but "7/10".
 const withUnit = (value: number, unit: string) => `${number(value)}${unit && !/^[/%]/.test(unit) ? ' ' : ''}${unitFor(value, unit)}`;
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Charts that have been drawn since the app was opened, by page. */
+const drawn = new Set<string>();
+/** A chart draws itself the first time it is seen. After that, and when its numbers change, it is simply there. */
+function useDrawing(name: string) {
+  const key = `${window.location.hash.split('?')[0]} ${name}`, [on, setOn] = useState(() => !drawn.has(key) && !calm());
+  useEffect(() => {
+    const timer = window.setTimeout(() => { drawn.add(key); setOn(false); }, 500);
+    return () => window.clearTimeout(timer);
+  }, [key]);
+  return on;
+}
 
 /** The figure above a chart. Pointing at the chart changes it, so a value is always read in the same place. */
 function Readout({ label, value, note, dashed }: { label: string; value: string; note?: string; dashed?: boolean }) {
@@ -34,7 +46,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   data: Point[]; unit: string; color?: string; kind?: 'line' | 'bars'; fit?: boolean; height?: number; sum?: boolean; goal?: number; goalName?: string; average?: boolean; monthly?: boolean;
 }) {
   const long = monthly ? monthName : longDate;
-  const [at, setAt] = useState<number | null>(null);
+  const [at, setAt] = useState<number | null>(null), drawing = useDrawing(`${kind} ${unit} ${color}`);
   if (!data.length) return null;
   const total = data.reduce((acc, point) => acc + point.value, 0);
   const mean = total / data.length;
@@ -63,11 +75,11 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
           {goal !== undefined ? <ReferenceLine y={goal} ifOverflow="extendDomain" stroke="var(--success)" strokeWidth={1.5} strokeDasharray="2 4" label={{ value: `${goalName} ${number(goal)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {line && !dots ? <ReferenceLine y={mean} stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="6 4" label={sum ? undefined : { value: `Average ${number(mean)}`, position: 'insideBottomLeft', fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' }} /> : null}
           {kind === 'bars'
-            ? <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={!calm()} animationDuration={450} animationEasing="ease-out" />
+            ? <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={drawing} animationDuration={280} animationEasing="ease-out" />
             : dots
               ? <Line dataKey="value" stroke="none" dot={{ r: 2.5, fill: color, fillOpacity: 0.45, stroke: 'none' }} activeDot={{ r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
-              : <Area dataKey="value" type="linear" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.1} dot={data.length < 12 ? { r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 2, fillOpacity: 1 } : false} activeDot={{ r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={!calm()} animationDuration={600} animationEasing="ease-out" />}
-          {dots ? <Line dataKey="smooth" type="monotone" stroke={color} strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={!calm()} animationDuration={600} /> : null}
+              : <Area dataKey="value" type="linear" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.1} dot={data.length < 12 ? { r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 2, fillOpacity: 1 } : false} activeDot={{ r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={drawing} animationDuration={280} animationEasing="ease-out" />}
+          {dots ? <Line dataKey="smooth" type="monotone" stroke={color} strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={drawing} animationDuration={280} /> : null}
         </ComposedChart>
       </ResponsiveContainer>
       <table className="sr-only"><tbody>{data.map((point, index) => <tr key={`${point.date}-${index}`}><td>{long(point.date)}</td><td>{withUnit(point.value, unit)}</td></tr>)}</tbody></table>

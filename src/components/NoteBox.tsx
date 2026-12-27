@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 export function NoteBox({ text, label, rows = 3, onSave }: { text: string; label: string; rows?: number; onSave: (text: string) => Promise<void> }) {
   const [value, setValue] = useState(text), [state, setState] = useState<'' | 'saving' | 'saved'>('');
   const waiting = useRef<string | null>(null), save = useRef(onSave);
+  // Until something is typed here, words that arrive from elsewhere are shown. After that, never.
+  const [seen, setSeen] = useState(text), [touched, setTouched] = useState(false);
+  if (text !== seen) { setSeen(text); if (!touched) setValue(text); }
   useEffect(() => { save.current = onSave; });
   const flush = async () => {
     if (waiting.current === null) return;
@@ -25,7 +28,7 @@ export function NoteBox({ text, label, rows = 3, onSave }: { text: string; label
   }, []);
   return (
     <div className="note-box">
-      <textarea rows={rows} value={value} aria-label={label} placeholder={label} onBlur={() => void flush()} onChange={(event) => { setValue(event.target.value); waiting.current = event.target.value; setState('saving'); }} />
+      <textarea rows={rows} value={value} aria-label={label} placeholder={label} onBlur={() => void flush()} onChange={(event) => { setValue(event.target.value); setTouched(true); waiting.current = event.target.value; setState('saving'); }} />
       <small role="status">{state === 'saved' ? 'Saved' : state === 'saving' ? 'Saving' : ''}</small>
     </div>
   );
