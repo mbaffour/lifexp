@@ -9,7 +9,7 @@ import { todayKey } from '../utils/dates';
 import { unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import { amount } from '../utils/insights';
-import { quickList, type Place, type Quick } from '../utils/quick';
+import { MORE_PLACES, quickList, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
 import { dayWord, plainCategory } from '../utils/todos';
 import { SlipSheet } from './HabitCheck';
@@ -25,7 +25,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   const [text, setText] = useState(''), [at, setAt] = useState(0), [next, setNext] = useState<Next | null>(null);
   useEffect(() => { ref.current?.showModal(); ref.current?.querySelector('input')?.focus(); }, []);
   const marks = useMemo(() => allMarks(data.habits, data.habitCompletions), [data.habits, data.habitCompletions]);
-  const list = quickList(text, { habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
+  const list = quickList(text, { habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES] }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
   const here = Math.min(at, list.length - 1);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [here]);
 

@@ -16,6 +16,9 @@ for m in bronze silver gold platinum; do v/bin/python render.py medal $m out/med
 v/bin/python pack.py out ../../src/assets/art crests
 ```
 
+The shared pictures use larger stills, in `src/assets/art/large/`: the same commands with `--size 720 --samples 32`,
+saved as WebP.
+
 `--spin N` renders N frames of a turn that slows down and ends on the still. If N changes, change
 `.rank-crest > i` in `src/index.css` to match: the width is N x 100% and the steps are N - 1.
 Colours, metals and emblems are the tables at the top of `render.py`.

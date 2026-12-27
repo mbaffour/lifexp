@@ -6,6 +6,7 @@ import { milestoneClaim, milestoneName, milestoneXP, openMilestone, quitInfo, ty
 import { isClaimed } from '../utils/progression';
 import { unitFor } from '../utils/format';
 import { Icon } from './Icon';
+import { ShareButton } from './Share';
 import { SlipSheet } from './HabitCheck';
 import { useToast } from './Toast';
 
@@ -30,6 +31,7 @@ export function QuitRow({ habit, marks, xp, xpEnabled }: { habit: Habit; marks: 
       </span>
       {open ? <button className="btn small xp" onClick={() => claim(open)}>Claim {milestoneXP(open)}</button> : null}
       <button className="btn small" onClick={() => setSlip(true)} aria-label={`I slipped on ${habit.name}`}>I slipped</button>
+      {info.days ? <ShareButton what={`${info.days} ${unitFor(info.days, 'days')} without ${habit.name}`} ask={() => ({ kind: 'subject', range: 0, subject: { id: habit.id, name: habit.name, icon: habit.icon, color: habit.color, unit: 'slips', way: 'event', weight: false, stool: false, path: `/app/habits/${habit.id}`, days: [], logs: [], quit: info } })} /> : null}
       {slip ? <SlipSheet habit={habit} best={info.best} onClose={() => setSlip(false)} /> : null}
     </li>
   );

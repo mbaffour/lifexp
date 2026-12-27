@@ -10,6 +10,9 @@ import { arrivedAt } from '../sync/track';
 import { RankCrest } from './RankCrest';
 import { FlameMark } from './FlameMark';
 import { Icon } from './Icon';
+import { Share } from './Share';
+import { isPrivateAward, type ShareAsk } from '../share/ask';
+import { Share2 } from 'lucide-react';
 
 const KEY = 'lifexp.seen.v1';
 /** `flame` is missing in records written before flame stages existed. */
@@ -24,6 +27,7 @@ interface Moment {
   subtitle: string;
   icon?: string;
   also: string[];
+  share: ShareAsk;
 }
 
 function loadSeen(): Seen | null {
@@ -90,6 +94,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
       const rankUp = rankIndexForLevel(level) > rankIndexForLevel(seen.level);
       next = {
         kind: 'level',
+        share: { kind: 'level', xp: progress.level.currentFloor + progress.level.xpIntoLevel },
         level,
         title: rankUp ? `New rank: ${ranks[rankIndexForLevel(level)]}` : `Level ${level}`,
         subtitle: rankUp
@@ -101,6 +106,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
       const after = FLAMES[flameIndex + 1];
       next = {
         kind: 'flame',
+        share: { kind: 'streak', current: progress.streak.current, best: progress.streak.best, active: progress.active, frozen: progress.streak.frozenDays },
         flame: { id: newFlame.id, index: flameIndex },
         title: newFlame.name,
         subtitle: `${progress.streak.current} days in a row. ${after ? `${after.name} at ${after.min} days.` : 'This is the top flame.'}`,
@@ -109,14 +115,18 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     } else if (newAwards.length) {
       next = {
         kind: 'award',
+        // Several at once: the picture is of one that gives nothing away, if there is one.
+        share: { kind: 'award', award: newAwards.find((award) => !isPrivateAward(award)) ?? newAwards[0] },
         icon: newAwards[0].icon,
         title: newAwards.length === 1 ? newAwards[0].name : `${newAwards.length} awards unlocked`,
         subtitle: newAwards.length === 1 ? `${newAwards[0].description} +${newAwards[0].xpReward} XP` : `+${newAwards.reduce((s, a) => s + a.xpReward, 0)} XP in total`,
         also: [...(newAwards.length > 1 ? awardLabels : []), ...tierLabels],
       };
     } else {
+      const [trackId, tier] = newTiers.reduce((most, id) => (Number(id.split(':')[1]) > Number(most.split(':')[1]) ? id : most)).split(':'), track = progress.tracks.find((item) => item.id === trackId)!;
       next = {
         kind: 'tier',
+        share: { kind: 'tier', name: track.name, icon: track.icon, tier: Number(tier), value: track.value, unit: track.unit },
         tier: Math.max(...newTiers.map((id) => Number(id.split(':')[1]))),
         icon: progress.tracks.find((t) => t.id === newTiers[0].split(':')[0])?.icon,
         title: tierLabels.length === 1 ? tierLabels[0] : `${tierLabels.length} mastery tiers reached`,
@@ -138,7 +148,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
 const SPARK_COLORS = ['var(--accent)', 'var(--xp)', 'var(--streak)', 'var(--success)'];
 
 function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confetti: boolean; onClose: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null), [sharing, setSharing] = useState(false);
   const sparks = useMemo(
     () =>
       Array.from({ length: 22 }, (_, i) => ({
@@ -149,9 +159,10 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
       })),
     [],
   );
+  useEffect(() => { button.current?.focus(); }, []);
   useEffect(() => {
-    button.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    // Escape closes what is on top, and while a picture is being chosen that is not this card.
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && !document.querySelector('dialog[open]') && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -196,8 +207,12 @@ function CelebrationCard({ moment, confetti, onClose }: { moment: Moment; confet
             {moment.also.length > 5 ? <li>and {moment.also.length - 5} more</li> : null}
           </ul>
         ) : null}
-        <button ref={button} className="btn primary block" onClick={onClose}>Keep going</button>
+        <div className="celebrate-actions">
+          <button className="btn" aria-haspopup="dialog" onClick={() => setSharing(true)}><Share2 size={16} /> Share</button>
+          <button ref={button} className="btn primary" onClick={onClose}>Keep going</button>
+        </div>
       </div>
+      {sharing ? <div onClick={(event) => event.stopPropagation()}><Share ask={moment.share} onClose={() => setSharing(false)} /></div> : null}
     </div>
   );
 }

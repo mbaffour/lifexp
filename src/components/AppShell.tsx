@@ -229,7 +229,7 @@ export function AppShell() {
         </div>
       </dialog>
 
-      {(quick || linked) && data ? <QuickBox data={data} places={nav.map(({ to, label }) => ({ to, label }))} onUndo={undo} onClose={() => { setQuick(false); if (linked) navigate(location.pathname, { replace: true }); }} /> : null}
+      {(quick || linked) && data ? <QuickBox data={data} places={nav.map(({ to, label }) => ({ to, label }))} onUndo={undo} onClose={() => { setQuick(false); if (linked && window.location.hash.includes('quick')) navigate(location.pathname, { replace: true }); }} /> : null}
       {progress && data?.settings ? <Celebrations progress={progress} achievements={data.achievements} settings={data.settings} /> : null}
     </div>
   );

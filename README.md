@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.9:** pictures to share: any habit, metric, streak, award, level or your year, as a story, square or wide picture, or as a see-through sticker for your own photo. Private things are only on a picture you open for exactly that.
 - **1.8.1:** every page works at double text size, clearer disabled arrows, settings in a better order, and sync copes with devices whose clocks differ.
 - **1.8:** sync between your devices, locked with a code only they have. No account, and it works offline.
 - **1.7.2:** opening the sample from the front page can no longer replace your own records.

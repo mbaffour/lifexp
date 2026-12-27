@@ -5,6 +5,8 @@ import { isStool, isTap } from './insights';
 import { dayWord, parseQuick, repeatLabel, type QuickTodo } from './todos';
 
 export interface Place { to: string; label: string }
+/** Pages without a place in the menu. */
+export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Share a picture' }];
 export type Quick = { id: string; title: string; hint: string; icon: string; color?: string } & (
   | { kind: 'habit'; habit: Habit; count?: number }
   | { kind: 'slip'; habit: Habit }
@@ -19,7 +21,7 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
 export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[] }
 
 /** What people type, and the word that is in the name. */
-const ALSO: Record<string, string> = { slept: 'sleep', drank: 'water', pooped: 'poop', poo: 'poop', weigh: 'weight', weighed: 'weight', weighing: 'weight', coffee: 'caffeine', coffees: 'caffeine', spent: 'money', spend: 'money', workout: 'exercise', gym: 'exercise', felt: 'mood', feeling: 'mood', report: 'review', reports: 'review', awards: 'progress', level: 'progress', coins: 'progress', rewards: 'progress', export: 'backup', theme: 'settings', dark: 'settings' };
+const ALSO: Record<string, string> = { slept: 'sleep', drank: 'water', pooped: 'poop', poo: 'poop', weigh: 'weight', weighed: 'weight', weighing: 'weight', coffee: 'caffeine', coffees: 'caffeine', spent: 'money', spend: 'money', workout: 'exercise', gym: 'exercise', felt: 'mood', feeling: 'mood', report: 'review', reports: 'review', awards: 'progress', level: 'progress', coins: 'progress', rewards: 'progress', export: 'backup', photo: 'picture', image: 'picture', post: 'share', theme: 'settings', dark: 'settings' };
 const SMALL = new Set(['of', 'a', 'an', 'the', 'my', 'log', 'at', 'is', 'was', 'for', 'in']);
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
