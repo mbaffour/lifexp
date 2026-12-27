@@ -1,19 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowUpDown, Check, ChevronDown, ChevronUp, EyeOff, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowUpDown, Check, Plus, Search } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useOnce } from '../hooks/useOnce';
 import { Icon } from '../components/Icon';
 import { LogButton } from '../components/LogTile';
 import { LogSheet } from '../components/LogSheet';
-import { Glide } from '../components/Glide';
-import { RowMenu } from '../components/RowMenu';
+import { MetricOrder } from '../components/MetricOrder';
 import { SubjectCard } from '../components/SubjectCard';
 import { useToast } from '../components/Toast';
 import type { MetricDefinition, MetricLog, MetricLogMode, MetricType } from '../types';
 import { guessCategory } from '../utils/analytics';
-import { byPlace, deleteMetric, hideMetric, orderMetrics, sureToDelete } from '../utils/actions';
+import { byPlace, deleteMetric, hideMetric, sureToDelete } from '../utils/actions';
 import { beside, isStool, nameKey, showValue, subjectsOf } from '../utils/insights';
 import { prettyTime, todayKey } from '../utils/dates';
 
@@ -38,11 +37,9 @@ export function LifeMetrics() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<MetricLog | null>(null);
   const [showNew, setShowNew] = useState(false);
-  const [arranging, setArranging] = useState(false), moved = useRef('');
+  const [arranging, setArranging] = useState(false);
   const [definition, setDefinition] = useState({ name: '', type: 'number' as MetricType, unit: 'times', logMode: 'both' as MetricLogMode, categoryId: '', icon: 'Activity', color: '#14b8a6' });
   const subjects = useMemo(() => (data?.settings ? subjectsOf({ ...data, habits: [] }) : []), [data]);
-  // A row that moved keeps the focus, so it can be moved on with the same key.
-  useEffect(() => { if (moved.current) document.querySelector<HTMLElement>(`[data-move="${moved.current}"]:not(:disabled)`)?.focus(); moved.current = ''; }, [data]);
   if (!data?.settings) return null;
 
   const byId = new Map(data.metricDefinitions.map((metric) => [metric.id, metric]));
@@ -71,13 +68,6 @@ export function LifeMetrics() {
     toast(`${metric.name} added. Tap its plus to log it.`);
   };
 
-  const move = async (at: number, by: 1 | -1) => {
-    const ids = cards.map((subject) => subject.id), [id] = ids.splice(at, 1);
-    ids.splice(at + by, 0, id);
-    // At the end of the list the other arrow is the one left to press.
-    moved.current = `${id}${(at + by === 0 ? 1 : at + by === ids.length - 1 ? -1 : by) < 0 ? '-up' : '-down'}`;
-    await orderMetrics(ids);
-  };
   const hide = async (metric: MetricDefinition) => { await hideMetric(metric); toast(`${metric.name} hidden.`, 'success', () => hideMetric(metric, false)); };
   const remove = async (metric: MetricDefinition, entries: number) => {
     if (!window.confirm(sureToDelete(metric.name, entries))) return;
@@ -101,7 +91,7 @@ export function LifeMetrics() {
   return (
     <main className="page">
       <div className="toolbar metrics-bar">
-        {arranging ? <p className="note">Quick log on Today follows this order too.</p>
+        {arranging ? <p className="note">Drag to put them in your order. Quick log on Today follows it.</p>
           : subjects.length ? <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search metrics" /></label> : null}
         {arranging ? <button className="btn primary push" onClick={() => setArranging(false)}><Check size={16} /> Done</button> : (
           <>
@@ -136,20 +126,7 @@ export function LifeMetrics() {
 
       <h2 className="sr-only">Your metrics</h2>
       {arranging ? (
-        <section className="card"><Glide className="list metric-order">
-          {cards.map((subject, i) => { const metric = byId.get(subject.id)!; return (
-            <li key={subject.id} className="row">
-              <span className="row-icon" style={{ color: subject.color }}><Icon name={subject.icon} size={18} /></span>
-              <span className="row-main"><strong>{subject.name}</strong></span>
-              <button className="icon-btn" data-move={`${subject.id}-up`} aria-label={`Move ${subject.name} up`} disabled={!i} onClick={() => void move(i, -1)}><ChevronUp size={20} /></button>
-              <button className="icon-btn" data-move={`${subject.id}-down`} aria-label={`Move ${subject.name} down`} disabled={i === cards.length - 1} onClick={() => void move(i, 1)}><ChevronDown size={20} /></button>
-              <RowMenu label={`More for ${subject.name}`} items={[
-                { label: 'Hide', icon: <EyeOff size={16} />, onSelect: () => void hide(metric) },
-                { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onSelect: () => void remove(metric, subject.logs.length) },
-              ]} />
-            </li>
-          ); })}
-        </Glide></section>
+        <MetricOrder key={cards.map((subject) => subject.id).sort().join()} subjects={cards} onHide={(id) => void hide(byId.get(id)!)} onDelete={(id, entries) => void remove(byId.get(id)!, entries)} />
       ) : (
         <>
           {used.length ? <div className="subject-cards">{used.map(card)}</div> : null}

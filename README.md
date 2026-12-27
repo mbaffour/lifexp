@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.11:** Habits in your own order and groups, one line for what you forgot yesterday, a Good day button for habits to break, tags on entries, links from one day to the next, metrics in your own order, and Undo in more places.
 - **1.10:** opens twice as fast, pages move without a flash, sheets pull down, rows glide. Typed days and times are understood ("next friday", "sep 15 3pm"), night shifts, repeating blocks and a week view. A health report with your own words and a one-page summary, charts drawn by real dates, a question when a weight looks like a typing slip, money in your currency, and mood in words.
 - **1.9:** pictures to share: any habit, metric, streak, award, level or your year, as a story, square or wide picture, or as a see-through sticker for your own photo. Private things are only on a picture you open for exactly that.
 - **1.8.1:** every page works at double text size, clearer disabled arrows, settings in a better order, and sync copes with devices whose clocks differ.

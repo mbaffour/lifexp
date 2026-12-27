@@ -37,6 +37,7 @@ export function Analytics() {
   const heatStart = addDaysToKey(startOfWeekKey(today, data.settings?.weekStartsOn), -7 * (HEAT_WEEKS - 1));
   const heat = dailySeries(7 * HEAT_WEEKS, data.xpTransactions, done, data.timeEntries, data.metricLogs).filter((day) => day.date >= heatStart);
 
+  const week = compareThisWeekLastWeek(data.timeEntries);
   return (
     <main className="page analytics">
     <div className="page-grid">
@@ -45,7 +46,7 @@ export function Analytics() {
         <div className="insight-grid wide">
           {links.map((link) => <article key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: link.private || subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? '#6d5dfc' })} /></article>)}
           {!links.length ? <article><p>Nothing stands out yet. Log a few things most days, with tags if you like, and links between them show here after about 3 weeks.</p></article> : null}
-          <article><p>{compareThisWeekLastWeek(data.timeEntries)}</p></article>
+          {week ? <article><p>{week}</p></article> : null}
         </div>
       </section>
 

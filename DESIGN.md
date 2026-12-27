@@ -203,3 +203,9 @@ Checked by `node tools/test-share.mjs`.
 - Habits stand in the person's own order, under their own groups if they made any. A tick never moves the row under the thumb.
 - Yesterday's open habits are one quiet line, asked once a day. Days of a "3 times a week" habit are never asked about.
 - Somebody who only quits something sees their days without it, not an empty list. "Good day" counts the day and is never required. A slip is written down without blame, and the best run stays.
+
+## Order, tags and links
+- Lists people arrange use `useArrange`: drag by the grip, or arrow keys on it. It scrolls near an edge, and saves when the row is let go.
+- Tags are optional and never in the way of saving. They are the person's own words, so they are always treated as private in shared pictures.
+- "What goes together" stays silent unless a link holds up. The tests in `tools/test-insights.mjs` use logs with no link in them and allow at most 1 in 20 to show anything. Wording says what happened together, never what causes what.
+- Deleting offers Undo. Only a whole metric with its entries asks first.
