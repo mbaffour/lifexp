@@ -4,8 +4,8 @@ import { canShare, isPrivate } from '../share/ask';
 import { SubjectCard } from '../components/SubjectCard';
 import { HeatCalendar, ShareRing, TimeChart } from '../components/Charts';
 import { useLifeData } from '../hooks/useLifeData';
-import { compareThisWeekLastWeek, dailySeries, sumTimeByCategory } from '../utils/analytics';
-import { addDaysToKey, todayKey } from '../utils/dates';
+import { compareThisWeekLastWeek, dailySeries, firstRecord, sumTimeByCategory } from '../utils/analytics';
+import { addDaysToKey, dateKey, todayKey } from '../utils/dates';
 import { doneDays } from '../utils/habits';
 import { headline, patterns, subjectsOf, type Subject } from '../utils/insights';
 import { startOfWeekKey } from '../utils/progression';
@@ -50,7 +50,7 @@ export function Analytics() {
       </section>
 
       <ChartPanel title={xpOn ? 'XP per day' : 'Habits per day'} subtitle="Last 30 days" wide>
-        <TimeChart data={series.map((day) => ({ date: day.date, value: xpOn ? day.xp : day.habits }))} kind="bars" unit={xpOn ? 'XP' : 'done'} sum />
+        <TimeChart data={series.map((day) => ({ date: day.date, value: xpOn ? day.xp : day.habits }))} kind="bars" unit={xpOn ? 'XP' : 'done'} sum since={firstRecord(data.habitCompletions.map((row) => row.date), data.metricLogs.map((row) => row.date), data.timeEntries.map((row) => dateKey(row.startTime)))} />
       </ChartPanel>
 
       <ChartPanel title="Active days" subtitle="Darker means more logged">

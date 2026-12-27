@@ -4,6 +4,8 @@ import { db } from '../db/lifexpDb';
 import type { Category, DayNote, Habit, HabitCompletion, MetricLog, Reward, Settings, TimeEntry, TodoItem, XPTransaction } from '../types';
 import { expandBlocks } from '../utils/blocks';
 import { addDaysToKey, applyTimeSettings, todayKey } from '../utils/dates';
+import { shownNames } from '../utils/insights';
+import { applyCurrency } from '../utils/region';
 
 const emptyData = {
   profile: undefined,
@@ -41,7 +43,7 @@ const READ = {
   habitCompletions: { as: 'habitCompletions', get: () => db.habitCompletions.toArray() },
   // Newest first. Read forwards and turned round, because reading an index backwards goes row by row.
   timeEntries: { as: 'timeEntries', get: async () => (await db.timeEntries.orderBy('startTime').toArray()).reverse() },
-  metricDefinitions: { as: 'metricDefinitions', get: () => db.metricDefinitions.toArray() },
+  metricDefinitions: { as: 'metricDefinitions', get: async () => shownNames(await db.metricDefinitions.toArray()) },
   metricLogs: { as: 'metricLogs', get: async () => (await db.metricLogs.orderBy('timestamp').toArray()).reverse() },
   routines: { as: 'routines', get: () => db.routines.toArray() },
   achievements: { as: 'achievements', get: () => db.achievements.toArray() },
@@ -109,6 +111,7 @@ async function read() {
         keys !== 'all' && part in LONG ? patch(data[part as keyof typeof LONG] as { id: string }[], db.table(part), [...keys], LONG[part as keyof typeof LONG] as (a: unknown, b: unknown) => number) : READ[part].get()))));
       const next = { ...data, ...Object.fromEntries(parts.map(([part], i) => [READ[part].as, rows[i]])) } as LifeData;
       applyTimeSettings(next.settings);
+      applyCurrency(next.settings?.currency);
       data = next;
       tries = 0;
       // Something changed while this was being read: wait for that too, so the screen moves once.

@@ -4,7 +4,7 @@ import { CornerDownLeft, RotateCcw, Search } from 'lucide-react';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
-import { logHabit, logMetric, quickMetrics, saveDayNote, saveTodo, trackMetric } from '../utils/actions';
+import { logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTodo, trackMetric } from '../utils/actions';
 import { todayKey } from '../utils/dates';
 import { unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
@@ -15,10 +15,10 @@ import { leave } from '../utils/motion';
 import { forDay, plainCategory, readingOf } from '../utils/todos';
 import { SlipSheet } from './HabitCheck';
 import { Icon } from './Icon';
-import { LogSheet } from './LogSheet';
+import { LogSheet, type Doubt } from './LogSheet';
 import { useToast } from './Toast';
 
-type Next = { kind: 'slip'; habit: Habit } | { kind: 'open'; metric: MetricDefinition };
+type Next = { kind: 'slip'; habit: Habit } | { kind: 'open'; metric: MetricDefinition; doubt?: Doubt };
 
 /** One box for everything: log, tick, plan, time, write or go somewhere, by typing it. */
 export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<ReturnType<typeof useLifeData>>; places: Place[]; onUndo: () => void; onClose: () => void }) {
@@ -46,6 +46,8 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
       const result = await logHabit(item.habit, { count: item.count });
       say(result.done ? `${item.habit.name} done.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}.`, result.xp);
     } else if (item.kind === 'log') {
+      const odd = await oddReading(item.metric, item.value);
+      if (odd) return setNext({ kind: 'open', metric: item.metric, doubt: { ...odd, value: String(item.value) } });
       const xp = await logMetric(item.metric, { value: item.value });
       say(`${item.metric.name} logged: ${said(item.value, item.metric)}.`, xp);
     } else if (item.kind === 'track' || item.kind === 'new') {
@@ -78,7 +80,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     setAt((here + step + list.length) % list.length);
   };
 
-  if (next?.kind === 'open') return <LogSheet metric={next.metric} last={data.metricLogs.find((log) => log.metricId === next.metric.id)} onClose={onClose} />;
+  if (next?.kind === 'open') return <LogSheet metric={next.metric} last={data.metricLogs.find((log) => log.metricId === next.metric.id)} doubt={next.doubt} onClose={onClose} />;
   if (next?.kind === 'slip') return <SlipSheet habit={next.habit} best={quitInfo(next.habit, marks.get(next.habit.id) ?? new Map(), today).best} onClose={onClose} />;
   return (
     <dialog ref={ref} className="quick-box" aria-label="Quick add" onClose={onClose} onCancel={(event) => { event.preventDefault(); leave(ref.current); }} onClick={(event) => event.target === ref.current && leave(ref.current)}>

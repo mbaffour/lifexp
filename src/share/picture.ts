@@ -4,7 +4,8 @@
  */
 import { format, parseISO } from 'date-fns';
 import { addDaysToKey, dateKey, todayKey } from '../utils/dates';
-import { plural, unitFor } from '../utils/format';
+import { num, plural, unitFor } from '../utils/format';
+import { money } from '../utils/region';
 import { getLevelInfo, rankColors, ranks } from '../utils/gamification';
 import { doneDays, milestoneName, streakOf, strengthOf, weekStartOf } from '../utils/habits';
 import { averageOf, forChart, fullDays, lastDays, smoothed, type Subject } from '../utils/insights';
@@ -36,7 +37,7 @@ export type Picture = Base & (
 
 const slug = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const file = (kind: string, name = '') => `lifexp-${[kind, slug(name)].filter(Boolean).join('-')}-${todayKey()}.png`;
-const short = (value: number, digits = 1) => (Math.abs(value) >= 1e7 ? value.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 2 }) : value.toLocaleString(undefined, { maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : digits }));
+const short = (value: number, digits = 1) => (Math.abs(value) >= 1e7 ? value.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 }) : value.toLocaleString('en-US', { maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : digits }));
 const sized = (value: number, unit: string): Amount => ({ value: short(value), unit: unitFor(value, unit) });
 const joined = ({ value, unit }: Amount) => (/^[/%]/.test(unit) ? `${value}${unit}` : `${value} ${unit}`.trim());
 const accent = () => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()) || '#6d5dfc';
@@ -62,8 +63,8 @@ function metricPicture(subject: Subject, range: number, today: string): Picture 
   const hero = subject.weight ? sized(latest.value, unit) : adds ? sized(total, unit || 'times') : sized(average, unit);
   const heroNote = subject.weight ? 'latest reading' : adds ? `in ${plural(days.length, 'day')}` : measure ? 'on average' : 'a day on average';
   const facts: Fact[] = subject.weight ? [['Average', short(average)], ['Highest', short(high)], ['Lowest', short(low)]]
-    : adds ? [['Average a day', short(average)], ['Highest day', short(high)], ['Days logged', known.toLocaleString()]]
-      : [['Highest', short(high)], ['Lowest', short(low)], ['Days logged', days.length.toLocaleString()]];
+    : adds ? [['Average a day', short(average)], ['Highest day', short(high)], ['Days logged', num(known)]]
+      : [['Highest', short(high)], ['Lowest', short(low)], ['Days logged', num(days.length)]];
   const { points: read, weekly } = forChart(full);
   // Years of weeks are too thin to see on a phone, so they become months.
   const byMonth = new Map<string, number[]>();
@@ -86,9 +87,9 @@ function habitPicture(subject: Subject, range: number, today: string): Picture {
   const cells = daysFrom(from, to).map((date): Cell => ({ date, share: date > today || date < first ? null : known.get(date) ?? null }));
   // A run is the headline once it is one. Before that, the count that never goes down.
   const run = streak.current >= 5, streakUnit = streak.unit === 'times' ? 'in a row' : `${unitFor(streak.current, streak.unit)} in a row`;
-  const hero = run ? { value: streak.current.toLocaleString(), unit: streakUnit } : { value: total.toLocaleString(), unit: `${unitFor(total, 'times')} done` };
-  const best: Fact = ['Best streak', streak.unit === 'times' ? streak.best.toLocaleString() : `${streak.best.toLocaleString()} ${unitFor(streak.best, streak.unit)}`];
-  const facts: Fact[] = run ? [['Times done', total.toLocaleString()], best, ['Strength', `${strength}%`]] : [best, ['Strength', `${strength}%`], ...(streak.current > 1 ? [['In a row now', streak.current.toLocaleString()] as Fact] : [])];
+  const hero = run ? { value: num(streak.current), unit: streakUnit } : { value: num(total), unit: `${unitFor(total, 'times')} done` };
+  const best: Fact = ['Best streak', streak.unit === 'times' ? num(streak.best) : `${num(streak.best)} ${unitFor(streak.best, streak.unit)}`];
+  const facts: Fact[] = run ? [['Times done', num(total)], best, ['Strength', `${strength}%`]] : [best, ['Strength', `${strength}%`], ...(streak.current > 1 ? [['In a row now', num(streak.current)] as Fact] : [])];
   return {
     kind: 'habit', tone: subject.color, icon: subject.icon, name: subject.name, file: file('habit', isPrivate(subject) ? '' : subject.name), title: subject.name, hero, heroNote: '', year, monday: ctx.weekStartsOn === 'monday', cells, facts,
     when: year ? (span.calendar ? span.name : 'Last 12 months') : `Last ${weeks} weeks`, switches: [['numbers', 'Numbers'], ['name', 'Name']], alt: `${subject.name}: ${joined(hero)}. A square for each day.`,
@@ -99,10 +100,10 @@ function quitPicture(subject: Subject): Picture {
   const quit = subject.quit!, { days } = quit;
   // A dot for each day, until there are more than an eye can take in. Then each dot is a week or a month.
   const size = days <= 1100 ? 1 : days <= 7700 ? 7 : 30, goal = quit.next && quit.next <= 365 ? Math.max(7, quit.next) : days;
-  const saved: Fact | undefined = quit.saved ? ['Saved', quit.saved.toLocaleString(undefined, { maximumFractionDigits: quit.saved >= 1000 ? 0 : 2 })] : undefined;
+  const saved: Fact | undefined = quit.saved ? ['Saved', money(quit.saved)] : undefined;
   return {
     kind: 'quit', tone: subject.color, icon: subject.icon, name: subject.name, file: file('days-without'), title: subject.name, days, dots: Math.max(1, Math.floor(days / size)), of: Math.max(1, Math.floor(goal / size)), each: size === 1 ? 'day' : size === 7 ? 'week' : 'month',
-    facts: [['Best run', `${quit.best.toLocaleString()} ${unitFor(quit.best, 'days')}`], ...(quit.next ? [['Next', milestoneName(quit.next)] as Fact] : [])], saved,
+    facts: [['Best run', `${num(quit.best)} ${unitFor(quit.best, 'days')}`], ...(quit.next ? [['Next', milestoneName(quit.next)] as Fact] : [])], saved,
     switches: [['name', 'Name'], ...(saved ? [['extra', 'Money saved'] as [Switch, string]] : [])], alt: `${plural(days, 'day')} without ${subject.name}.`,
   };
 }
@@ -132,8 +133,8 @@ function yearPicture(input: ProgressInput, best: number, today: string): Picture
   const top = [...months].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0];
   const things = own.reduce((sum, [, n]) => sum + n, 0);
   return {
-    kind: 'year', tone: accent(), file: file('my-year'), title: 'My year', weeks, monday: starts === 'monday', heading: young || weeks ? `My first ${plural(lived, 'day').replace(' ', '\u00a0')}` : span.calendar ? `My ${span.name}` : 'My last 12 months', hero: { value: own.length.toLocaleString(), unit: unitFor(own.length, 'days') }, heroNote: 'I showed up',
-    cells, facts: [...(best > 1 && best !== own.length ? [['Longest streak', `${best.toLocaleString()} ${unitFor(best, 'days')}`] as Fact] : []), ...(top && months.size > 1 ? [['Fullest month', format(parseISO(`${top[0]}-01`), 'MMMM')] as Fact] : []), ['Things logged', things.toLocaleString()]],
+    kind: 'year', tone: accent(), file: file('my-year'), title: 'My year', weeks, monday: starts === 'monday', heading: young || weeks ? `My first ${plural(lived, 'day').replace(' ', '\u00a0')}` : span.calendar ? `My ${span.name}` : 'My last 12 months', hero: { value: num(own.length), unit: unitFor(own.length, 'days') }, heroNote: 'I showed up',
+    cells, facts: [...(best > 1 && best !== own.length ? [['Longest streak', `${num(best)} ${unitFor(best, 'days')}`] as Fact] : []), ...(top && months.size > 1 ? [['Fullest month', format(parseISO(`${top[0]}-01`), 'MMMM')] as Fact] : []), ['Things logged', num(things)]],
     switches: [['numbers', 'Numbers']], alt: `A square for each day, darker for more. ${plural(own.length, 'day')} active.`,
   };
 }
@@ -150,10 +151,10 @@ export function pictureOf(ask: ShareAsk, today = todayKey()): Picture {
   }
   if (ask.kind === 'level') {
     const info = getLevelInfo(ask.xp);
-    return { kind: 'level', tone: rankColors[info.rankIndex], wash: mix(rankColors[info.rankIndex], '#000000', info.rankIndex === 8 ? 0.2 : 0.55), file: file('level'), title: 'Your level', level: info.level, rank: ranks[info.rankIndex], rankIndex: info.rankIndex, xp: ask.xp.toLocaleString(), switches: [['extra', 'XP']], alt: `Level ${info.level}, ${ranks[info.rankIndex]}.` };
+    return { kind: 'level', tone: rankColors[info.rankIndex], wash: mix(rankColors[info.rankIndex], '#000000', info.rankIndex === 8 ? 0.2 : 0.55), file: file('level'), title: 'Your level', level: info.level, rank: ranks[info.rankIndex], rankIndex: info.rankIndex, xp: num(ask.xp), switches: [['extra', 'XP']], alt: `Level ${info.level}, ${ranks[info.rankIndex]}.` };
   }
   if (ask.kind === 'award') return { kind: 'award', tone: '#d99a0b', wash: accent(), icon: ask.award.icon, file: file('award', ask.award.name), title: ask.award.name, name: ask.award.name, words: ask.award.description, date: ask.award.unlockedAt ? format(parseISO(dateKey(ask.award.unlockedAt)), 'MMMM d, yyyy') : undefined, tier: 2, eyebrow: 'Award unlocked', switches: ask.award.unlockedAt ? [['extra', 'Date']] : [], alt: `Award: ${ask.award.name}. ${ask.award.description}` };
-  if (ask.kind === 'tier') return { kind: 'award', tone: ['#b0703a', '#7f8a99', '#d99a0b', '#3f9c95'][ask.tier], wash: accent(), icon: ask.icon, file: file('mastery', ask.name), title: `${TIERS[ask.tier]} ${ask.name}`, name: ask.name, words: `${ask.value.toLocaleString()} ${ask.unit}`, tier: ask.tier, eyebrow: `${TIERS[ask.tier]} mastery`, switches: [], alt: `${TIERS[ask.tier]} mastery: ${ask.name}, ${ask.value.toLocaleString()} ${ask.unit}.` };
+  if (ask.kind === 'tier') return { kind: 'award', tone: ['#b0703a', '#7f8a99', '#d99a0b', '#3f9c95'][ask.tier], wash: accent(), icon: ask.icon, file: file('mastery', ask.name), title: `${TIERS[ask.tier]} ${ask.name}`, name: ask.name, words: `${num(ask.value)} ${ask.unit}`, tier: ask.tier, eyebrow: `${TIERS[ask.tier]} mastery`, switches: [], alt: `${TIERS[ask.tier]} mastery: ${ask.name}, ${num(ask.value)} ${ask.unit}.` };
   if (ask.kind === 'insight') {
     const { pattern } = ask, { cause, effect, unit, high, low, days } = pattern, more = high > low, say = (value: number) => joined(sized(value, unit === 'times' ? '' : unit));
     const before = cause.how === 'done' ? 'On days I do' : cause.how === 'slip' ? 'On days I slip on' : 'On days when';
@@ -166,8 +167,8 @@ export function pictureOf(ask: ShareAsk, today = todayKey()): Picture {
   const { review } = ask, { period, now } = review;
   const near = /^(This|Last) week/.test(period.label);
   const rows = review.habits.filter((line) => line.pct !== undefined && !isPrivateName(line.habit.name, line.habit.icon)).map((line) => ({ name: line.habit.name, pct: line.pct!, color: line.habit.color }));
-  const facts: Fact[] = [['Active days', `${now.active} of ${review.days}`], ...(now.minutes ? [['Time tracked', spell(now.minutes)] as Fact] : []), ...(now.todos ? [['To-dos done', now.todos.toLocaleString()] as Fact] : []), ...(ask.xp && now.xp ? [['XP earned', now.xp.toLocaleString()] as Fact] : [])];
-  const lead = now.habits ? { hero: { value: now.habits.toLocaleString(), unit: `${now.habits === 1 ? 'habit' : 'habits'} done` }, heroNote: '' } : { hero: { value: now.active.toLocaleString(), unit: `active ${unitFor(now.active, 'days')}` }, heroNote: '' };
+  const facts: Fact[] = [['Active days', `${now.active} of ${review.days}`], ...(now.minutes ? [['Time tracked', spell(now.minutes)] as Fact] : []), ...(now.todos ? [['To-dos done', num(now.todos)] as Fact] : []), ...(ask.xp && now.xp ? [['XP earned', num(now.xp)] as Fact] : [])];
+  const lead = now.habits ? { hero: { value: num(now.habits), unit: `${now.habits === 1 ? 'habit' : 'habits'} done` }, heroNote: '' } : { hero: { value: num(now.active), unit: `active ${unitFor(now.active, 'days')}` }, heroNote: '' };
   return {
     kind: 'review', tone: accent(), file: file(`review-${period.span}`), title: 'Your review', heading: near ? 'My week' : period.span === 'month' ? `My ${format(parseISO(period.start), 'MMMM')}` : period.span === 'year' ? `My ${period.label}` : period.span === 'week' ? 'My week' : `My ${plural(period.days, 'day')}`,
     when: rangeWords(period.start, period.through, today), ...lead, series: review.series, monthly: review.monthly, facts: now.habits ? facts : facts.slice(1), rows,

@@ -4,7 +4,7 @@ import type { Reward, XPTransaction } from '../types';
 import { removeReward, returnReward, saveReward, takeReward, type RewardDraft } from '../utils/actions';
 import { useOnce } from '../hooks/useOnce';
 import { addDaysToKey, dateKey, prettyDate, todayKey } from '../utils/dates';
-import { plural } from '../utils/format';
+import { num, plural } from '../utils/format';
 import { buzz } from '../utils/sound';
 import { closeSheet } from '../utils/dom';
 import { Icon } from './Icon';
@@ -72,7 +72,7 @@ export function Rewards({ rewards, coins, xp }: { rewards: Reward[]; coins: numb
             return (
               <li key={reward.id} className="row reward">
                 <span className="row-icon"><Icon name={reward.icon} size={18} /></span>
-                <span className="row-main"><strong>{reward.name}</strong><small>{ready ? `${plural(reward.cost, 'coin')}${reward.taken.length ? `. Enjoyed ${plural(reward.taken.length, 'time')}` : ''}` : `${(reward.cost - coins).toLocaleString()} of ${plural(reward.cost, 'coin')} to go${pace >= 1 ? `, about ${plural(Math.max(1, Math.round((reward.cost - coins) / pace)), 'day')}` : ''}`}</small>{ready ? null : <span className="bar"><span style={{ width: `${(coins / reward.cost) * 100}%` }} /></span>}</span>
+                <span className="row-main"><strong>{reward.name}</strong><small>{ready ? `${plural(reward.cost, 'coin')}${reward.taken.length ? `. Enjoyed ${plural(reward.taken.length, 'time')}` : ''}` : `${num(reward.cost - coins)} of ${plural(reward.cost, 'coin')} to go${pace >= 1 ? `, about ${plural(Math.max(1, Math.round((reward.cost - coins) / pace)), 'day')}` : ''}`}</small>{ready ? null : <span className="bar"><span style={{ width: `${(coins / reward.cost) * 100}%` }} /></span>}</span>
                 <span className="row-side">
                   <RowMenu label={`More for ${reward.name}`} items={[{ label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setOpen({ reward }) }, { label: 'Remove', icon: <Trash2 size={16} />, danger: true, onSelect: () => void removeReward(reward).then(() => toast('Reward removed.', 'info')) }]} />
                   <button className="btn small" disabled={!ready} aria-label={`Take ${reward.name} for ${plural(reward.cost, 'coin')}`} onClick={() => void take(reward)}>Take it</button>

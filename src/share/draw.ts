@@ -1,4 +1,5 @@
 /** Draws a picture on a canvas, on the device. Nothing is sent anywhere, and no part of the app's own page is copied. */
+import { num } from '../utils/format';
 import { getDay, parseISO } from 'date-fns';
 import { rankColors } from '../utils/gamification';
 import { flameGlyph, iconGlyph, type Glyph } from './glyphs';
@@ -228,7 +229,7 @@ function quit(st: Style, d: Of<'quit'>) {
     mark(st, foot);
     const left = 520, x = M + left + 60;
     if (art.icon && o.name) { p.box(M, 58, 72, 72, 21.6, o.look === 'colour' ? ink.faint : ink.tone); p.glyph(art.icon, M + 17, 75, 38, o.look === 'colour' ? ink.text : ink.onTone, { weight: 2.2 }); }
-    const big = hero(st, { value: d.days.toLocaleString(), unit }, M, o.name ? 156 : 110, 220, left);
+    const big = hero(st, { value: num(d.days), unit }, M, o.name ? 156 : 110, 220, left);
     const said = p.wrap(words, 46, 650, left, 2, 32);
     said.lines.forEach((line, i) => p.text(line, M, big.base + 74 + i * said.size * 1.2, { size: said.size, weight: 650, max: left }));
     dots(st, d.dots, d.of, { x, y: 66, w: W - M - x, h: 350 }, false);
@@ -239,8 +240,8 @@ function quit(st: Style, d: Of<'quit'>) {
   mark(st, foot, (W - (story ? 164 : 131)) / 2);
   let y = story ? 200 : 70;
   if (art.icon && o.name) { const s = story ? 112 : 76; p.box(centre - s / 2, y, s, s, s * 0.3, o.look === 'colour' ? ink.faint : ink.tone); p.glyph(art.icon, centre - s * 0.27, y + s * 0.23, s * 0.54, o.look === 'colour' ? ink.text : ink.onTone, { weight: 2.1 }); y += s + (story ? 76 : 34); } else y += story ? 90 : 44;
-  const size = story ? 460 : 280, own = p.fit(d.days.toLocaleString(), size, 800, full); y += own * CAP;
-  p.text(d.days.toLocaleString(), centre, y, { size: own, weight: 800, align: 'center' }); y += tail(d.days.toLocaleString(), own);
+  const size = story ? 460 : 280, own = p.fit(num(d.days), size, 800, full); y += own * CAP;
+  p.text(num(d.days), centre, y, { size: own, weight: 800, align: 'center' }); y += tail(num(d.days), own);
   const said = p.wrap(`${unit} ${words}`, story ? 72 : 48, 650, full, 2, story ? 46 : 34); y += story ? 116 : 74;
   said.lines.forEach((line, i) => p.text(line, centre, y + i * said.size * 1.2, { size: said.size, weight: 650, color: ink.text, align: 'center', max: full }));
   y += (said.lines.length - 1) * said.size * 1.2;
@@ -279,14 +280,14 @@ function flame({ p, art, o }: Style, d: Of<'streak'>, cx: number, y: number, siz
 }
 
 function streak(st: Style, d: Of<'streak'>) {
-  const { p, shape, o, M } = st, { W, ink } = p, foot = footY(st), n = d.days.toLocaleString(), words = `${d.days === 1 ? 'day' : 'days'} in a row`;
+  const { p, shape, o, M } = st, { W, ink } = p, foot = footY(st), n = num(d.days), words = `${d.days === 1 ? 'day' : 'days'} in a row`;
   if (shape === 'wide') {
     mark(st, foot);
     flame(st, d, W - 290, 20, 560);
     const own = p.fit(n, 330, 800, 620), base = 70 + own * CAP;
     p.text(n, M - own * 0.045, base, { size: own, weight: 800 });
     const under = base + tail(n, own); p.text(words, M, under + 86, { size: 58, weight: 700, color: ink.toneText });
-    if (o.extra && d.best > d.days) p.text(`Best streak ${d.best.toLocaleString()} days`, M, under + 140, { size: 32, weight: 550, color: ink.soft });
+    if (o.extra && d.best > d.days) p.text(`Best streak ${num(d.best)} days`, M, under + 140, { size: 32, weight: 550, color: ink.soft });
     weekRow(st, d, W - 540 + 30, foot, 19, 12);
     return;
   }
@@ -298,7 +299,7 @@ function streak(st: Style, d: Of<'streak'>) {
   p.text(n, cx, base, { size: own, weight: 800, align: 'center' });
   const under = base + tail(n, own); p.text(words, cx, under + (story ? 110 : 72), { size: story ? 72 : 50, weight: 700, color: ink.toneText, align: 'center' });
   const best = o.extra && d.best > d.days, r = story ? 40 : 25, gap = story ? 24 : 16, y = foot - (story ? 200 : 114);
-  if (best && story) p.text(`Best streak ${d.best.toLocaleString()} days`, cx, under + 176, { size: 40, weight: 550, color: ink.soft, align: 'center' });
+  if (best && story) p.text(`Best streak ${num(d.best)} days`, cx, under + 176, { size: 40, weight: 550, color: ink.soft, align: 'center' });
   weekRow(st, d, cx - (7 * r * 2 + 6 * gap) / 2, y, r, gap);
 }
 
@@ -477,8 +478,8 @@ function sticker(st: Style, d: Picture) {
   let title = name, stats: Fact[] = [];
   if (d.kind === 'metric') { if (o.numbers) stats = [[d.heroNote, both(d.hero)], ...d.facts.slice(0, 2)]; else title = title || d.when; }
   else if (d.kind === 'habit') { if (o.numbers) stats = [parted(d.hero, d.heroNote), ...d.facts.slice(0, 2)]; else title = title || d.when; }
-  else if (d.kind === 'quit') { title = ''; stats = [[name ? `without ${name}` : 'without it', `${d.days.toLocaleString()} ${d.days === 1 ? 'day' : 'days'}`], ...(o.extra && d.saved ? [d.saved] : []), d.facts[0]]; }
-  else if (d.kind === 'streak') stats = [['in a row', `${d.days.toLocaleString()} ${d.days === 1 ? 'day' : 'days'}`], ...(o.extra && d.best > d.days ? [['Best', d.best.toLocaleString()] as Fact] : [])];
+  else if (d.kind === 'quit') { title = ''; stats = [[name ? `without ${name}` : 'without it', `${num(d.days)} ${d.days === 1 ? 'day' : 'days'}`], ...(o.extra && d.saved ? [d.saved] : []), d.facts[0]]; }
+  else if (d.kind === 'streak') stats = [['in a row', `${num(d.days)} ${d.days === 1 ? 'day' : 'days'}`], ...(o.extra && d.best > d.days ? [['Best', num(d.best)] as Fact] : [])];
   else if (d.kind === 'level') stats = [[`Level ${d.level}`, d.rank], ...(o.extra ? [['XP', d.xp] as Fact] : [])];
   else if (d.kind === 'award') { title = ''; stats = [[d.words, d.name]]; }
   else if (d.kind === 'year') { title = d.heading; if (o.numbers) stats = [[d.heroNote, both(d.hero)], d.facts[0]]; }

@@ -1,12 +1,13 @@
 import { db, uuid } from '../db/lifexpDb';
 import type { Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
+import { categoryIn } from './analytics';
 import { marksOf } from './habits';
 import { capital, similar, type Parsed, type Series } from './importer';
-import { isTap } from './insights';
+import { isTap, nameKey } from './insights';
 
 /** What a thing in the file becomes. `into:` and an id adds it to something they already have. */
 export type Target = 'habit' | 'metric' | 'skip' | `into:${string}`;
-const named = (name: string) => (item: { name: string }) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
+const named = (name: string) => (item: { name: string }) => nameKey(item.name) === nameKey(name);
 /** Can "it happened" be added to this metric? Not to hours of sleep or a weight. */
 const counts = (metric: MetricDefinition) => metric.type === 'boolean' || isTap({ ...metric, quickLogEnabled: true, archived: false });
 
@@ -41,7 +42,7 @@ export async function saveImport(parsed: Parsed, targets: Target[], notes: boole
   const now = new Date().toISOString(), made: { habits: string[]; metrics: string[]; completions: string[]; logs: string[]; notes: string[] } = { habits: [], metrics: [], completions: [], logs: [], notes: [] };
   await db.transaction('rw', [db.habits, db.habitCompletions, db.metricDefinitions, db.metricLogs, db.categories, db.dayNotes], async () => {
     const [habits, metrics, categories] = await Promise.all([db.habits.toArray(), db.metricDefinitions.toArray(), db.categories.toArray()]);
-    const category = (name: string) => categories.find((item) => item.name === name)?.id ?? categories[0]?.id;
+    const category = (name: string) => categoryIn(categories, name)?.id ?? '';
     const first = (series: Series) => [...series.days.map((day) => day.date), ...series.skips].sort()[0];
     for (const [i, series] of parsed.series.entries()) {
       const same = named(series.name), into = targets[i].startsWith('into:') ? targets[i].slice(5) : undefined;

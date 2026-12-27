@@ -4,6 +4,8 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
 const I = await server.ssrLoadModule('/src/utils/insights.ts');
 const { addDaysToKey: plus } = await server.ssrLoadModule('/src/utils/dates.ts');
+const A = await server.ssrLoadModule('/src/utils/analytics.ts'), C = await server.ssrLoadModule('/src/utils/chart.ts');
+const F = await server.ssrLoadModule('/src/utils/format.ts'), R = await server.ssrLoadModule('/src/utils/region.ts'), D = await server.ssrLoadModule('/src/utils/dates.ts');
 const today = '2026-06-15';
 let n = 0;
 const test = (name, fn) => { fn(); n += 1; console.log('ok', name); };
@@ -80,6 +82,38 @@ test('the same thing tracked twice is not a pattern', () => {
   const metricLogs = [], habitCompletions = [];
   for (let i = 1; i <= 40; i++) { if (i % 2) habitCompletions.push(done('Drink water', i)); metricLogs.push(log('Water intake', i, i % 2 ? 8 : 2)); }
   assert.equal(I.patterns(make({ habits: [habit('Drink water', 40)], habitCompletions, metricDefinitions: [metric('Water intake', { unit: 'cups' })], metricLogs }), today).length, 0);
+});
+test('a chart keeps days apart, parts at a long gap and leaves a far goal out', () => {
+  assert.equal(C.dayNumber('2026-03-30') - C.dayNumber('2026-03-28'), 2); assert.equal(C.dayFrom(C.dayNumber('2026-11-01')), '2026-11-01');
+  assert.equal(C.longGap(['2026-06-01', '2026-06-02', '2026-06-03', '2026-06-20']), 8);
+  assert.equal(C.longGap(['2026-06-01', '2026-06-08', '2026-06-15']), 28);
+  assert.deepEqual(C.withBlanks([{ date: '2026-06-01', value: 1 }, { date: '2026-06-04', value: 2 }]).map((p) => p.value), [1, undefined, undefined, 2]);
+  const far = C.fitAxis([180, 184], 150); assert.equal(far.beyond, 'below'); assert.ok(far.domain[0] >= 178);
+  const near = C.fitAxis([180, 184], 179); assert.equal(near.beyond, undefined); assert.ok(near.domain[0] <= 179);
+  assert.ok(C.fitAxis([90.8, 90.8]).ticks.every((tick) => Number.isInteger(tick * 10)));
+});
+test('this week is compared with the same point last week, from the day the week starts', () => {
+  const entry = (date, minutes) => ({ startTime: `${date}T10:00:00`, durationMinutes: minutes });
+  // Wednesday the 17th. Monday to Wednesday now, and the Thursday before is not part of either.
+  const entries = [entry('2026-06-15', 60), entry('2026-06-08', 30), entry('2026-06-11', 500)];
+  assert.deepEqual(A.weekMinutes(entries, 'monday', '2026-06-17'), { now: 60, before: 30 });
+  assert.match(A.compareThisWeekLastWeek(entries, 'monday', '2026-06-17'), /100% more/);
+});
+test('numbers are read with a comma and money has the decimals of its currency', () => {
+  assert.equal(F.readNumber('92,4'), 92.4); assert.equal(F.readNumber('1,250'), 1250); assert.equal(R.money(8.5, 'USD'), '$8.50'); assert.ok(!R.money(850, 'JPY').includes('.'));
+  assert.equal(R.settingsFor('DE').weightUnit, 'kg'); assert.equal(R.settingsFor('US').weightUnit, 'lbs');
+});
+test('dates follow the settings, with English names', () => {
+  D.applyTimeSettings({ dailyResetTime: '00:00', timeFormat: '24h', dateFormat: 'd MMM yyyy' }); assert.equal(D.dayMonth('2026-11-02'), '2 Nov');
+  D.applyTimeSettings({ dailyResetTime: '00:00', timeFormat: '12h', dateFormat: 'MMM d, yyyy' }); assert.equal(D.dayMonth('2026-11-02'), 'Nov 2');
+});
+test('something missing from a short list of categories goes to the nearest', () => {
+  const few = ['Health', 'Work', 'Learning', 'Home', 'Custom'].map((name) => ({ id: name, name }));
+  assert.equal(A.categoryIn(few, 'Coding').id, 'Work'); assert.equal(A.categoryIn(few, 'Nothing like it').id, 'Custom'); assert.equal(A.guessCategory(few, 'Knee pain'), 'Health');
+});
+test('what was written stays in words, and "times" is not said', () => {
+  assert.equal(I.showValue(log('Food', 0, 'Pasta with cream'), metric('Food', { type: 'text', unit: '' })), 'Pasta with cream');
+  assert.equal(I.showValue(log('Poops', 0, 1), metric('Poops')), '1'); assert.equal(I.nameKey('Poop frequency'), I.nameKey('Poops'));
 });
 console.log(`\n${n} checks passed`);
 await server.close();

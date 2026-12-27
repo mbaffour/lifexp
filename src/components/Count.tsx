@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { calm } from '../utils/motion';
+import { num } from '../utils/format';
 
-const words = (value: number) => value.toLocaleString();
+const words = (value: number) => num(value);
 
 /** A number that runs to its new value in a quarter of a second. The first time it is simply there. */
 export function Count({ value, say = words }: { value: number; say?: (value: number) => string }) {

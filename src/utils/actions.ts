@@ -7,12 +7,13 @@ import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
 import type { Category, Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
 import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries } from './blocks';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
-import { unitFor } from './format';
+import { num, unitFor } from './format';
 import { marksOf } from './habits';
-import { isTap, wayOf } from './insights';
+import { WEIGHT_UNIT, amount, isTap, shownName, valueOf, wayOf } from './insights';
 import { focusLeft, getFocus, getStopwatch, setFocus, setStopwatch, type Focus } from './timer';
 import { reflectionId, type Period } from './review';
 import { PRIORITY_XP, dueOf, nextDue } from './todos';
+import { convertWeight, isWeightUnit } from './units';
 
 /**
  * Log a habit, or part of one. The day counts as done when the count reaches the target, and
@@ -282,15 +283,31 @@ export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' 
   });
 }
 
-const KG = 0.45359237;
+/**
+ * Does this number look like a slip of the finger? A weight more than 15% away from the nearest one
+ * in time, or another reading three times as high or low, such as 9.07 after 90.8. Returns the words
+ * to ask with, and the number meant if the point only moved. Asked once, and never refused.
+ */
+export async function oddReading(metric: MetricDefinition, value: MetricLog['value'], { at = new Date(), except, unit = metric.unit }: { at?: Date; except?: string; unit?: string } = {}) {
+  if (typeof value !== 'number' || wayOf(metric) !== 'measure' || ['scale', 'rating', 'time'].includes(metric.type)) return undefined;
+  const others = (await db.metricLogs.where('metricId').equals(metric.id).toArray()).filter((log) => log.id !== except && Number(valueOf(log, metric)) > 0);
+  const away = (log: MetricLog) => Math.abs(Date.parse(log.timestamp) - at.getTime());
+  const near = others.sort((a, b) => away(a) - away(b))[0], weight = WEIGHT_UNIT.test(metric.unit);
+  if (!near) return undefined;
+  const other = isWeightUnit(metric.unit) ? convertWeight(valueOf(near, metric)!, metric.unit, unit) : valueOf(near, metric)!;
+  const far = (a: number) => (weight ? Math.abs(a - other) / other > 0.15 : a > other * 3 || a < other / 3);
+  if (!far(value)) return undefined;
+  const meant = [value * 10, value / 10].map((number) => Math.round(number * 100) / 100).find((number) => !far(number));
+  return { text: `${amount(value, unit, 2)}? ${Date.parse(near.timestamp) <= at.getTime() ? 'Last time was' : 'The next one is'} ${num(other, 2)}.`, meant };
+}
+
 /** Change the unit weight is kept in, and convert what is already logged. */
 export async function changeWeightUnit(to: WeightUnit) {
   return db.transaction('rw', db.metricDefinitions, db.metricLogs, db.settings, async () => {
     const metrics = await db.metricDefinitions.filter((metric) => /^(lbs?|kgs?)$/i.test(metric.unit) && metric.unit !== to).toArray();
     await db.settings.update('settings', { weightUnit: to });
     for (const metric of metrics) {
-      const from = /^k/i.test(metric.unit) ? 'kg' : 'lbs';
-      const convert = (value: number) => Math.round((from === to ? value : to === 'kg' ? value * KG : value / KG) * 100) / 100;
+      const convert = (value: number) => convertWeight(value, metric.unit, to);
       await db.metricDefinitions.update(metric.id, { unit: to, ...(metric.targetMax ? { targetMin: convert(metric.targetMax), targetMax: convert(metric.targetMax) } : {}) });
       await db.metricLogs.where('metricId').equals(metric.id).modify((log) => { if (Number.isFinite(Number(log.value)) && log.value !== '') log.value = convert(Number(log.value)); });
     }
@@ -302,8 +319,8 @@ export async function changeWeightUnit(to: WeightUnit) {
 export function quickMetrics(metrics: MetricDefinition[], logs: MetricLog[], limit = 6) {
   const since = Date.now() - 30 * 86400000, used = new Map<string, number>();
   logs.forEach((log) => { if (Date.parse(log.timestamp) > since) used.set(log.metricId, (used.get(log.metricId) ?? 0) + 1); });
-  const everyday = ['Weight', 'Poop frequency', 'Water intake', 'Mood', 'Sleep hours', 'Energy'];
-  const rank = (metric: MetricDefinition) => (everyday.indexOf(metric.name) + 1 || 99);
+  const everyday = ['Weight', 'Poops', 'Water intake', 'Mood', 'Sleep hours', 'Energy'];
+  const rank = (metric: MetricDefinition) => (everyday.indexOf(shownName(metric.name)) + 1 || 99);
   return metrics.filter((metric) => !metric.archived && metric.quickLogEnabled)
     .sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, limit);
 }

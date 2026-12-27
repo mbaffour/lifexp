@@ -31,7 +31,7 @@ export interface SyncState {
 export interface SyncDevice { id: `device:${string}`; name: string; seen: string }
 
 /** What of the settings belongs to the person. The look, sounds and backup dates belong to the device. */
-const SETTINGS = ['xpEnabled', 'weekStartsOn', 'units', 'weightUnit', 'timeFormat', 'dateFormat', 'dailyResetTime', 'dashboardWidgets', 'syncBase', 'questPicks'];
+const SETTINGS = ['xpEnabled', 'weekStartsOn', 'units', 'weightUnit', 'timeFormat', 'dateFormat', 'dailyResetTime', 'dashboardWidgets', 'syncBase', 'questPicks', 'currency'];
 export const shared = (table: string, row: Row | null | undefined): Row | null =>
   !row ? null : table === 'settings' ? { id: row.id, ...Object.fromEntries(SETTINGS.filter((name) => row[name] !== undefined).map((name) => [name, row[name]])) } : row;
 

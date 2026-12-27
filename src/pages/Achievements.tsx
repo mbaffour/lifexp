@@ -10,7 +10,8 @@ import { RankCrest } from '../components/RankCrest';
 import { ShareButton } from '../components/Share';
 import { Rewards } from '../components/Rewards';
 import { XPBar } from '../components/XPBar';
-import { plural, unitFor } from '../utils/format';
+import { dateKey, prettyDate } from '../utils/dates';
+import { num, plural, unitFor } from '../utils/format';
 import { awardProgress, FLAMES, TIERS } from '../utils/progression';
 import { ENOUGH } from '../share/ask';
 import { LEVELS_PER_RANK, rankColors, ranks } from '../utils/gamification';
@@ -45,9 +46,9 @@ export function Achievements() {
           <div><dt>Streak</dt><dd>{streak.current}<small> {unitFor(streak.current, 'days')}</small></dd></div>
           <div><dt>Best streak</dt><dd>{streak.best}<small> {unitFor(streak.best, 'days')}</small></dd></div>
           <div><dt>Freezes</dt><dd><Snowflake size={16} /> {streak.freezes}<small>/2</small></dd></div>
-          {xpEnabled ? <div><dt>Coins</dt><dd>{data.stats.coins.toLocaleString()}</dd></div> : null}
+          {xpEnabled ? <div><dt>Coins</dt><dd>{num(data.stats.coins)}</dd></div> : null}
           <div><dt>Awards</dt><dd>{unlocked}<small>/{awards.length}</small></dd></div>
-          {xpEnabled ? <div><dt>Quest XP</dt><dd>{xpFromQuests.toLocaleString()}</dd></div> : null}
+          {xpEnabled ? <div><dt>Quest XP</dt><dd>{num(xpFromQuests)}</dd></div> : null}
         </dl>
         {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
         <Link className="btn small share-all" to="/app/achievements/share"><Images size={16} /> Pictures to share</Link>
@@ -100,9 +101,9 @@ export function Achievements() {
                 <span className={`medal-sm ${track.tier >= 0 ? `medal-art tone-${track.tier}` : ''}`} style={track.tier >= 0 ? { backgroundImage: `url(${medalArt(track.tier)})` } : undefined}><Icon name={track.icon} size={20} /></span>
                 <div>
                   <strong>{track.name}</strong>
-                  <small>{track.tier >= 0 ? TIERS[track.tier] : 'Not started'} · {track.value.toLocaleString()} {track.unit}</small>
+                  <small>{track.tier >= 0 ? TIERS[track.tier] : 'Not started'} · {num(track.value)} {track.unit}</small>
                   <span className="bar"><span style={{ width: `${pct}%` }} /></span>
-                  <small className="faint">{next ? `${(next - track.value).toLocaleString()} to ${TIERS[track.tier + 1]}` : 'Every tier reached'}</small>
+                  <small className="faint">{next ? `${num(next - track.value)} to ${TIERS[track.tier + 1]}` : 'Every tier reached'}</small>
                 </div>
                 {track.tier >= 0 ? <ShareButton what={`${track.name} mastery`} ask={() => ({ kind: 'tier', name: track.name, icon: track.icon, tier: track.tier, value: track.value, unit: track.unit })} /> : null}
                 <span className="pips" aria-hidden="true">{TIERS.map((t, i) => <i key={t} className={i <= track.tier ? `on t${i}` : ''} />)}</span>
@@ -125,11 +126,11 @@ export function Achievements() {
                   <strong>{achievement.name}</strong>
                   <small>{achievement.description}</small>
                   {isUnlocked ? (
-                    <small className="faint"><Check size={12} strokeWidth={3} /> {new Date(achievement.unlockedAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
+                    <small className="faint"><Check size={12} strokeWidth={3} /> {prettyDate(dateKey(achievement.unlockedAt!))}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
                   ) : p ? (
                     <>
                       <span className="bar"><span style={{ width: `${(p.value / p.target) * 100}%` }} /></span>
-                      <small className="faint">{p.value.toLocaleString()}/{p.target.toLocaleString()}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
+                      <small className="faint">{num(p.value)}/{num(p.target)}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
                     </>
                   ) : xpEnabled ? (
                     <small className="faint">+{achievement.xpReward} XP</small>

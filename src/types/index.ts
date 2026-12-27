@@ -271,7 +271,10 @@ export interface Settings {
   units: Units;
   weightUnit: WeightUnit;
   timeFormat: '12h' | '24h';
-  dateFormat: 'MMM d, yyyy' | 'yyyy-MM-dd' | 'MM/dd/yyyy';
+  /** The order dates are written in. 'MM/dd/yyyy' is only in old records and reads as month first. */
+  dateFormat: 'MMM d, yyyy' | 'd MMM yyyy' | 'yyyy-MM-dd' | 'MM/dd/yyyy';
+  /** A code such as EUR. Without one, the guess from the browser's region is shown. */
+  currency?: string;
   backupReminderEnabled: boolean;
   lastBackupAt?: string;
   backupSnoozedUntil?: string;

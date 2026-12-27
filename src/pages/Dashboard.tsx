@@ -30,7 +30,7 @@ import { subjectsOf } from '../utils/insights';
 import { plural, unitFor } from '../utils/format';
 import { fill } from '../utils/motion';
 import { playChime } from '../utils/sound';
-import { addDaysToKey, dateKey, prettyClock, todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, prettyClock, todayKey, weekdayName } from '../utils/dates';
 import type { Habit } from '../types';
 
 export function Dashboard() {
@@ -294,7 +294,7 @@ export function Dashboard() {
                   aria-label={`${d.date}${d.active ? ': active' : d.frozen ? ': covered by a freeze' : ''}`}
                 >
                   <i>{d.frozen ? <Snowflake size={11} /> : d.active ? <Check size={11} strokeWidth={3.5} /> : null}</i>
-                  <small>{new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</small>
+                  <small>{weekdayName(d.date, 'letter')}</small>
                 </span>
               ))}
             </div>

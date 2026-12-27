@@ -1,7 +1,7 @@
+import { format as dateFormat } from 'date-fns';
 import { useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { format, parseISO } from 'date-fns';
 import { Brain, CalendarArrowUp, CalendarOff, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, Flag, Pencil, Plus, Repeat, SkipForward, Trash2 } from 'lucide-react';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -17,7 +17,7 @@ import { useToast } from '../components/Toast';
 import type { BlockRule, TimetableBlock, TodoItem } from '../types';
 import { completeTodo, copyBlocks, deleteBlock, finishBlock, moveTodos, reopenBlock, reopenTodo, saveTodo } from '../utils/actions';
 import { blockEnd, byDayOrder, daysLabel, isNow, ruleFor, runsOver } from '../utils/blocks';
-import { addDaysToKey, dateKey, prettyClock, todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, prettyClock, todayKey, daySpan } from '../utils/dates';
 import { plural } from '../utils/format';
 import { weekStartOf } from '../utils/habits';
 import { dayWord, daysToCopy, dueOf, forDay, nextDue, parseQuick, plainCategory, readingOf, repeatLabel, sortTodos, unreadDate, whenWords, type QuickTodo } from '../utils/todos';
@@ -27,7 +27,7 @@ type Open = { kind: 'todo'; todo?: TodoItem; start?: QuickTodo } | { kind: 'bloc
 
 /** The time on the wall, so that "Now" moves on by itself. */
 const watchClock = (notify: () => void) => { const timer = window.setInterval(notify, 5000); return () => window.clearInterval(timer); };
-const wallClock = () => format(new Date(), 'HH:mm');
+const wallClock = () => dateFormat(new Date(), 'HH:mm');
 
 export function Planner() {
   const data = useLifeData();
@@ -185,7 +185,7 @@ export function Planner() {
         <section className={`card ${view === 'week' ? 'plan-wide' : ''}`}>
           <header className="card-head plan-head">
             <button className="icon-btn" aria-label={view === 'week' ? 'Week before' : 'Day before'} onClick={() => setDay(addDaysToKey(date, view === 'week' ? -7 : -1))}><ChevronLeft size={18} /></button>
-            <h2>{view === 'day' ? dayWord(date, today) : week <= today && today <= weekEnd ? 'This week' : `${format(parseISO(week), 'MMM d')} to ${format(parseISO(weekEnd), week.slice(0, 7) === weekEnd.slice(0, 7) ? 'd' : 'MMM d')}`}</h2>
+            <h2>{view === 'day' ? dayWord(date, today) : week <= today && today <= weekEnd ? 'This week' : daySpan(week, weekEnd)}</h2>
             <button className="icon-btn" aria-label={view === 'week' ? 'Week after' : 'Day after'} onClick={() => setDay(addDaysToKey(date, view === 'week' ? 7 : 1))}><ChevronRight size={18} /></button>
             {(view === 'day' ? date !== today : today < week || today > weekEnd) ? <button className="btn small ghost" onClick={() => setDay('')}>Today</button> : null}
             <div className="seg" role="group" aria-label="Show the timetable by">{(['day', 'week'] as const).map((value) => <button key={value} aria-pressed={view === value} className={view === value ? 'on' : ''} onClick={() => setView(value)}>{value === 'day' ? 'Day' : 'Week'}</button>)}</div>

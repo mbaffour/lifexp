@@ -13,6 +13,7 @@ import { Icon } from './Icon';
 import { Share } from './Share';
 import { isPrivateAward, type ShareAsk } from '../share/ask';
 import { Share2 } from 'lucide-react';
+import { num } from '../utils/format';
 
 const KEY = 'lifexp.seen.v1';
 /** `flame` is missing in records written before flame stages existed. */
@@ -99,7 +100,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
         title: rankUp ? `New rank: ${ranks[rankIndexForLevel(level)]}` : `Level ${level}`,
         subtitle: rankUp
           ? `You reached level ${level}.`
-          : `${(progress.level.xpForThisLevel - progress.level.xpIntoLevel).toLocaleString()} XP to level ${level + 1}.`,
+          : `${num(progress.level.xpForThisLevel - progress.level.xpIntoLevel)} XP to level ${level + 1}.`,
         also: [...flameLabel, ...awardLabels, ...tierLabels],
       };
     } else if (newFlame) {
