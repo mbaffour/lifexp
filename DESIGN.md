@@ -138,6 +138,19 @@ Checked by `node tools/test-review.mjs`.
 - With XP off, coins, levels, crests and rewards are not shown.
 - `Icon` holds a fixed list. Add a name there before saving it in a record.
 
+## Sharing (`src/share`)
+
+Checked by `node tools/test-share.mjs`.
+
+- **A poster, not a screenshot.** One hero, wide margins, the subject's own colour, a small LifeXP mark, no web address.
+- `ask.ts` says what is shared, `picture.ts` turns it into words and numbers, `draw.ts` lays it out. Add a kind in all three. Every kind has to work as Story, Square, Wide and Sticker.
+- **Nothing private by accident.** Metrics are private unless their name is plainly everyday (water, steps, sleep). Those, habits to break and personal habits are only in a picture opened for exactly that thing. On the Share a picture page they come last, in words, with no preview. Notes are never in a picture.
+- **Nothing thin.** Fewer than 3 days of data is not offered. People are only compared with their own past, never with others.
+- The picture is made as soon as it is chosen, so Share opens straight from the tap. Where files cannot be shared, Save is the main button.
+- Shape and look are remembered on the device. Hidden numbers and names are not: each picture starts with both shown.
+- A sticker is white with a soft shadow on a see-through background, for any photo.
+- Open it with `ShareButton` or `Share` from `components/Share.tsx`. The drawing code loads only then.
+
 ## Charts (`src/components/Charts.tsx`)
 
 - `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").

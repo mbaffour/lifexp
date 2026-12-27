@@ -1,11 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
+import { ShareButton } from '../components/Share';
+import { canShare, isPrivate } from '../share/ask';
 import { SubjectCard } from '../components/SubjectCard';
 import { HeatCalendar, ShareRing, TimeChart } from '../components/Charts';
 import { useLifeData } from '../hooks/useLifeData';
 import { compareThisWeekLastWeek, dailySeries, sumTimeByCategory } from '../utils/analytics';
 import { addDaysToKey, todayKey } from '../utils/dates';
 import { doneDays } from '../utils/habits';
-import { headline, patterns, subjectsOf } from '../utils/insights';
+import { headline, patterns, subjectsOf, type Subject } from '../utils/insights';
 import { startOfWeekKey } from '../utils/progression';
 
 const HEAT_WEEKS = 12;
@@ -15,6 +17,7 @@ export function Analytics() {
   const subjects = useMemo(() => (data?.settings ? subjectsOf(data) : []), [data]);
   const links = useMemo(() => patterns(subjects), [subjects]);
   if (!data?.settings) return null;
+  const share = (subject: Subject) => (canShare(subject) ? <ShareButton what={subject.name} ask={() => ({ kind: 'subject', subject, range: 30 })} /> : null);
   const xpOn = data.settings.xpEnabled !== false;
   const done = doneDays(data.habits, data.habitCompletions);
   const series = dailySeries(30, data.xpTransactions, done, data.timeEntries, data.metricLogs);
@@ -40,7 +43,7 @@ export function Analytics() {
       <section className="panel span-all">
         <div className="panel-title"><div><h2>What goes together</h2><p>These happened on the same days. That does not mean one causes the other.</p></div></div>
         <div className="insight-grid wide">
-          {links.map((link) => <article key={link.text}><p>{link.text}</p><small>{link.note}</small></article>)}
+          {links.map((link) => <article key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? '#6d5dfc' })} /></article>)}
           {!links.length ? <article><p>Nothing stands out yet. Log a few things most days, and links between them show here after about 3 weeks.</p></article> : null}
           <article><p>{compareThisWeekLastWeek(data.timeEntries)}</p></article>
         </div>
@@ -63,10 +66,10 @@ export function Analytics() {
     </div>
 
       <h2 className="section-name">Your metrics</h2>
-      {metrics.length ? <div className="subject-cards">{metrics.map((subject) => <SubjectCard key={subject.id} subject={subject} />)}</div> : <div className="empty"><p>Log your weight, sleep, mood or anything else and it shows up here.</p></div>}
+      {metrics.length ? <div className="subject-cards">{metrics.map((subject) => <SubjectCard key={subject.id} subject={subject} action={share(subject)} />)}</div> : <div className="empty"><p>Log your weight, sleep, mood or anything else and it shows up here.</p></div>}
 
       <h2 className="section-name">Your habits, last 30 days</h2>
-      {habits.length ? <div className="subject-cards">{habits.map((subject) => <SubjectCard key={subject.id} subject={subject} />)}</div> : <div className="empty"><p>Add a habit to see how often you do it.</p></div>}
+      {habits.length ? <div className="subject-cards">{habits.map((subject) => <SubjectCard key={subject.id} subject={subject} action={share(subject)} />)}</div> : <div className="empty"><p>Add a habit to see how often you do it.</p></div>}
     </main>
   );
 }

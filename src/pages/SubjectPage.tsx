@@ -14,6 +14,8 @@ import { useOnce } from '../hooks/useOnce';
 import { HabitForm } from '../components/HabitForm';
 import { HabitCheck, SlipSheet } from '../components/HabitCheck';
 import { ReminderSheet } from '../components/ReminderSheet';
+import { ShareButton } from '../components/Share';
+import { canShare, isPrivate } from '../share/ask';
 import { YearGrid } from '../components/YearGrid';
 import { clearHabitDay, logHabit } from '../utils/actions';
 import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, todayKey } from '../utils/dates';
@@ -60,6 +62,7 @@ export function SubjectPage() {
         <Link className="icon-btn" to={back} aria-label={habit ? 'All habits' : 'All metrics'}><ChevronLeft size={20} /></Link>
         <span className="row-icon lg" style={{ color: subject.color }}><Icon name={subject.icon} size={22} /></span>
         <h2>{subject.name}</h2>
+        {canShare(subject) ? <ShareButton what={subject.name} ask={() => ({ kind: 'subject', subject, range })} /> : null}
         {metric ? <RowMenu items={[
           { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setSettings(true) },
           { label: 'Remind me', icon: <Bell size={16} />, onSelect: () => setRemind(true) },
@@ -99,7 +102,7 @@ export function SubjectPage() {
         {quit ? <Runs runs={quit.runs} color={subject.color} /> : null}
         <section className="card">
           <header className="card-head"><h2>What goes with it</h2></header>
-          {own.length ? <ul className="patterns">{own.map((link) => <li key={link.text}><p>{link.text}</p><small>{link.note}</small></li>)}</ul>
+          {own.length ? <ul className="patterns">{own.map((link) => <li key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? subject.color })} /></li>)}</ul>
             : <p className="note">{subject.weight ? 'Weight drifts slowly, so it would seem to go with almost anything. It is left out here.' : 'Nothing stands out yet. It takes about 3 weeks of logging this and something else on the same days.'}</p>}
           {own.length ? <p className="note">These happened together. That does not mean one causes the other.</p> : null}
         </section>
