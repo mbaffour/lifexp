@@ -60,10 +60,23 @@ Checked by `node tools/test-sync.mjs` and `node tools/test-sync-random.mjs`, whi
 - Totals are added up from the records after every arrival (`tidy.ts`), never sent. XP that is paid once must be in `ONCE`.
 - Say plainly who can read what, and that the code is a password.
 
-## Motion and speed
+## Motion
 
-- Motion is plain CSS and short. No animation library. Reduced motion turns it off.
+Motion shows where something came from or went. If it does not, leave it out.
+
+- 120 to 280 ms, `--ease` for arriving, `transform` and `opacity` only. (The progress ring and the tick draw a line, which is the one exception.) No bounce, no library.
+- It never makes anyone wait: a tap shows at once and is saved behind it, and a new tap wins over a movement still going on.
+- With reduced motion nothing moves. CSS is covered; anything in script asks `calm()` first.
+- **Pages** (`App.tsx`, `turnPage`): the next page is fetched before the old one goes, so there is no loader in between. Tabs cross-fade; one habit, metric or day slides in and back out. Back returns to where the page was left.
+- **Lists** (`Glide`): rows slide to a new place and fade when they come or go. After a tick the order holds for a moment (`useHeld`), so the next tap never lands on another row.
+- **Sheets** (`useSheet`, or simply `Sheet`): up from the bottom, down again by Close, Escape, a tap beside it or a pull on the header. After something was typed or chosen, a pull only stretches it.
+- **Numbers** that change through a tap use `Count`; bars use `fill()`; charts draw themselves once per page.
+- Hover styles go in `@media (hover: hover)`, or they stick after a tap on a phone. Every button needs an `:active` state.
+
+## Speed
+
 - Pages load when they are opened, and the rest are fetched just after. Keep recharts out of the first download (`LazyCharts`).
+- `useLifeData` is one shared copy of the records. A change reads only the rows it touched, and untouched tables keep the very same arrays, so what is worked out from them can be kept (`allMarks`, `asked`, `useProgress`). Never change these arrays or marks in place.
 
 ## Game layer (`src/utils/progression.ts`)
 

@@ -22,7 +22,9 @@ export function Setup() {
   const [seeds] = useState(() => { const categories = makeCategories(); return { categories, habits: [...HABIT_IDEAS, ...QUIT_IDEAS].map((idea) => makeHabit(idea, categories)), metrics: makeMetricDefinitions(categories).filter((metric) => EVERYDAY.includes(metric.name)).sort((a, b) => EVERYDAY.indexOf(a.name) - EVERYDAY.indexOf(b.name)) }; });
   const [picked, setPicked] = useState(new Set(['Drink water', 'Exercise', 'Weight', 'Mood']));
   const flip = (item: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(item)) next.add(item); return next; });
-  const habits = seeds.habits.filter((habit) => picked.has(habit.name));
+  // In the order they were chosen, a millisecond apart, which is the order they are listed in afterwards.
+  const began = Date.parse(seeds.habits[0].createdAt);
+  const habits = [...picked].flatMap((item) => seeds.habits.find((habit) => habit.name === item) ?? []).map((habit, i) => ({ ...habit, createdAt: new Date(began + i).toISOString() }));
 
   const start = async (mode: 'fresh' | 'demo') => {
     setBusy(true);

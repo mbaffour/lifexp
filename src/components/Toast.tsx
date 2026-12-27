@@ -1,7 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { undoLastAction } from '../db/lifexpDb';
 import { CheckCircle2, Info, TriangleAlert } from 'lucide-react';
+import { EASE, calm } from '../utils/motion';
+import { Glide } from './Glide';
 
 /** `logged` is a success that can be taken back from the message itself. */
 type ToastType = 'success' | 'logged' | 'info' | 'warning';
@@ -26,8 +28,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), stay + 180);
   }, []);
   const value = useMemo(() => push, [push]);
+  const drop = useCallback((id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
   const undo = async ({ id, at }: Toast) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+    drop(id);
     const result = await undoLastAction(at);
     push(result.message, result.undone ? 'info' : 'warning');
   };
@@ -35,21 +38,44 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toast-stack" role="status" aria-live="polite">
+      <div role="status" aria-live="polite"><Glide as="div" className="toast-stack" pinned>
           {toasts.map((toast, index) => {
             const Icon = toast.type === 'warning' ? TriangleAlert : toast.type === 'info' ? Info : CheckCircle2;
             return (
-              <div className={`toast toast-${toast.type === 'logged' ? 'success' : toast.type} ${toast.leaving ? 'leaving' : ''}`} key={toast.id}>
+              <Swipe onGone={() => drop(toast.id)} className={`toast toast-${toast.type === 'logged' ? 'success' : toast.type} ${toast.leaving ? 'leaving' : ''}`} key={toast.id}>
                 <Icon size={18} />
                 <span>{toast.message}</span>
                 {toast.xp ? <b className="xp-chip">+{toast.xp} XP</b> : null}
                 {toast.type === 'logged' && index === toasts.length - 1 && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>Undo</button> : null}
-              </div>
+              </Swipe>
             );
           })}
-      </div>
+      </Glide></div>
     </ToastContext.Provider>
   );
+}
+
+/** Push a message to either side to be rid of it. It follows the finger, and comes back if let go early. */
+function Swipe({ className, onGone, children }: { className: string; onGone: () => void; children: ReactNode }) {
+  const from = useRef<{ x: number; at: number } | null>(null);
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    if (!from.current) return;
+    const by = event.clientX - from.current.x, el = event.currentTarget;
+    if (!el.hasPointerCapture(event.pointerId)) { if (Math.abs(by) < 8) return; el.setPointerCapture(event.pointerId); }
+    el.style.transform = `translateX(${by}px)`;
+    el.style.opacity = String(1 - Math.min(0.8, Math.abs(by) / el.offsetWidth));
+  };
+  const up = (event: PointerEvent<HTMLDivElement>) => {
+    const start = from.current, el = event.currentTarget;
+    from.current = null;
+    if (!start || !el.style.transform) return;
+    const by = event.clientX - start.x, fast = Math.abs(by) / Math.max(1, event.timeStamp - start.at) > 0.4, now = { transform: el.style.transform, opacity: el.style.opacity };
+    const go = event.type !== 'pointercancel' && (Math.abs(by) > el.offsetWidth * 0.35 || (fast && Math.abs(by) > 24));
+    if (!go) { el.style.transform = el.style.opacity = ''; if (!calm()) el.animate([now, { transform: 'none', opacity: 1 }], { duration: 180, easing: EASE }); return; }
+    if (calm()) return onGone();
+    el.animate([now, { transform: `translateX(${Math.sign(by) * el.offsetWidth * 1.1}px)`, opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' }).onfinish = onGone;
+  };
+  return <div className={className} onPointerDown={(event) => { if (!event.button) from.current = { x: event.clientX, at: event.timeStamp }; }} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>{children}</div>;
 }
 
 export function useToast() {

@@ -11,6 +11,7 @@ import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import { amount } from '../utils/insights';
 import { MORE_PLACES, quickList, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
+import { leave } from '../utils/motion';
 import { dayWord, plainCategory } from '../utils/todos';
 import { SlipSheet } from './HabitCheck';
 import { Icon } from './Icon';
@@ -61,7 +62,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
       else setFocus({ id: uuid('time_'), title: item.name || 'Deep focus', categoryId: category(item.name), minutes: item.minutes, breakMinutes: 5, phase: 'focus', startedAt: start, endAt: now + item.minutes * 60000, left: item.minutes * 60 });
       say(item.kind === 'timer' ? `Timer started for ${item.name}.` : `Focus started. ${item.minutes} min.`);
     }
-    ref.current?.close();
+    leave(ref.current);
   };
   const submit = (event: FormEvent) => { event.preventDefault(); if (list[here]) void run(list[here]); };
   const keys = (event: KeyboardEvent) => {
@@ -74,12 +75,12 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   if (next?.kind === 'open') return <LogSheet metric={next.metric} last={data.metricLogs.find((log) => log.metricId === next.metric.id)} onClose={onClose} />;
   if (next?.kind === 'slip') return <SlipSheet habit={next.habit} best={quitInfo(next.habit, marks.get(next.habit.id) ?? new Map(), today).best} onClose={onClose} />;
   return (
-    <dialog ref={ref} className="quick-box" aria-label="Quick add" onClose={onClose} onClick={(event) => event.target === ref.current && ref.current?.close()}>
+    <dialog ref={ref} className="quick-box" aria-label="Quick add" onClose={onClose} onCancel={(event) => { event.preventDefault(); leave(ref.current); }} onClick={(event) => event.target === ref.current && leave(ref.current)}>
       <form onSubmit={submit}>
         <div className="quick-top">
           <Search size={18} />
           <input role="combobox" aria-expanded="true" aria-controls="quick-list" aria-activedescendant={list[here] ? `quick-${here}` : undefined} aria-label="Log, plan or find anything" placeholder="Weight 181, or buy milk" value={text} autoComplete="off" autoCapitalize="none" enterKeyHint="go" onChange={(e) => { setText(e.target.value); setAt(0); }} onKeyDown={keys} />
-          <button type="button" className="btn small ghost" onClick={() => ref.current?.close()}>Close</button>
+          <button type="button" className="btn small ghost" onClick={() => leave(ref.current)}>Close</button>
         </div>
         <ul id="quick-list" role="listbox" aria-label="What to do">
           {list.map((item, i) => (
@@ -92,7 +93,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         </ul>
         {text ? null : (
           <footer>
-            <button type="button" className="btn small ghost" onClick={() => { ref.current?.close(); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
+            <button type="button" className="btn small ghost" onClick={() => { leave(ref.current); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
             <small>Try “2 cups of water”, “focus 25” or “note slept badly”.</small>
           </footer>
         )}

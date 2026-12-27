@@ -3,9 +3,9 @@
  * its strength, and how long it has been since a habit you are breaking last happened.
  * Pure functions, checked by tools/test-habits.mjs.
  */
-import { differenceInCalendarDays, getDay, parseISO } from 'date-fns';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import type { DayNote, Habit, HabitCompletion, HabitFrequency } from '../types';
-import { FIRST_DAY, addDaysToKey, dateKey, todayKey } from './dates';
+import { FIRST_DAY, addDaysToKey, dateKey, todayKey, weekdayOf } from './dates';
 import { targetLabel, unitFor } from './format';
 
 export type DayMark = { count: number; done: boolean; skipped: boolean; slips: number };
@@ -36,21 +36,44 @@ export function marksOf(habit: Habit, rows: HabitCompletion[]): HabitDays {
   return days;
 }
 
-/** Marks for every habit in one pass over the records. */
+let kept = new Map<string, { rows: HabitCompletion[]; marks: HabitDays }>();
+let shared: { habits: Habit[]; rows: HabitCompletion[]; marks: Map<string, HabitDays> } | undefined;
+const sameRows = (a: HabitCompletion[], b: HabitCompletion[]) => a.length === b.length && a.every((row, i) => row === b[i]);
+
+/**
+ * Marks for every habit in one pass over the records. A habit whose records are the ones it had
+ * last time keeps its marks, so one tick among years of records is quick. Nobody may change them.
+ */
 export function allMarks(habits: Habit[], rows: HabitCompletion[]) {
+  if (shared?.habits === habits && shared.rows === rows) return shared.marks;
   const byHabit = new Map<string, HabitCompletion[]>();
   rows.forEach((row) => { const own = byHabit.get(row.habitId); if (own) own.push(row); else byHabit.set(row.habitId, [row]); });
-  return new Map(habits.map((habit) => [habit.id, marksOf(habit, byHabit.get(habit.id) ?? [])]));
+  const next: typeof kept = new Map();
+  habits.forEach((habit) => {
+    const own = byHabit.get(habit.id) ?? [], old = kept.get(habit.id);
+    next.set(habit.id, old && sameRows(old.rows, own) ? old : { rows: own, marks: marksOf(habit, own) });
+  });
+  // Asking about nothing should not make it forget everything.
+  if (habits.length) kept = next;
+  const marks = new Map([...next].map(([id, item]) => [id, item.marks]));
+  if (habits.length) shared = { habits, rows, marks };
+  return marks;
 }
 
+let counted: { marks: Map<string, HabitDays>; days: { habitId: string; date: string }[] } | undefined;
 /** Every habit and day that was really done, once each. */
 export function doneDays(habits: Habit[], rows: HabitCompletion[]) {
+  const marks = allMarks(habits, rows);
+  if (counted?.marks !== marks) counted = { marks, days: listDone(marks) };
+  return counted.days;
+}
+function listDone(marks: Map<string, HabitDays>) {
   const out: { habitId: string; date: string }[] = [];
-  allMarks(habits, rows).forEach((days, habitId) => days.forEach((mark, date) => { if (mark.done) out.push({ habitId, date }); }));
+  marks.forEach((days, habitId) => days.forEach((mark, date) => { if (mark.done) out.push({ habitId, date }); }));
   return out;
 }
 
-export const weekStartOf = (day: string, starts: WeekStart = 'sunday') => addDaysToKey(day, -((getDay(parseISO(day)) + (starts === 'monday' ? 6 : 0)) % 7));
+export const weekStartOf = (day: string, starts: WeekStart = 'sunday') => addDaysToKey(day, -((weekdayOf(day) + (starts === 'monday' ? 6 : 0)) % 7));
 const range = (from: string, to: string) => { const out: string[] = []; for (let day = from < FIRST_DAY ? FIRST_DAY : from; day <= to; day = addDaysToKey(day, 1)) out.push(day); return out; };
 
 export const perWeek = (frequency: HabitFrequency) => (frequency.type === 'timesPerWeek' ? Math.min(7, Math.max(1, frequency.timesPerWeek ?? 1)) : frequency.type === 'weekly' ? 1 : 0);
@@ -76,7 +99,7 @@ export function scheduleLabel(habit: Habit) {
   return 'Every day';
 }
 
-const onSchedule = (habit: Habit, day: string) => habit.frequency.type !== 'specificDays' || !habit.frequency.days?.length || habit.frequency.days.includes(getDay(parseISO(day)));
+const onSchedule = (habit: Habit, day: string) => habit.frequency.type !== 'specificDays' || !habit.frequency.days?.length || habit.frequency.days.includes(weekdayOf(day));
 
 const weekOf = (day: string, ctx: HabitContext) => { const start = weekStartOf(day, ctx.weekStartsOn); return range(start, addDaysToKey(start, 6)); };
 export const doneInWeek = (days: HabitDays, day: string, ctx: HabitContext) => weekOf(day, ctx).filter((date) => days.get(date)?.done).length;
@@ -98,7 +121,20 @@ const firstDay = (habit: Habit, days: HabitDays) => [dateKey(habit.createdAt), .
  * "3 times a week" three times each week. Skips and days off are not asked for, and today or
  * this week count only once they are met, because they are not over.
  */
-export function asked(habit: Habit, days: HabitDays, ctx: HabitContext, from = ''): { date: string; value: number }[] {
+export function asked(habit: Habit, days: HabitDays, ctx: HabitContext, from = ''): Asked {
+  const known = answers.get(days) ?? new Map<string, Asked>(), key = [dateKey(habit.createdAt), JSON.stringify(habit.frequency), ctx.today, ctx.weekStartsOn, from, ...ctx.off].join('|');
+  let rows = known.get(key);
+  if (!rows) {
+    if (known.size > 12) known.clear();
+    known.set(key, rows = work(habit, days, ctx, from));
+    answers.set(days, known);
+  }
+  return rows;
+}
+type Asked = readonly { date: string; value: number }[];
+/** Kept with the marks they were worked out from. Streak, rate and strength all start here. */
+const answers = new WeakMap<HabitDays, Map<string, Asked>>();
+function work(habit: Habit, days: HabitDays, ctx: HabitContext, from: string): Asked {
   const start = firstDay(habit, days), since = from > start ? from : start, { today } = ctx;
   if (since > today) return [];
   const rest = (day: string) => !days.get(day)?.done && (ctx.off.has(day) || Boolean(days.get(day)?.skipped));

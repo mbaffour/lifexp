@@ -21,7 +21,7 @@ const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { 
 /** One form to add a habit or change one: what it is and how often come first, the rest is tucked away. */
 export function HabitForm({ habit, categories, taken, monday, onClose }: { habit?: Habit; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
   const toast = useToast(), once = useOnce();
-  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank(categories[0]?.id)));
+  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank((categories.find((category) => category.name === 'Custom') ?? categories[0])?.id)));
   const set = (change: Partial<Draft>) => setForm((now) => ({ ...now, ...change }));
   const { frequency } = form, order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
   const ideas = habit ? [] : (form.quit ? QUIT_IDEAS : HABIT_IDEAS).filter((idea) => !taken.has(idea.name.toLowerCase()));

@@ -3,19 +3,44 @@ import { addDays, eachDayOfInterval, format, parseISO, subDays } from 'date-fns'
 /** Minutes after midnight when a new day starts, and how clocks read. Both come from Settings (see useLifeData). */
 let dayStart = 240;
 let clock24 = false;
+/** The day of every moment asked about, because the same thousands are asked about on every change. */
+const days = new Map<string, string>();
+let zone: number | undefined, rule = 0;
+/** Changes whenever moments move to other days, for anything that keeps what it worked out. */
+export const dayRule = () => rule;
+const two = (value: number) => String(value).padStart(2, '0');
+/** The local calendar date of a Date. Written out by hand: it runs for every record. */
+function keyOf(date: Date) {
+  const year = date.getFullYear();
+  return year > 999 && year < 10000 ? `${year}-${two(date.getMonth() + 1)}-${two(date.getDate())}` : format(date, 'yyyy-MM-dd');
+}
 export function applyTimeSettings(settings?: { dailyResetTime?: string; timeFormat?: string }) {
   const [hours, minutes] = (settings?.dailyResetTime ?? '04:00').split(':').map(Number);
   const total = (hours || 0) * 60 + (minutes || 0);
   // Past noon it would mean tomorrow has already begun, which nobody is asking for.
-  dayStart = total <= 720 ? total : 0;
+  const start = total <= 720 ? total : 0;
+  const away = new Date().getTimezoneOffset();
+  // Another day start, or another time zone, moves moments to other days.
+  if (start !== dayStart || away !== zone) { days.clear(); rule += 1; }
+  dayStart = start;
+  zone = away;
   clock24 = settings?.timeFormat === '24h';
 }
 
 /** The day a moment belongs to. With a 4 AM start, 1 AM still counts as the evening before. */
-export const dayOf = (moment: Date | string) => format(new Date((typeof moment === 'string' ? parseISO(moment) : moment).getTime() - dayStart * 60000), 'yyyy-MM-dd');
+export function dayOf(moment: Date | string) {
+  if (typeof moment !== 'string') return keyOf(new Date(moment.getTime() - dayStart * 60000));
+  let key = days.get(moment);
+  if (!key) {
+    key = keyOf(new Date((moment.includes('T') ? Date.parse(moment) : parseISO(moment).getTime()) - dayStart * 60000));
+    if (days.size > 200000) days.clear();
+    days.set(moment, key);
+  }
+  return key;
+}
 export const todayKey = () => dayOf(new Date());
 /** A calendar date as a key. A full timestamp is a moment, so it follows the day start. */
-export const dateKey = (date: Date | string) => (typeof date === 'string' ? (date.includes('T') ? dayOf(date) : date.slice(0, 10)) : format(date, 'yyyy-MM-dd'));
+export const dateKey = (date: Date | string) => (typeof date === 'string' ? (date.includes('T') ? dayOf(date) : date.slice(0, 10)) : keyOf(date));
 export const prettyDate = (date: Date | string) => format(typeof date === 'string' ? parseISO(date) : date, 'MMM d, yyyy');
 export const prettyTime = (moment: Date | string) => format(typeof moment === 'string' ? parseISO(moment) : moment, clock24 ? 'HH:mm' : 'h:mm a');
 /** "14:30" the way this person reads clocks. */
@@ -33,7 +58,17 @@ export const FIRST_DAY = '1950-01-01';
 export const isRealDay = (value: string | null | undefined, from = FIRST_DAY): value is string =>
   Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= from && new Date(`${value}T12:00:00Z`).toJSON()?.startsWith(value));
 
+/** A key as a UTC date, where every day is 24 hours, or undefined for the odd ones. */
+const plain = (key: string) => (key.length === 10 && key > '1000' ? new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)))) : undefined);
+/** 0 for Sunday to 6 for Saturday. */
+export const weekdayOf = (key: string) => plain(key)?.getUTCDay() ?? parseISO(key).getDay();
+
 export function addDaysToKey(key: string, amount: number) {
+  const date = plain(key);
+  if (date) {
+    date.setUTCDate(date.getUTCDate() + amount);
+    return date.toISOString().slice(0, 10);
+  }
   return dateKey(addDays(parseISO(key), amount));
 }
 

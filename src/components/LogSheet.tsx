@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { format } from 'date-fns';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { deleteMetricLog, editMetricLog, logMetric } from '../utils/actions';
 import { useOnce } from '../hooks/useOnce';
+import { useSheet } from '../hooks/useSheet';
 import { dayOf, isRealDay, momentOn, todayKey } from '../utils/dates';
 import { STOOL_TYPES, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
 import { unitFor } from '../utils/format';
@@ -19,7 +20,7 @@ const local = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
  */
 export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricDefinition; last?: MetricLog; log?: MetricLog; date?: string; onClose: () => void }) {
   const toast = useToast();
-  const ref = useRef<HTMLDialogElement>(null), once = useOnce();
+  const { ref, close, sheet, grip } = useSheet(), once = useOnce();
   const way = wayOf(metric), stool = isStool(metric.name);
   const scale = metric.type === 'scale' || metric.type === 'rating';
   const top = Number(metric.unit.match(/^\/(\d+)$/)?.[1] ?? (metric.type === 'rating' ? 5 : 10));
@@ -33,8 +34,6 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
   const [at, setAt] = useState(local(log ? new Date(log.timestamp) : date ? momentOn(date) : new Date()));
   const [opened] = useState(at);
   const [error, setError] = useState('');
-
-  useEffect(() => { ref.current?.showModal(); ref.current?.querySelector<HTMLElement>('[data-focus]')?.focus(); }, []);
 
   const step = weight ? 0.2 : metric.unit === 'hours' ? 0.5 : 1;
   const nudge = (by: number) => setValue((now) => String(Math.max(0, Math.round(((Number(now) || 0) + by * step) * 100) / 100)));
@@ -55,22 +54,22 @@ export function LogSheet({ metric, last, log, date, onClose }: { metric: MetricD
       const xp = await logMetric(metric, draft);
       toast(xp ? `${metric.name} logged. +${xp} XP` : dayOf(when) === todayKey() ? `${metric.name} logged.` : `${metric.name} logged for ${format(new Date(`${dayOf(when)}T12:00:00`), 'MMM d')}.`, 'logged');
     }
-    ref.current?.close();
+    close();
   };
   const remove = async () => {
     if (!log) return;
     await deleteMetricLog(log);
     toast('Entry deleted.');
-    ref.current?.close();
+    close();
   };
   const was = weight && last && !log ? valueOf(last, metric) : null;
 
   return (
-    <dialog ref={ref} className="tools-sheet log-sheet" aria-labelledby="log-title" onClose={onClose} onClick={(event) => event.target === ref.current && ref.current?.close()}>
+    <dialog ref={ref} className="tools-sheet log-sheet" aria-labelledby="log-title" onClose={onClose} {...sheet}>
       <form className="sheet-content" onSubmit={submit} noValidate>
-        <header>
+        <header {...grip}>
           <h2 id="log-title"><Icon name={metric.icon} size={20} style={{ color: metric.color }} /> {log ? 'Edit ' : ''}{metric.name}</h2>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={() => ref.current?.close()}><X size={18} /></button>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </header>
 
         {picks ? (

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Palmtree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AmountSheet, HabitCheck, SlipSheet } from '../components/HabitCheck';
+import { Glide } from '../components/Glide';
 import { DayInput } from '../components/DayInput';
 import { Icon } from '../components/Icon';
 import { LogSheet } from '../components/LogSheet';
@@ -104,7 +105,7 @@ export function DayPage() {
       <section className="card">
         <header className="card-head"><h2>Metrics</h2>{logs.length ? <span className="count">{logs.length}</span> : null}</header>
         {logs.length ? (
-          <ul className="list">
+          <Glide className="list" still={date}>
             {[...many].map(([id, count]) => { const metric = metrics.get(id); return metric ? (
               <li key={id} className="row">
                 <button className="row-hit" aria-expanded={opened.has(id)} onClick={() => setOpened((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; })}>
@@ -126,7 +127,7 @@ export function DayPage() {
                 </li>
               ) : null;
             })}
-          </ul>
+          </Glide>
         ) : null}
         <div className="ideas add-metric" role="group" aria-label="Log a metric for this day">
           {quickMetrics(data.metricDefinitions, data.metricLogs, 40).map((metric) => <button type="button" key={metric.id} aria-label={`Log ${metric.name}`} onClick={() => setAdding(metric)}><Icon name={metric.icon} size={16} style={{ color: metric.color }} />{metric.name}</button>)}

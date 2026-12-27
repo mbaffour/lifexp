@@ -5,6 +5,9 @@ import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useOnce } from '../hooks/useOnce';
 import { ProgressRing } from '../components/ProgressRing';
+import { Count } from '../components/Count';
+import { DoneCheck } from '../components/DoneCheck';
+import { Glide } from '../components/Glide';
 import { RowMenu } from '../components/RowMenu';
 import { BlockSheet, TodoSheet } from '../components/PlanSheets';
 import { useToast } from '../components/Toast';
@@ -28,15 +31,19 @@ export function Planner() {
   const wanted = (useLocation().state as { day?: string } | null)?.day ?? '';
   const [day, setDay] = useState(wanted);
   const [open, setOpen] = useState<Open>(null);
+  // What was just ticked stays where it is for a moment, so the tick is seen before the row leaves.
+  const [ticked, setTicked] = useState<Record<string, TodoItem>>({});
   if (!data) return null;
 
   const xpOn = data.settings?.xpEnabled !== false, date = day || today;
-  const list = sortTodos(data.todoItems, today, dateKey), quick = parseQuick(text, today);
+  const now = sortTodos(data.todoItems, today, dateKey), quick = parseQuick(text, today);
+  const real = new Map(Object.keys(ticked).map((id) => [id, data.todoItems.find((todo) => todo.id === id)]));
+  const list = real.size ? sortTodos(data.todoItems.map((todo) => ticked[todo.id] ?? todo), today, dateKey) : now;
   // Something added without a day belongs to the list on screen.
   const due = quick.due ?? (tab === 'later' ? '' : wanted > today && day === wanted ? wanted : today);
   const blocksOn = (key: string) => data.timetableBlocks.filter((block) => block.date === key).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const blocks = blocksOn(date), todays = blocksOn(today).filter((block) => block.status !== 'skipped');
-  const planned = list.today.length + list.doneToday.length + todays.length, done = list.doneToday.length + todays.filter((block) => block.status === 'completed').length;
+  const planned = now.today.length + now.doneToday.length + todays.length, done = now.doneToday.length + todays.filter((block) => block.status === 'completed').length;
   const clockNow = new Date(), nowMinutes = clockNow.getHours() * 60 + clockNow.getMinutes(), realToday = dateKey(clockNow);
   const category = (id: string) => data.categories.find((item) => item.id === id);
 
@@ -50,6 +57,8 @@ export function Planner() {
     toast(`${quick.title} added${day ? ` for ${dayWord(day, today).replace(/^(Today|Tomorrow)$/, (word) => word.toLowerCase())}` : ''}.`);
   };
   const tick = async (todo: TodoItem) => {
+    setTicked((all) => ({ ...all, [todo.id]: todo }));
+    window.setTimeout(() => setTicked((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== todo.id))), 650);
     if (todo.status === 'completed') { await reopenTodo(todo); return toast(`${todo.title} is open again.`, 'info'); }
     const from = dueOf(todo) || today, next = todo.repeat ? `. Next one ${dayWord(nextDue(from, todo.repeat, today, todo.anchor ?? from), today).replace('Tomorrow', 'tomorrow')}` : '';
     toast(`${todo.title} done${next}. +${await completeTodo(todo)} XP`);
@@ -66,11 +75,12 @@ export function Planner() {
     toast(`${todos.length === 1 ? todos[0].title : plural(todos.length, 'to-do')} ${to ? `moved to ${where}` : 'kept for someday'}.`, 'info');
   };
 
-  const todoRow = (todo: TodoItem, showDay = false) => {
+  const todoRow = (held: TodoItem, showDay = false) => {
+    const todo = real.get(held.id) ?? held;
     const isDone = todo.status === 'completed', on = dueOf(todo);
     return (
       <li key={todo.id} className={`row tall todo ${isDone ? 'is-done' : ''}`}>
-        <button className={`check round ${isDone ? 'on' : ''}`} onClick={() => void tick(todo)} aria-pressed={isDone} aria-label={isDone ? `${todo.title} done. Undo` : `Complete ${todo.title}`}><Check size={16} strokeWidth={3} /></button>
+        <DoneCheck small of={todo} done={isDone} name={todo.title} onTick={() => tick(todo)} />
         <span className="row-main">
           <strong>{todo.title}</strong>
           <small className="wrap">
@@ -79,10 +89,10 @@ export function Planner() {
             {todo.repeat ? <span className="repeats"><Repeat size={12} /> {repeatLabel(todo.repeat)}</span> : null}
           </small>
           {todo.description ? <p className="row-note">{todo.description}</p> : null}
-          {todo.checklist.length && !isDone ? <span className="steps">{todo.checklist.map((step) => { const checked = todo.completedChecklist.includes(step); return <button key={step} className={checked ? 'checked' : ''} aria-pressed={checked} onClick={() => void toggleStep(todo, step)}><i><Check size={11} strokeWidth={3.5} /></i>{step}</button>; })}</span> : null}
+          {todo.checklist.length && held.status !== 'completed' ? <span className="steps">{todo.checklist.map((step) => { const checked = todo.completedChecklist.includes(step); return <button key={step} className={checked ? 'checked' : ''} aria-pressed={checked} onClick={() => void toggleStep(todo, step)}><i><Check size={11} strokeWidth={3.5} /></i>{step}</button>; })}</span> : null}
         </span>
         <span className="row-side">
-          {xpOn && !isDone ? <span className="row-xp">+{todo.xpReward}</span> : null}
+          {xpOn && held.status !== 'completed' ? <span className="row-xp" style={isDone ? { visibility: 'hidden' } : undefined}>+{todo.xpReward}</span> : null}
           <RowMenu label={`More for ${todo.title}`} items={[
             { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setOpen({ kind: 'todo', todo }) },
             ...(isDone ? [] : [
@@ -104,10 +114,10 @@ export function Planner() {
     <main className="page">
       <section className="summary-strip">
         <div className="with-ring">
-          <ProgressRing value={planned ? (done / planned) * 100 : 0} size={52} stroke={6} label={`${done} of ${planned} done today`}><strong>{done}</strong></ProgressRing>
+          <ProgressRing value={planned ? (done / planned) * 100 : 0} size={52} stroke={6} label={`${done} of ${planned} done today`}><strong><Count value={done} /></strong></ProgressRing>
           <span>{planned ? `of ${planned} done today` : 'Nothing planned yet'}</span>
         </div>
-        <div><span>Open to-dos</span><strong>{list.open}</strong></div>
+        <div><span>Open to-dos</span><strong><Count value={now.open} /></strong></div>
       </section>
 
       <div className="two-col">
@@ -129,23 +139,23 @@ export function Planner() {
               {list.left.length ? (
                 <div className="todo-group left">
                   <h3>Left over <span>{list.left.length}</span><button className="btn small push" onClick={() => void move(list.left, today)}>Move {list.left.length > 1 ? 'all ' : ''}to today</button></h3>
-                  <ul className="list">{list.left.map((todo) => todoRow(todo, true))}</ul>
+                  <Glide className="list">{list.left.map((todo) => todoRow(todo, true))}</Glide>
                 </div>
               ) : null}
               {list.left.length && list.today.length ? <h3 className="todo-title">Today</h3> : null}
-              <ul className="list">{list.today.map((todo) => todoRow(todo))}</ul>
-              {list.doneToday.length ? <details className="resting"><summary>{list.doneToday.length} done today</summary><ul className="list">{list.doneToday.map((todo) => todoRow(todo))}</ul></details> : null}
+              <Glide className="list">{list.today.map((todo) => todoRow(todo))}</Glide>
+              {list.doneToday.length ? <details className="resting"><summary>{list.doneToday.length} done today</summary><Glide className="list">{list.doneToday.map((todo) => todoRow(todo))}</Glide></details> : null}
               {!list.today.length && !list.left.length ? <div className="empty"><p>{list.doneToday.length ? 'That is everything for today.' : 'Nothing for today. One small thing is plenty.'}</p></div> : null}
             </>
           ) : tab === 'later' ? (
             <>
-              {[...later].map(([key, todos]) => <div key={key} className="todo-group"><h3>{dayWord(key, today)}</h3><ul className="list">{todos.map((todo) => todoRow(todo))}</ul></div>)}
-              {list.someday.length ? <div className="todo-group"><h3>Someday</h3><ul className="list">{list.someday.map((todo) => todoRow(todo))}</ul></div> : null}
+              {[...later].map(([key, todos]) => <div key={key} className="todo-group"><h3>{dayWord(key, today)}</h3><Glide className="list">{todos.map((todo) => todoRow(todo))}</Glide></div>)}
+              {list.someday.length ? <div className="todo-group"><h3>Someday</h3><Glide className="list">{list.someday.map((todo) => todoRow(todo))}</Glide></div> : null}
               {!later.size && !list.someday.length ? <div className="empty"><p>Nothing waiting. To-dos added here are kept for someday.</p></div> : null}
             </>
           ) : (
             <>
-              <ul className="list">{list.done.slice(0, 60).map((todo) => todoRow(todo, true))}</ul>
+              <Glide className="list">{list.done.slice(0, 60).map((todo) => todoRow(todo, true))}</Glide>
               {!list.done.length ? <div className="empty"><p>Finished to-dos show up here.</p></div> : null}
             </>
           )}
@@ -159,7 +169,7 @@ export function Planner() {
             {date !== today ? <button className="btn small ghost" onClick={() => setDay('')}>Today</button> : null}
             <button className="btn small push" onClick={() => setOpen({ kind: 'block' })}><CalendarPlus size={15} /> Add block</button>
           </header>
-          <ol className="timeline">
+          <Glide as="ol" className="timeline" still={date}>
             {blocks.map((block) => {
               const kind = category(block.categoryId), isDone = block.status === 'completed';
               const linked = block.todoIds.map((id) => data.todoItems.find((todo) => todo.id === id)?.title).filter(Boolean);
@@ -183,12 +193,12 @@ export function Planner() {
                       ...(block.status === 'skipped' ? [{ label: 'Undo skip', icon: <SkipForward size={16} />, onSelect: () => void reopenBlock(block) }] : []),
                       { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onSelect: () => { if (window.confirm('Delete this block?')) void db.timetableBlocks.delete(block.id).then(() => toast('Block deleted.', 'info')); } },
                     ]} />
-                    <button className={`check ${isDone ? 'on' : ''}`} disabled={date > today || block.status === 'skipped'} aria-pressed={isDone} onClick={async () => { if (isDone) { await reopenBlock(block); toast(`${block.title} is open again.`, 'info'); } else toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`); }} aria-label={isDone ? `${block.title} done. Undo` : `Complete ${block.title}`}><Check size={16} strokeWidth={3} /></button>
+                    <DoneCheck of={block} done={isDone} name={block.title} disabled={date > today || block.status === 'skipped'} onTick={async () => { if (isDone) { await reopenBlock(block); toast(`${block.title} is open again.`, 'info'); } else toast(`${block.title} done. +${await finishBlock(block, 'completed')} XP`); }} />
                   </span>
                 </li>
               );
             })}
-          </ol>
+          </Glide>
           {!blocks.length ? (
             <div className="empty">
               <p>No blocks. Give one hour a name and it tends to happen.</p>
