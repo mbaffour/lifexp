@@ -35,7 +35,10 @@ import type {
   XPTransaction,
 } from '../types';
 import { getLevelInfo } from '../utils/gamification';
-import { addDaysToKey, dateKey, momentOn, todayKey } from '../utils/dates';
+import { dateKey, momentOn } from '../utils/dates';
+import { nameKey } from '../utils/insights';
+import { earnedOn } from '../utils/progression';
+import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
 import { addUp, baseNow } from '../sync/tidy';
 import { tracking, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
@@ -137,7 +140,7 @@ export async function ensureBootstrap() {
 }
 
 /** What someone chose in the setup. Metrics they left out are kept hidden, ready to show later. */
-export interface StartPicks { habits: Habit[]; metrics: string[] }
+export interface StartPicks { habits: Habit[]; metrics: string[]; settings?: RegionSettings }
 
 /**
  * What this browser remembers outside the database: levels and awards already celebrated, a running
@@ -153,14 +156,21 @@ export function forgetLocalState() {
 }
 
 export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = makeCategories(), picks?: StartPicks, name = '') {
-  const metrics = makeMetricDefinitions(categories).map((metric) => ({ ...metric, archived: mode === 'fresh' && Boolean(picks) && !picks?.metrics.includes(metric.name) }));
+  // Units, clock, week and currency as they are where this person lives. Only here, at the very start.
+  const region = picks?.settings ?? settingsFor();
+  const inOwnUnit = (unit: string) => (unit === 'lbs' ? region.weightUnit : unit === 'dollars' && region.currency !== 'USD' ? region.currency ?? unit : unit);
+  const metrics = makeMetricDefinitions(categories).map((metric) => ({ ...metric, unit: inOwnUnit(metric.unit), archived: mode === 'fresh' && Boolean(picks) && !picks?.metrics.includes(metric.name) }));
   const routines = makeRoutines(categories);
   const quests = makeQuests();
   const demo = mode === 'demo' ? makeDemo(categories, metrics) : undefined;
   const habits = demo?.habits ?? picks?.habits ?? [];
   const todoItems = demo ? makeTodoItems(categories) : [];
   const timetableBlocks = demo ? makeTimetableBlocks(categories, todoItems) : [];
-  const settings = { ...makeSettings(true), demo: Boolean(demo) };
+  const settings = { ...makeSettings(true), ...region, demo: Boolean(demo) };
+
+  // The sample arrives with its awards already won, each on the day its own records earned it.
+  const earned = demo ? earnedOn(makeAchievements(), { habits, habitCompletions: demo.completions, timeEntries: demo.time, metricLogs: demo.logs, metricDefinitions: metrics, todoItems, timetableBlocks, xpTransactions: [], categories, dayNotes: demo.notes }) : undefined;
+  const achievements = makeAchievements().map((row) => ({ ...row, unlockedAt: earned?.get(row.condition) }));
 
   await db.transaction(
     'rw',
@@ -216,7 +226,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
       await db.timetableBlocks.bulkPut(timetableBlocks);
       await db.userProfile.put(name ? { ...makeProfile(), displayName: name } : makeProfile());
       await db.userStats.put(makeStats());
-      await db.achievements.bulkPut(makeAchievements());
+      await db.achievements.bulkPut(achievements);
       await db.settings.put(settings);
 
       if (demo) {
@@ -233,7 +243,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         const rows = [...days].map(([day, amount]) => ({ id: uuid('xp_'), sourceType: 'demo_seed', sourceId: 'demo', amount: Math.round(amount), reason: 'Sample day', createdAt: momentOn(day).toISOString() }));
         await db.xpTransactions.bulkPut(rows);
         const totalXP = rows.reduce((sum, row) => sum + row.amount, 0), level = getLevelInfo(totalXP);
-        await db.userStats.put({ ...makeStats(), totalXP, currentLevel: level.level, currentRank: level.currentRank, coins: Math.floor(totalXP / 10) - demo.rewards.reduce((sum, row) => sum + row.taken.reduce((spent, item) => spent + item.cost, 0), 0) });
+        await db.userStats.put({ ...makeStats(), totalXP, currentLevel: level.level, currentRank: level.currentRank, achievementsUnlocked: earned!.size, coins: Math.floor(totalXP / 10) - demo.rewards.reduce((sum, row) => sum + row.taken.reduce((spent, item) => spent + item.cost, 0), 0) });
       }
     },
   );
@@ -294,13 +304,11 @@ export function unlockAchievements(ids: string[]) {
   // One transaction, so several awards earned at once land as one change and one celebration.
   syncing = db.transaction('rw', [db.achievements, db.userStats, db.xpTransactions, db.settings], async () => {
     const names: string[] = [];
-    // The sample arrives with its awards already won. Only what the person does themselves is news.
-    const sample = (await db.settings.get('settings'))?.demo && !(await db.achievements.filter((row) => Boolean(row.unlockedAt)).count());
-    for (const [index, id] of ids.entries()) {
+    for (const id of ids) {
       const achievement = await db.achievements.get(id);
       if (!achievement || achievement.unlockedAt) continue;
-      await db.achievements.update(id, { unlockedAt: sample ? momentOn(addDaysToKey(todayKey(), -1 - ((index * 11) % 50))).toISOString() : now() });
-      if (achievement.xpReward > 0 && !sample) await addXP(achievement.xpReward, 'achievement', id, `Award: ${achievement.name}`);
+      await db.achievements.update(id, { unlockedAt: now() });
+      if (achievement.xpReward > 0) await addXP(achievement.xpReward, 'achievement', id, `Award: ${achievement.name}`);
       names.push(achievement.name);
     }
     if (names.length) {
@@ -561,7 +569,7 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
     return theirs.filter((row) => {
       // The same record on both sides: keep whichever changed last.
       if (known.has(row.id)) return (row.updatedAt ?? '') > (known.get(row.id)?.updatedAt ?? '');
-      const same = mine.find((own) => own.name.trim().toLowerCase() === row.name.trim().toLowerCase() && alike(own, row));
+      const same = mine.find((own) => nameKey(own.name) === nameKey(row.name) && alike(own, row));
       if (same) ids.set(row.id, same.id);
       return !same;
     });

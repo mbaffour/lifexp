@@ -1,6 +1,7 @@
 import type { Category, DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog, Reward, TimeEntry } from '../types';
 import { addDaysToKey, momentOn, todayKey } from '../utils/dates';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from './ideas';
+import { convertWeight } from '../utils/units';
 import { id } from './seed';
 
 /** Eight weeks of made-up life, so every page has something real to show. The same each time. */
@@ -15,6 +16,8 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
   const write: Habit = { ...makeHabit({ name: 'Write', icon: 'PenLine', color: '#f97316', category: 'Writing', unit: 'minutes', target: 30, frequency: { type: 'specificDays', days: [1, 2, 3, 4, 5] } }, categories), createdAt: born };
   habits.splice(3, 0, write);
   const habit = (name: string) => habits.find((item) => item.name === name)!, metric = (name: string) => metrics.find((item) => item.name === name)!;
+  // Kept in the unit this person uses, to one decimal as scales show it.
+  const weigh = (pounds: number) => Math.round(convertWeight(pounds, 'lbs', metric('Weight').unit) * 10) / 10;
   const completions: HabitCompletion[] = [], logs: MetricLog[] = [], time: TimeEntry[] = [], now = new Date();
   const done = (name: string, date: string, hour: number, count = habit(name).targetCount, more: Partial<HabitCompletion> = {}) => {
     const when = at(date, hour);
@@ -36,7 +39,7 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
     if (weekday === 0 && chance() > 0.2) done('Call family', date, 17);
     if (weekday === 6 && chance() > 0.3) done('Tidy up', date, 11);
     if (scrolled) done('Late-night scrolling', date, 1, 0, { skipped: true, slip: true, xpEarned: 0, target: undefined, notes: 'Could not sleep' });
-    if (chance() > 0.15) log('Weight', date, 7, Math.round((184 - (START - back) * 0.06 + (chance() - 0.5) * 1.8) * 10) / 10, ['daily-summary']);
+    if (chance() > 0.15) log('Weight', date, 7, weigh(184 - (START - back) * 0.06 + (chance() - 0.5) * 1.8), ['daily-summary']);
     const poops = chance() < 0.12 ? 0 : chance() < 0.55 ? 1 : 2;
     for (let i = 0; i < poops; i += 1) log('Poop frequency', date, i ? 17 : 7, 1, ['event', `type:${[3, 4, 4, 4, 5, 2, 4][Math.floor(chance() * 7)]}`]);
     log('Sleep hours', date, 8, Math.round((6.2 + chance() * 2) * 2) / 2, ['daily-summary']);

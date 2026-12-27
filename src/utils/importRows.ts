@@ -1,7 +1,9 @@
 import { db, uuid } from '../db/lifexpDb';
 import type { Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
+import { categoryIn } from './analytics';
 import { marksOf } from './habits';
 import type { Parsed, Series } from './importer';
+import { nameKey } from './insights';
 
 export type Target = 'habit' | 'metric' | 'skip';
 const COLORS = ['#f97316', '#0ea5e9', '#22c55e', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#ef4444'];
@@ -14,10 +16,10 @@ export async function saveImport(parsed: Parsed, targets: Target[], notes: boole
   const now = new Date().toISOString(), made: { habits: string[]; metrics: string[]; completions: string[]; logs: string[]; notes: string[] } = { habits: [], metrics: [], completions: [], logs: [], notes: [] };
   await db.transaction('rw', [db.habits, db.habitCompletions, db.metricDefinitions, db.metricLogs, db.categories, db.dayNotes], async () => {
     const [habits, metrics, categories] = await Promise.all([db.habits.toArray(), db.metricDefinitions.toArray(), db.categories.toArray()]);
-    const category = (name: string) => categories.find((item) => item.name === name)?.id ?? categories[0]?.id;
+    const category = (name: string) => categoryIn(categories, name)?.id ?? '';
     const first = (series: Series) => [...series.days.map((day) => day.date), ...series.skips].sort()[0];
     for (const [i, series] of parsed.series.entries()) {
-      const same = (item: { name: string }) => item.name.trim().toLowerCase() === series.name.toLowerCase();
+      const same = (item: { name: string }) => nameKey(item.name) === nameKey(series.name);
       if (targets[i] === 'habit') {
         let habit = habits.find((item) => same(item) && item.kind !== 'quit');
         const start = `${first(series)}T12:00:00.000`;

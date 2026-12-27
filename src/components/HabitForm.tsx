@@ -5,6 +5,9 @@ import { db, uuid } from '../db/lifexpDb';
 import type { Category, Habit, HabitDifficulty, HabitFrequency } from '../types';
 import { useOnce } from '../hooks/useOnce';
 import { dateKey, isRealDay, todayKey } from '../utils/dates';
+import { categoryIn, guessCategory } from '../utils/analytics';
+import { readNumber } from '../utils/format';
+import { currencySign } from '../utils/region';
 import { difficultyMultiplier } from '../utils/gamification';
 import { Icon } from './Icon';
 import { useToast } from './Toast';
@@ -21,11 +24,13 @@ const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { 
 /** One form to add a habit or change one: what it is and how often come first, the rest is tucked away. */
 export function HabitForm({ habit, categories, taken, monday, onClose }: { habit?: Habit; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
   const toast = useToast(), once = useOnce();
-  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank(categories[0]?.id)));
+  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank()));
   const set = (change: Partial<Draft>) => setForm((now) => ({ ...now, ...change }));
   const { frequency } = form, order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
   const ideas = habit ? [] : (form.quit ? QUIT_IDEAS : HABIT_IDEAS).filter((idea) => !taken.has(idea.name.toLowerCase()));
-  const use = (idea: HabitIdea) => set({ name: idea.name, icon: idea.icon, color: idea.color, unit: idea.unit ?? 'times', targetCount: idea.target ?? 1, frequency: idea.frequency ?? { type: 'daily' }, categoryId: categories.find((category) => category.name === idea.category)?.id ?? form.categoryId });
+  const use = (idea: HabitIdea) => set({ name: idea.name, icon: idea.icon, color: idea.color, unit: idea.unit ?? 'times', targetCount: idea.target ?? 1, frequency: idea.frequency ?? { type: 'daily' }, categoryId: categoryIn(categories, idea.category)?.id ?? '' });
+  // The list shows what will be saved: the person's pick, or what fits the name so far.
+  const categoryId = form.categoryId || guessCategory(categories, form.name, 'Custom');
 
   const submit = (event: FormEvent) => { event.preventDefault(); void once(save); };
   const save = async () => {
@@ -36,9 +41,9 @@ export function HabitForm({ habit, categories, taken, monday, onClose }: { habit
     if (form.quit && form.quitFrom && !isRealDay(form.quitFrom)) return toast('Check the date of the last time.', 'warning');
     const targetCount = Math.max(1, Math.round(Number(form.targetCount)) || 1);
     const record = {
-      name, categoryId: form.categoryId || categories[0]?.id, unit: form.unit.trim() || 'times', targetCount: form.quit ? 1 : targetCount, frequency: form.quit ? { type: 'daily' as const } : frequency,
+      name, categoryId, unit: form.unit.trim() || 'times', targetCount: form.quit ? 1 : targetCount, frequency: form.quit ? { type: 'daily' as const } : frequency,
       difficulty: form.difficulty, xpReward: Math.max(0, Number(form.xpReward) || 0), icon: form.icon, color: form.color, updatedAt: now,
-      kind: form.quit ? 'quit' as const : 'build' as const, quitFrom: form.quit ? (form.quitFrom && form.quitFrom <= todayKey() ? form.quitFrom : todayKey()) : undefined, costPerDay: form.quit ? Number(form.cost.replace(',', '.')) || undefined : undefined,
+      kind: form.quit ? 'quit' as const : 'build' as const, quitFrom: form.quit ? (form.quitFrom && form.quitFrom <= todayKey() ? form.quitFrom : todayKey()) : undefined, costPerDay: form.quit ? readNumber(form.cost) || undefined : undefined,
     };
     if (habit) {
       await db.habits.update(habit.id, record);
@@ -66,7 +71,7 @@ export function HabitForm({ habit, categories, taken, monday, onClose }: { habit
         {form.quit ? (
           <div className="form-grid">
             <label>Last time was<input type="date" value={form.quitFrom} max={todayKey()} onChange={(e) => set({ quitFrom: e.target.value })} /></label>
-            <label>What a day of it costs<input inputMode="decimal" value={form.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="Optional, like 8" /></label>
+            <label>What a day of it costs, in {currencySign()}<input inputMode="decimal" value={form.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="Optional, like 8" /></label>
           </div>
         ) : (
           <>
@@ -95,7 +100,7 @@ export function HabitForm({ habit, categories, taken, monday, onClose }: { habit
         <details className="more-options">
           <summary>More options</summary>
           <div className="form-grid">
-            <label>Category<select value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>{categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
+            <label>Category<select value={categoryId} onChange={(e) => set({ categoryId: e.target.value })}>{categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
             {form.quit ? null : (
               <>
                 <label>Difficulty

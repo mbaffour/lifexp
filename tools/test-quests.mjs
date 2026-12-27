@@ -5,6 +5,7 @@ const server = await createServer({ server: { middlewareMode: true }, optimizeDe
 const P = await server.ssrLoadModule('/src/utils/progression.ts');
 const D = await server.ssrLoadModule('/src/utils/dates.ts');
 const I = await server.ssrLoadModule('/src/utils/insights.ts');
+const Seed = await server.ssrLoadModule('/src/data/seed.ts');
 let n = 0;
 const test = (name, fn) => { fn(); n += 1; console.log('ok', name); };
 const at = (day) => `${day}T12:00:00.000`;
@@ -47,6 +48,20 @@ test('one record from the year 202 does not make a million days', () => {
   const started = Date.now();
   assert.ok(I.subjectsOf({ habits: [], habitCompletions: [], metricDefinitions: [metric], metricLogs: [log] }, '2026-03-01')[0].days.length < 30000);
   assert.ok(Date.now() - started < 3000);
+});
+test('someone who only ticks habits and logs mood is not sent to focus, track time or plan', () => days.forEach((day) => {
+  const past = [1, 2, 3].map((back) => D.addDaysToKey(day, -back));
+  const only = data({ metricLogs: past.map((date, i) => ({ id: `l${i}`, metricId: 'm', date, timestamp: at(date), value: 7, tags: [] })) });
+  const quests = keys(P.dailyQuests(only, day));
+  assert.equal(quests.length, 3); assert.ok(quests.includes('mood'), String(quests));
+  assert.ok(!quests.some((key) => ['focus25', 'time60', 'plan', 'todos2', 'water'].includes(key)), String(quests));
+}));
+test('two open to-dos are needed for the quest about two', () => days.forEach((day) => assert.ok(!keys(P.dailyQuests(data({ todoItems: [todo('a', day)] }), day)).includes('todos2'))));
+test('an award in the sample is dated by the record that earned it', () => {
+  const log = (id, date) => ({ id, metricId: 'm', date, timestamp: `${date}T09:00:00.000Z`, value: 7, tags: [] });
+  const seeds = P.earnedOn(Seed.makeAchievements(), data({ metricLogs: [log('a', '2026-03-04'), log('b', '2026-03-09')] }), '2026-03-20');
+  const first = Seed.makeAchievements().find((row) => row.name === 'First Metric Logged');
+  assert.equal(seeds.get(first.condition), '2026-03-04T09:00:00.000Z');
 });
 console.log(n, 'checks passed');
 await server.close();

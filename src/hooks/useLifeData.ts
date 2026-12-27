@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/lifexpDb';
 import type { DayNote, Reward, Settings } from '../types';
 import { applyTimeSettings, todayKey } from '../utils/dates';
+import { shownNames } from '../utils/insights';
+import { applyCurrency } from '../utils/region';
 
 const emptyData = {
   profile: undefined,
@@ -58,7 +60,7 @@ export function useLifeData() {
       db.userProfile.get('local_profile'),
       db.userStats.get('stats'),
       db.settings.get('settings'),
-      db.categories.toArray(),
+      db.categories.orderBy('name').toArray(),
       db.habits.toArray(),
       db.habitCompletions.toArray(),
       db.timeEntries.orderBy('startTime').reverse().toArray(),
@@ -75,6 +77,7 @@ export function useLifeData() {
       db.rewards.toArray(),
     ]);
     applyTimeSettings(settings);
+    applyCurrency(settings?.currency);
 
     return {
       profile,
@@ -84,7 +87,7 @@ export function useLifeData() {
       habits,
       habitCompletions,
       timeEntries,
-      metricDefinitions,
+      metricDefinitions: shownNames(metricDefinitions),
       metricLogs,
       routines,
       achievements,

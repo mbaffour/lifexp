@@ -37,7 +37,10 @@ Themes (`light`, `dark`, `minimal` shown as Paper, `neon` shown as Midnight,
 - Icons are Lucide only.
 - Days are local days. Turn a stored timestamp into a day with `dateKey()`, never
   with `.slice(0, 10)`, which gives the UTC day.
-- Numbers read as English: use `unitFor`, `targetLabel` and `plural` (`src/utils/format.ts`).
+- Numbers read as English: use `num`, `unitFor`, `targetLabel` and `plural` (`src/utils/format.ts`), never `toLocaleString`. Read what is typed with `readNumber`, so "92,4" works.
+- Dates read as English in the person's order: use `dayMonth`, `shortDay`, `longDay`, `prettyDate`, `daySpan` and `weekdayName` (`src/utils/dates.ts`), never `toLocaleDateString`. Money goes through `money()` (`src/utils/region.ts`).
+- Units, clock, week, date order and currency are guessed from the browser's region once, for someone new. Nobody's settings change by themselves.
+- A select shows what will be saved. If a default is worked out, work it out before it is shown. Look a category up with `categoryIn`, because new people start with nine and not nineteen.
 
 ## Quick add (`src/utils/quick.ts`)
 
@@ -97,6 +100,7 @@ Checked by `node tools/test-habits.mjs`.
 - **Coming back** gets one card: time off, fill in days, or carry on. It counts the days and says nothing is lost.
 - **A save runs once.** Forms save through `useOnce`, and anything that pays XP looks and pays in one transaction, so two quick taps cannot be paid twice.
 - **Dates go through `isRealDay`** before they are saved or walked through. A field that acts while you type uses `DayInput`, because typing 2025 passes through the year 2.
+- **Quests fit the person.** `fits` asks for the same kind of thing in the last two weeks. Someone brand new gets any.
 - **Today's quests stay put** (`questPicks.ts`). What you do during the day never swaps one for another.
 - **The day starts at the hour in Settings** (4 AM at first), so a log at 1 AM belongs to the evening before.
 - Sheets put the focus on the field marked `data-focus`, so typing and Enter is enough.
@@ -122,6 +126,9 @@ The maths is pure and checked by `node tools/test-insights.mjs`. Keep these rule
 - **Patterns need proof.** At least 10 days on each side, and a bar that rises with the number of pairs compared. Weight is left out, because a slow drift lines up with anything. Always say that together is not the same as because.
 - **No verdicts.** Weight going up or down is stated the same way, with no praise, alarm or red and green.
 - `+1` is only for things counted one at a time (`isTap`). Everything else opens the log sheet, which is the one place to log or edit.
+- **A scale is words first** (`ScalePick`). One tap on a word is enough, the exact number stands below it, and the number is what is saved.
+- **A number that looks like a slip is asked about once** (`oddReading`), in one plain line, with the likely number to tap. It is never refused.
+- "Poop frequency" is shown as "Poops" and stays as it is in the database. Compare metric names with `nameKey`, show a value with `showValue`.
 - Entries for a past day are saved with no XP, so filling in history never farms it.
 - Metric cards use the metric's own colour mixed into the surface. Stool shapes are the only drawings besides Lucide icons.
 
@@ -142,6 +149,8 @@ Checked by `node tools/test-review.mjs`.
 
 - `TimeChart` for values over time, `HeatCalendar` for activity by day, `ShareRing` for parts of one total (five at most, the rest as "Everything else").
 - Point, tap or use the arrow keys to read a value. It shows in the figure above the chart, always in the same place.
+- **Time is to scale.** A line parts at a long gap (`longGap`), with only a thin dashed line across it. A column nobody logged is a space, read as "Not logged".
+- **Readings set the axis.** A goal far from them is named at the edge and does not flatten them.
 - The dashed line is the average. On totals its value sits beside the total, never over the bars. No gradients, glow or second y-axis. Reduced motion turns the drawing-in off.
 - Ideas came from looking at evilcharts.com, beui.dev, uiarc.dev and bencho.dev. No code from those sites is included.
 

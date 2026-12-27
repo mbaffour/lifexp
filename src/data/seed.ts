@@ -10,6 +10,7 @@ import type {
   UserProfile,
   UserStats,
 } from '../types';
+import { categoryIn } from '../utils/analytics';
 import { todayKey } from '../utils/dates';
 
 const now = () => new Date().toISOString();
@@ -37,8 +38,16 @@ const categorySeed: Array<[string, string, string, string]> = [
   ['Custom', 'Anything else worth measuring.', 'PlusCircle', '#10b981'],
 ];
 
-export const makeCategories = (): Category[] =>
-  categorySeed.map(([name, description, icon, color]) => ({
+/** What someone new starts with. Anything else goes to the nearest of these (`categoryIn`), and more can be added in Settings. */
+const startSeed: typeof categorySeed = [
+  ...categorySeed.filter(([name]) => ['Health', 'Body Metrics', 'Fitness', 'Rest', 'Family', 'Custom'].includes(name)),
+  ['Work', 'Work, projects and study for work.', 'ClipboardList', '#6d5dfc'],
+  ['Learning', 'Reading, writing, courses and practice.', 'GraduationCap', '#a855f7'],
+  ['Home', 'Chores, errands, money and paperwork.', 'Home', '#84cc16'],
+];
+export const makeStartCategories = () => makeCategories(startSeed);
+export const makeCategories = (from = categorySeed): Category[] =>
+  from.map(([name, description, icon, color]) => ({
     id: id('cat_'),
     name,
     description,
@@ -50,7 +59,7 @@ export const makeCategories = (): Category[] =>
   }));
 
 const categoryId = (categories: Category[], name: string) =>
-  categories.find((category) => category.name === name)?.id ?? categories[0].id;
+  categoryIn(categories, name)!.id;
 
 export const makeMetricDefinitions = (categories: Category[]): MetricDefinition[] =>
   [

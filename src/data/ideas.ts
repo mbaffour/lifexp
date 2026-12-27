@@ -1,4 +1,5 @@
 import type { Category, Habit, HabitFrequency } from '../types';
+import { categoryIn } from '../utils/analytics';
 import { todayKey } from '../utils/dates';
 
 export interface HabitIdea { name: string; icon: string; color: string; category: string; unit?: string; target?: number; frequency?: HabitFrequency; kind?: Habit['kind'] }
@@ -31,7 +32,7 @@ export const QUIT_IDEAS: HabitIdea[] = [
 export function makeHabit(idea: HabitIdea, categories: Category[]): Habit {
   const now = new Date().toISOString();
   return {
-    id: `habit_${crypto.randomUUID()}`, name: idea.name, description: '', categoryId: categories.find((category) => category.name === idea.category)?.id ?? categories[0]?.id,
+    id: `habit_${crypto.randomUUID()}`, name: idea.name, description: '', categoryId: categoryIn(categories, idea.category)?.id ?? '',
     frequency: idea.frequency ?? { type: 'daily' }, targetCount: idea.target ?? 1, unit: idea.unit ?? 'times', difficulty: 'easy', xpReward: 20, icon: idea.icon, color: idea.color,
     status: 'active', kind: idea.kind ?? 'build', quitFrom: idea.kind === 'quit' ? todayKey() : undefined, createdAt: now, updatedAt: now,
   };

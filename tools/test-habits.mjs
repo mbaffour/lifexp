@@ -90,5 +90,17 @@ test('labels', () => {
   assert.equal(H.scheduleLabel(habit(mwf)), 'Mon, Wed, Fri'); assert.equal(H.scheduleLabel(habit({ type: 'specificDays', days: [0, 6] })), 'Weekends');
   assert.equal(H.scheduleLabel(habit(three)), '3 times a week'); assert.equal(H.scheduleLabel(habit({ type: 'customInterval', intervalDays: 2 })), 'Every other day');
 });
+test('a slip does not take back milestones that were reached, and none is paid twice', () => {
+  const h = habit(daily, 40, { kind: 'quit' });
+  const slipped = [row(5, { slip: true, skipped: true, count: 0 })], info = H.quitInfo(h, H.marksOf(h, slipped), today), open = H.openMilestones(h, info, []);
+  assert.equal(info.runs.length, 2);
+  assert.deepEqual(open.filter((o) => !o.current).map((o) => o.days), H.openMilestones(h, H.quitInfo(h, new Map(), today), []).map((o) => o.days).filter((days) => days <= 35));
+  assert.ok(open.some((o) => !o.current && o.days === 30));
+  const paid = open.map((o) => ({ sourceType: 'quest', sourceId: o.id })); assert.equal(new Set(open.map((o) => o.id)).size, open.length);
+  assert.deepEqual(H.openMilestones(h, info, paid), []);
+  // Claimed before the slip: still claimed after it.
+  const early = H.openMilestones(h, H.quitInfo(h, new Map(), today), []).map((o) => ({ sourceType: 'quest', sourceId: o.id }));
+  assert.ok(H.openMilestones(h, info, early).every((o) => o.current));
+});
 console.log(`\n${n} checks passed`);
 await server.close();

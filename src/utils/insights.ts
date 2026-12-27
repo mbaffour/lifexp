@@ -4,9 +4,10 @@
  */
 import { differenceInCalendarDays, getDay, parseISO } from 'date-fns';
 import type { DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
-import { FIRST_DAY, addDaysToKey, dateKey, prettyTime, todayKey } from './dates';
-import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart } from './habits';
-import { unitFor } from './format';
+import { FIRST_DAY, addDaysToKey, dateKey, prettyClock, prettyTime, todayKey } from './dates';
+import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, weekStartOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart } from './habits';
+import { num, unitFor } from './format';
+import { CURRENCIES, money } from './region';
 
 /**
  * How the logs of one day become one number.
@@ -50,10 +51,25 @@ export interface InsightData {
   settings?: { weekStartsOn?: WeekStart };
 }
 
-const WEIGHT_UNIT = /^(lbs?|kgs?|st|stone)$/i;
+export const WEIGHT_UNIT = /^(lbs?|kgs?|st|stone)$/i;
 const READING_UNIT = /^(\/.*|%|bpm|mmhg|°.*|cm|in|inches)$/i;
 /** Units you enter as an amount. "+1" means nothing for these. */
 const AMOUNT_UNIT = /^(m?g|ml|l|oz|\$|dollars?|minutes?|mins?|hours?|h|km|miles?|steps?|words?|pages?|k?cal(ories)?)$/i;
+
+/** A unit that is an amount of money, such as EUR. */
+const isMoney = (unit: string) => CURRENCIES.includes(unit) || /^[$€£¥₹₩]$/.test(unit);
+
+/**
+ * The first name of a built-in metric, and the one it is shown by. The record keeps the first one, so
+ * awards, imports and devices on an older version still find it.
+ */
+const FIRST_NAME = 'Poop frequency', SHOWN_NAME = 'Poops';
+export const shownName = (name: string) => (name === FIRST_NAME ? SHOWN_NAME : name);
+/** Two names for the same thing compare as equal: "Poops" and "Poop frequency", whatever the capitals. */
+export const nameKey = (name: string) => { const key = name.trim().toLowerCase(); return key === FIRST_NAME.toLowerCase() ? SHOWN_NAME.toLowerCase() : key; };
+/** Metrics as the person reads them. Someone who made their own "Poops" beside the built-in one keeps both names. */
+export const shownNames = <T extends { name: string }>(metrics: T[]): T[] =>
+  metrics.some((metric) => metric.name.toLowerCase() === SHOWN_NAME.toLowerCase()) ? metrics : metrics.map((metric) => (metric.name === FIRST_NAME ? { ...metric, name: SHOWN_NAME } : metric));
 
 export const isStool = (name: string) => /\b(poops?|stools?|bowels?)\b/i.test(name);
 
@@ -64,7 +80,7 @@ export function wayOf(metric: MetricDefinition): Way {
 
 /** Can one tap log it? Only for things you count one at a time. */
 export const isTap = (metric: MetricDefinition) =>
-  metric.quickLogEnabled && !metric.archived && metric.type === 'number' && wayOf(metric) === 'event' && !AMOUNT_UNIT.test(metric.unit);
+  metric.quickLogEnabled && !metric.archived && metric.type === 'number' && wayOf(metric) === 'event' && !AMOUNT_UNIT.test(metric.unit) && !isMoney(metric.unit);
 
 /** A log as a number. Text counts as one, "7:30" as 7.5, and what cannot be read is left out. */
 export function valueOf(log: MetricLog, metric?: MetricDefinition): number | null {
@@ -161,14 +177,27 @@ export const fullDays = (subject: Subject, days: DayPoint[], today = todayKey())
   return subject.way === 'event' && past.length ? past : days;
 };
 
-const round = (value: number, digits = 1) => value.toLocaleString(undefined, { maximumFractionDigits: digits });
-/** "1.4 times", "7/10", "181.6 lbs". */
-export function amount(value: number, unit: string) {
-  return unit.startsWith('/') || unit === '%' ? `${round(value)}${unit}` : `${round(value)} ${unitFor(value, unit)}`.trim();
+const round = num;
+/** "7/10", "181.6 lbs", "$12.50", and a plain "2" for what is only counted in times. */
+export function amount(value: number, unit: string, digits = 1) {
+  if (CURRENCIES.includes(unit)) return money(value, unit);
+  if (/^times?$/i.test(unit)) return round(value, digits);
+  return unit.startsWith('/') || unit === '%' ? `${round(value, digits)}${unit}` : `${round(value, digits)} ${unitFor(value, unit)}`.trim();
 }
 export function ago(date: string, today = todayKey()) {
   const days = differenceInCalendarDays(parseISO(today), parseISO(date));
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`;
+}
+
+/** One entry in words: "Pasta with cream", "Yes", "7:30 AM", "2 cups". Text is always shown as it was written. */
+export function showValue(log: MetricLog, metric?: MetricDefinition) {
+  if (typeof log.value === 'boolean') return log.value ? 'Yes' : 'No';
+  if (Array.isArray(log.value)) return log.value.join(', ');
+  if (metric?.type === 'text' || metric?.type === 'select') return String(log.value);
+  if (typeof log.value === 'string' && /^\d{1,2}:\d{2}$/.test(log.value)) return prettyClock(log.value);
+  const value = valueOf(log, metric);
+  // An entry shows what was typed, 92.35 and not 92.4.
+  return value === null ? String(log.value) : amount(value, metric?.unit ?? '', 2);
 }
 
 /** Change per week from a straight line through the readings. Needs two weeks and six readings. */
@@ -194,12 +223,12 @@ export function byHour(logs: MetricLog[]) {
   return hours;
 }
 
-const PARTS = [{ name: 'Night', from: 0, to: 6, words: 'midnight and 6 AM' }, { name: 'Morning', from: 6, to: 12, words: '6 AM and noon' }, { name: 'Afternoon', from: 12, to: 18, words: 'noon and 6 PM' }, { name: 'Evening', from: 18, to: 24, words: '6 PM and midnight' }];
+const PARTS = [{ name: 'Night', from: 0, to: 6, words: () => `midnight and ${prettyClock('6:00')}` }, { name: 'Morning', from: 6, to: 12, words: () => `${prettyClock('6:00')} and noon` }, { name: 'Afternoon', from: 12, to: 18, words: () => `noon and ${prettyClock('18:00')}` }, { name: 'Evening', from: 18, to: 24, words: () => `${prettyClock('18:00')} and midnight` }];
 export function usualTime(logs: MetricLog[]) {
   const hours = byHour(logs), total = hours.reduce((sum, n) => sum + n, 0);
   if (total < 5) return undefined;
   const best = PARTS.map((part) => ({ ...part, share: hours.slice(part.from, part.to).reduce((sum, n) => sum + n, 0) / total })).sort((a, b) => b.share - a.share)[0];
-  return best.share >= 0.4 ? { name: best.name, note: `${Math.round(best.share * 100)}% are between ${best.words}` } : { name: 'Any time', note: 'Spread through the day' };
+  return best.share >= 0.4 ? { name: best.name, note: `${Math.round(best.share * 100)}% are between ${best.words().replace(/:00 /g, ' ')}` } : { name: 'Any time', note: 'Spread through the day' };
 }
 
 /** The most days between one log and the next. */
@@ -264,7 +293,7 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
       { label: 'Strength', value: `${strength}%`, note: 'A miss only dips it' },
       ...(rate ? [{ label: 'Done', value: `${rate.pct}%`, note: before && before.asked >= 3 ? `${before.pct}% in the period before` : `${rate.done} of ${rate.asked}` }] : []),
       { label: 'Streak', value: streakLabel(streak), note: streak.current && streak.current === streak.best ? 'Your best yet' : `Best ${streak.best}` },
-      { label: 'Times done', value: total.toLocaleString(), note: 'These never go away' },
+      { label: 'Times done', value: num(total), note: 'These never go away' },
     ];
   }
   if (!days.length) return [];
@@ -280,7 +309,7 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
       { label: 'Days since', value: String(quit.days), note: quit.next ? `Next: ${milestoneName(quit.next)}` : 'Past every milestone' },
       { label: 'Best run', value: `${quit.best} ${unitFor(quit.best, 'days')}`, note: quit.days && quit.days === quit.best ? 'This one' : undefined },
       { label: 'Slips', value: String(slips), note: before === undefined ? 'In this range' : `${Math.round(before * earlier.length)} in the period before` },
-      ...(quit.saved ? [{ label: 'Saved', value: quit.saved.toLocaleString(undefined, { maximumFractionDigits: 2 }), note: `Over ${quit.clean} days without` }] : []),
+      ...(quit.saved ? [{ label: 'Saved', value: money(quit.saved), note: `Over ${quit.clean} days without` }] : []),
       ...(time ? [{ label: 'Hardest time', value: time.name, note: time.note }] : []),
     ];
   }
@@ -368,6 +397,6 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
 export function forChart(days: DayPoint[]): { points: DayPoint[]; weekly: boolean } {
   if (days.length <= 100) return { points: days, weekly: false };
   const weeks = new Map<string, number[]>();
-  days.forEach((day) => { const key = addDaysToKey(day.date, -getDay(parseISO(day.date))); weeks.set(key, [...(weeks.get(key) ?? []), day.value]); });
+  days.forEach((day) => { const key = weekStartOf(day.date); weeks.set(key, [...(weeks.get(key) ?? []), day.value]); });
   return { points: [...weeks].map(([date, values]) => ({ date, value: mean(values) })), weekly: true };
 }
