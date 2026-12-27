@@ -1,9 +1,9 @@
-import { Annoyed, Battery, BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, Frown, Laugh, Meh, Smile, type LucideIcon } from 'lucide-react';
+import { Annoyed, Frown, Laugh, Meh, Smile, type LucideIcon } from 'lucide-react';
 
 interface Scale { words: [string, string, string, string, string]; faces?: LucideIcon[] }
 const SCALES: [RegExp, Scale][] = [
   [/\b(mood|happy|happiness|feeling|day)\b/i, { words: ['Awful', 'Bad', 'Okay', 'Good', 'Great'], faces: [Frown, Annoyed, Meh, Smile, Laugh] }],
-  [/\b(energy|alertness|awake)\b/i, { words: ['Drained', 'Low', 'Okay', 'Good', 'Full'], faces: [BatteryWarning, BatteryLow, Battery, BatteryMedium, BatteryFull] }],
+  [/\b(energy|alertness|awake)\b/i, { words: ['Drained', 'Low', 'Okay', 'Good', 'Full'] }],
   [/\b(stress|anxiety|anxious|worry|tension|anger)\b/i, { words: ['Calm', 'A little', 'Some', 'High', 'Extreme'] }],
   [/\b(pain|ache|aches|headaches?|migraines?|cramps?|bloating|nausea|reflux|heartburn|itch(ing)?|fatigue|tired(ness)?|symptoms?|soreness|cough|gas)\b/i, { words: ['Barely', 'Mild', 'Medium', 'Strong', 'Severe'] }],
   [/\b(quality|sleep|focus|rating|motivation|confidence|meal|food|diet)\b/i, { words: ['Awful', 'Poor', 'Okay', 'Good', 'Great'] }],
