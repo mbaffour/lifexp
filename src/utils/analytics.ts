@@ -69,6 +69,7 @@ export function weekMinutes(entries: TimeEntry[], starts = weekStarts(), today =
 
 export function compareThisWeekLastWeek(entries: TimeEntry[], starts = weekStarts(), today = todayKey()) {
   const { now, before } = weekMinutes(entries, starts, today);
+  if (!now && !before && entries.length) return 'No time tracked yet this week, and none at this point last week.';
   if (!now && !before) return 'Track a few sessions and this week is compared with the last one here.';
   if (!before) return `You tracked ${spell(now)} this week. There is nothing at this point last week to compare it with.`;
   const change = Math.round(((now - before) / before) * 100);

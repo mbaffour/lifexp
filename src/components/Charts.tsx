@@ -66,6 +66,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
     setAt(Number.isInteger(index) && placed[index] ? index : null);
   };
   if (sum && !total) return <div className="empty-state">Nothing to draw yet. It fills in as you log.</div>;
+  const away = beyond && goal !== undefined ? <p className="chart-goal">{beyond === 'below' ? <ArrowDown size={13} /> : <ArrowUp size={13} />} {goalName} {num(goal)}, {num(Math.abs(latest.value - goal))} away</p> : null;
   const mark = { fontSize: 12, fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke' } as const;
   const active = { r: 5, fill: color, stroke: 'var(--surface)', strokeWidth: 2 };
   // A stretch of one reading has no line, so it always gets a dot.
@@ -78,7 +79,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   return (
     <div className="time-chart">
       <Readout {...(picked ? { label: long(picked.date), value: picked.value === undefined ? 'Not logged' : withUnit(picked.value, unit) } : resting)} />
-      <div className="chart-box">
+      {beyond === 'above' ? away : null}
       <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={placed} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onMouseMove={pick} onMouseLeave={() => setAt(null)} onTouchMove={pick} onTouchStart={pick}>
           <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -97,8 +98,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
             : <Area key={key} dataKey={key} type="linear" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.1} dot={dot} activeDot={active} isAnimationActive={!calm()} animationDuration={600} animationEasing="ease-out" />))}
         </ComposedChart>
       </ResponsiveContainer>
-      {beyond && goal !== undefined ? <p className={`chart-goal ${beyond}`}>{beyond === 'below' ? <ArrowDown size={13} /> : <ArrowUp size={13} />} {goalName} {num(goal)}, {num(Math.abs((beyond === 'below' ? latest.value - goal : goal - latest.value)))} away</p> : null}
-      </div>
+      {beyond === 'below' ? away : null}
       <table className="sr-only"><tbody>{data.map((point, index) => <tr key={`${point.date}-${index}`}><td>{long(point.date)}</td><td>{withUnit(point.value, unit)}</td></tr>)}</tbody></table>
     </div>
   );
