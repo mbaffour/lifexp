@@ -40,6 +40,7 @@ export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }:
       }
       const result = await logHabit(habit, { date, count: many ? 1 : undefined });
       if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
+      else toast(`${habit.name}: ${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.`, 'logged');
     } finally {
       window.setTimeout(() => setMine((known) => (known && known.count === next ? null : known)), 500);
     }

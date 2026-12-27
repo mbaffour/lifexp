@@ -8,6 +8,7 @@ import { changeWeightUnit } from '../utils/actions';
 import { plural } from '../utils/format';
 import { CURRENCIES, currencyName, currencySign, myCurrency } from '../utils/region';
 import { install, isApple, isInstalled, useInstallOffer } from '../utils/install';
+import { badgeOn, canBadge, setBadge } from '../utils/badge';
 import { prettyClock } from '../utils/dates';
 import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
@@ -27,7 +28,7 @@ const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48
 
 export function Settings() {
   const data = useLifeData();
-  const toast = useToast(), offer = useInstallOffer(), [editing, setEditing] = useState<Category | 'new' | null>(null);
+  const toast = useToast(), offer = useInstallOffer(), [editing, setEditing] = useState<Category | 'new' | null>(null), [badge, setBadged] = useState(badgeOn);
   const { hash } = useLocation(), loaded = Boolean(data?.profile);
   useEffect(() => { if (loaded && hash === '#sync') document.getElementById('sync')?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
   if (!data?.settings || !data.profile) return null;
@@ -85,6 +86,7 @@ export function Settings() {
           <Toggle label="XP, levels and quests" hint="Turn off to track without points." checked={data.settings.xpEnabled} onChange={(value) => updateSetting('xpEnabled', value)} />
           <Toggle label="Sounds" hint="A short chime for level-ups, awards and quests." checked={data.settings.soundEnabled} onChange={(value) => updateSetting('soundEnabled', value)} />
           <Toggle label="Celebration sparks" hint="A small burst on level-ups and awards." checked={data.settings.confettiEnabled} onChange={(value) => updateSetting('confettiEnabled', value)} />
+          {canBadge() ? <Toggle label="Number on the app icon" hint="What is left today, once LifeXP is on your home screen. For this device only." checked={badge} onChange={async (value) => { if (!(await setBadge(value))) toast('Allow notifications for LifeXP first, in your device settings.', 'warning'); setBadged(badgeOn()); }} /> : null}
           <Toggle label="Backup reminder" hint="A note on Today when your last backup is over two weeks old." checked={data.settings.backupReminderEnabled} onChange={(value) => updateSetting('backupReminderEnabled', value)} />
         </div>
       </section>

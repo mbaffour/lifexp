@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Archive, BarChart3, Bell, Flame, Palmtree, Pause, Pencil, Play, Plus, Search, SkipForward, Trash2, Undo2 } from 'lucide-react';
+import { Archive, ArrowUpDown, BarChart3, Bell, Flame, Palmtree, Pause, Pencil, Play, Plus, Search, SkipForward, Trash2, Undo2 } from 'lucide-react';
 import { db } from '../db/lifexpDb';
 import { useHeld } from '../hooks/useHeld';
 import { useLifeData } from '../hooks/useLifeData';
+import { ArrangeSheet } from '../components/ArrangeSheet';
 import { AmountSheet, HabitCheck } from '../components/HabitCheck';
 import { Count } from '../components/Count';
 import { Glide } from '../components/Glide';
@@ -16,7 +17,7 @@ import { RowMenu } from '../components/RowMenu';
 import { TimeOff } from '../components/TimeOff';
 import { useToast } from '../components/Toast';
 import type { Habit, HabitStatus } from '../types';
-import { allMarks, contextOf, doneInWeek, isDue, isQuit, marksOf, perWeek, rateOf, scheduleLabel, streakLabel, streakOf, strengthOf } from '../utils/habits';
+import { allMarks, contextOf, doneInWeek, groupNames, isDue, isQuit, marksOf, perWeek, rateOf, scheduleLabel, streakLabel, streakOf, strengthOf } from '../utils/habits';
 import { plural, targetLabel } from '../utils/format';
 import { clearHabitDay, logHabit } from '../utils/actions';
 import { lastNDays, longDay, todayKey } from '../utils/dates';
@@ -31,6 +32,7 @@ export function Habits() {
   const [form, setForm] = useState<Habit | 'new' | null>(null);
   const [amount, setAmount] = useState<Habit | null>(null);
   const [remind, setRemind] = useState<Habit | null>(null);
+  const [arrange, setArrange] = useState(false);
   const [away, setAway] = useState(false);
   if (!data?.settings) return null;
 
@@ -86,7 +88,7 @@ export function Habits() {
         <button className="btn primary" onClick={() => setForm(form === 'new' ? null : 'new')} aria-expanded={form === 'new'}><Plus size={16} /> New habit</button>
       </section>
 
-      {form ? <HabitForm key={form === 'new' ? 'new' : form.id} habit={form === 'new' ? undefined : form} categories={data.categories} taken={new Set(kept.map((habit) => habit.name.toLowerCase()))} monday={data.settings.weekStartsOn === 'monday'} onClose={() => setForm(null)} /> : null}
+      {form ? <HabitForm key={form === 'new' ? 'new' : form.id} habit={form === 'new' ? undefined : form} categories={data.categories} taken={new Set(kept.map((habit) => habit.name.toLowerCase()))} groups={groupNames(kept)} monday={data.settings.weekStartsOn === 'monday'} onClose={() => setForm(null)} /> : null}
 
       {quits.length ? (
         <section className="card">
@@ -100,6 +102,7 @@ export function Habits() {
           <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search habits" aria-label="Search habits" /></label>
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="all">All categories</option>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select>
           <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort"><option value="due">To do first</option><option value="name">Name</option><option value="strength">Strength</option><option value="completion">Done in 30 days</option><option value="category">Category</option></select>
+          {active.length > 1 ? <button className="btn small" onClick={() => setArrange(true)}><ArrowUpDown size={15} /> Order</button> : null}
           <button className="btn small" onClick={() => setAway(true)}><Palmtree size={15} /> Time off</button>
         </div>
         <HeldRows still={`${query}|${category}|${sort}`} rows={rows}>
@@ -161,6 +164,7 @@ export function Habits() {
       ) : null}
       {amount ? <AmountSheet habit={amount} count={own(amount).get(today)?.count ?? 0} onClose={() => setAmount(null)} /> : null}
       {remind ? <ReminderSheet id={remind.id} name={remind.name} path="/app/habits" frequency={remind.frequency} time={remind.remindAt} onSave={(remindAt) => db.habits.update(remind.id, { remindAt })} onClose={() => setRemind(null)} /> : null}
+      {arrange ? <ArrangeSheet habits={active.filter((habit) => !isQuit(habit))} onClose={() => setArrange(false)} /> : null}
       {away ? <TimeOff onClose={() => setAway(false)} /> : null}
     </main>
   );

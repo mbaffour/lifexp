@@ -136,7 +136,7 @@ export function LifeMetrics() {
 
       <h2 className="sr-only">Your metrics</h2>
       {arranging ? (
-        <section className="card"><Glide className="list arrange">
+        <section className="card"><Glide className="list metric-order">
           {cards.map((subject, i) => { const metric = byId.get(subject.id)!; return (
             <li key={subject.id} className="row">
               <span className="row-icon" style={{ color: subject.color }}><Icon name={subject.icon} size={18} /></span>
