@@ -6,7 +6,7 @@ import { useOnce } from '../hooks/useOnce';
 import { useSheet } from '../hooks/useSheet';
 import { useTags } from '../hooks/useTags';
 import { dayMonth, dayOf, isRealDay, momentOn, todayKey } from '../utils/dates';
-import { STOOL_TYPES, amount, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
+import { STOOL_TYPES, amount, isFood, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
 import { num, readNumber, unitFor } from '../utils/format';
 import { tagsOf } from '../utils/tags';
 import { convertWeight, isWeightUnit, weightUnitOf } from '../utils/units';
@@ -60,8 +60,11 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
   const submit = (event: FormEvent) => { event.preventDefault(); void once(save); };
   const save = async () => {
     const text = metric.type === 'text' || metric.type === 'time';
-    const parsed = metric.type === 'boolean' ? value === 'yes' : text ? value.trim() : readNumber(value);
-    if (value.trim() === '' || (typeof parsed === 'number' && !Number.isFinite(parsed))) return setError(picks ? 'Pick one first.' : text ? 'Write something first.' : 'Enter a number first.');
+    const typed = metric.type === 'boolean' ? value === 'yes' : text ? value.trim() : readNumber(value);
+    const own = tags.all();
+    // Tags alone say what it was, such as only “dairy” for a meal.
+    const parsed = typed === '' && metric.type === 'text' ? own.join(', ') : typed;
+    if ((value.trim() === '' && !parsed) || (typeof parsed === 'number' && !Number.isFinite(parsed))) return setError(picks ? 'Pick one first.' : text ? 'Write something first.' : 'Enter a number first.');
     const when = at === opened && !log && !date ? new Date() : new Date(at || opened);
     if (!isRealDay(dayOf(when))) return setError('Check the date.');
     if (when.getTime() > Date.now() + 60000) return setError('That is in the future. Pick now or earlier.');
@@ -72,7 +75,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
     }
     const converted = pounds && unit !== weightUnitOf(metric.unit);
     if (converted) await changeWeightUnit(unit);
-    const draft = { value: parsed, note: note.trim(), at: at === opened && log ? new Date(log.timestamp) : when, tags: type ? [`type:${type}`] : [], own: tags.all() };
+    const draft = { value: parsed, note: note.trim(), at: at === opened && log ? new Date(log.timestamp) : when, tags: type ? [`type:${type}`] : [], own };
     if (log) {
       await editMetricLog(log, draft);
       toast(converted ? `${metric.name} updated. Everything is in ${unit} now.` : `${metric.name} updated.`);
@@ -104,7 +107,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
             {['yes', 'no'].map((option) => <button type="button" key={option} aria-pressed={value === option} onClick={() => setValue(option)}>{option === 'yes' ? 'Yes' : 'No'}</button>)}
           </div>
         ) : metric.type === 'text' || metric.type === 'time' ? (
-          <label>{metric.type === 'time' ? 'Time' : 'What happened'}<input data-focus type={metric.type === 'time' ? 'time' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+          <label>{metric.type === 'time' ? 'Time' : isFood(metric.name) ? 'What did you have?' : 'What happened?'}<input data-focus type={metric.type === 'time' ? 'time' : 'text'} value={value} onChange={(e) => enter(e.target.value)} /></label>
         ) : (
           <div className="stepper">
             <button type="button" aria-label="Less" onClick={() => nudge(-1)}><Minus size={20} /></button>

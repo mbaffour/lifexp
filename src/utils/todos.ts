@@ -211,6 +211,14 @@ export const forDay = (due: string, today: string, time?: string) => `${dayWord(
 export const plainCategory = (categories: Category[], title = '', like: { title: string; categoryId: string }[] = []) =>
   (title && like.find((item) => item.title.toLowerCase() === title.trim().toLowerCase())?.categoryId) || categoryIn(categories, 'Admin')?.id || '';
 
+/** The colour of a block: its category's, and without one a colour of its own that every block of that name shares. */
+const OWN = ['#6d5dfc', '#0ea5e9', '#f97316', '#ec4899', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#64748b'];
+export function blockColor(block: { title: string; categoryId: string }, categories: Category[]) {
+  const kind = categories.find((item) => item.id === block.categoryId);
+  if (kind && kind.id !== plainCategory(categories)) return kind.color;
+  return OWN[[...block.title.trim().toLowerCase()].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, 7) % OWN.length];
+}
+
 /** "Today", "Tomorrow", "Friday", "Jan 4". */
 export function dayWord(day: string, today: string) {
   if (day === today) return 'Today';

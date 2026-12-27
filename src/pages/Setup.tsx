@@ -15,7 +15,7 @@ import { shownName } from '../utils/insights';
 import { currencySign, settingsFor } from '../utils/region';
 import { UnitPick } from '../components/UnitPick';
 
-const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', 'Stress', 'Water intake', 'Caffeine', 'Screen time', 'Money spent'];
+const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', 'Stress', 'Water intake', 'Food', 'Bloating', 'Caffeine', 'Screen time', 'Money spent'];
 
 export function Setup() {
   const toast = useToast();

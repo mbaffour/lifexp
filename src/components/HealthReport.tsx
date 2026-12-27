@@ -12,11 +12,12 @@ const isWords = (metric?: MetricDefinition) => ['text', 'select', 'multi-select'
 /** Up to this many days get a row each. A longer stretch gets a row for each week, so it stays a summary. */
 const DAY_ROWS = 31, WIDTH = 7;
 
-interface Column { subject: Subject; metric?: MetricDefinition; words: boolean }
+interface Column { subject: Subject; metric?: MetricDefinition; words: boolean; tags?: boolean }
 
 /** What one day or week says about one thing. Empty when nobody wrote anything down, which is not the same as none. */
-function cell({ subject, metric, words }: Column, dates: string[]) {
+function cell({ subject, metric, words, tags }: Column, dates: string[]) {
   const inside = new Set(dates), logs = subject.logs.filter((log) => inside.has(log.date)), weekly = dates.length > 1;
+  if (tags) return tagUse(logs).map((tag) => (weekly && tag.count > 1 ? `${tag.name} (${tag.count})` : tag.name)).join(', ');
   if (words) return weekly && logs.length > 2 ? `${logs.length} entries, listed below` : logs.map((log) => showValue(log, metric)).join('; ');
   const days = subject.days.filter((day) => inside.has(day.date));
   if (!days.length) return '';
@@ -102,6 +103,9 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
   const began = columns.reduce((first, { subject }) => (subject.logs[0]?.date < first ? subject.logs[0].date : first), todayKey());
   const from = began > start ? began : start, dates = lastNDays(range).filter((day) => day >= from);
   const logged = new Set(columns.flatMap(({ subject }) => subject.logs.filter((log) => log.date >= from).map((log) => log.date))).size;
+  const tagged = columns.flatMap(({ subject }) => subject.logs).filter((log) => log.date >= from && tagsOf(log).length);
+  // Tags are often the point, such as what was eaten, so they stand beside the numbers.
+  const table: Column[] = tagged.length ? [...columns, { subject: { id: 'tags', name: 'Tags', unit: '', logs: tagged, days: [] } as unknown as Subject, words: true, tags: true }] : columns;
   const strips = columns.filter((column) => !column.words && !['boolean', 'time'].includes(column.metric?.type ?? ''));
 
   return (
@@ -128,7 +132,7 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
             {strips.length ? <div className="health-strips">{strips.slice(0, 6).map(({ subject }) => <Strip key={subject.id} subject={subject} dates={dates} />)}</div> : null}
             <h2>{dates.length > DAY_ROWS ? 'Week by week' : 'Day by day'}</h2>
             <p className="health-key">{dates.length > DAY_ROWS ? 'What was counted is a total for the week. What was measured is an average.' : 'An empty box means nothing was written down, not that there was none.'}</p>
-            <Overview columns={columns} dates={dates} />
+            <Overview columns={table} dates={dates} />
           </>
         )}
         {columns.length ? <div className="health-details">
@@ -148,7 +152,7 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
               {tags.length ? <><h3>Tags</h3><table className="health-stats"><tbody>{tags.map((tag) => <tr key={tag.key}><th scope="row">{tag.name}</th><td>{tag.count}</td><td>on {plural(new Set(logs.filter((log) => hasTag(log, tag.name)).map((log) => log.date)).size, 'day')}</td></tr>)}</tbody></table></> : null}
               {entries && logs.length ? (
                 <><h3>Entries</h3><table className="health-entries"><thead><tr><th>Day</th><th>Time</th><th>{words ? 'What was written' : 'Value'}</th>{tags.length ? <th>Tags</th> : null}<th>Note</th></tr></thead><tbody>
-                  {logs.map((log) => { const type = subject.stool ? stoolType(log) : undefined; return <tr key={log.id}><td>{longDay(log.date)}</td><td>{log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp)}</td><td>{showValue(log, metric)}{type ? `, type ${type}` : ''}</td>{tags.length ? <td>{tagsOf(log).join(', ')}</td> : null}<td>{log.note}</td></tr>; })}
+                  {logs.map((log) => { const type = subject.stool ? stoolType(log) : undefined; return <tr key={log.id}><td className="when">{longDay(log.date)}</td><td className="when">{log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp)}</td><td>{showValue(log, metric)}{type ? `, type ${type}` : ''}</td>{tags.length ? <td data-name="Tags">{tagsOf(log).join(', ')}</td> : null}<td data-name="Note">{log.note}</td></tr>; })}
                 </tbody></table></>
               ) : null}
             </article>

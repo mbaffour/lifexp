@@ -1,4 +1,4 @@
-import type { Category, Habit, HabitFrequency } from '../types';
+import type { MetricDefinition, Category, Habit, HabitFrequency } from '../types';
 import { categoryIn } from '../utils/analytics';
 import { todayKey } from '../utils/dates';
 
@@ -37,3 +37,21 @@ export function makeHabit(idea: HabitIdea, categories: Category[]): Habit {
     status: 'active', kind: idea.kind ?? 'build', quitFrom: idea.kind === 'quit' ? todayKey() : undefined, createdAt: now, updatedAt: now,
   };
 }
+
+/** Everyday things people like to count, ready to add in one tap. */
+export const METRIC_IDEAS: [name: string, unit: string, icon: string, color: string, more?: Partial<MetricDefinition>][] = [
+  ['Food', '', 'UtensilsCrossed', '#65a30d', { type: 'text' }],
+  ['Bloating', '/10', 'CircleDot', '#c2410c', { type: 'scale' }],
+  ['Stomach pain', '/10', 'Zap', '#be123c', { type: 'scale' }],
+  ['Coffees', 'cups', 'Coffee', '#92400e'],
+  ['Pees', 'times', 'Toilet', '#ca8a04'],
+  ['Showers', 'showers', 'ShowerHead', '#0ea5e9'],
+  ['Teeth brushed', 'times', 'Sparkles', '#14b8a6'],
+  ['Headaches', 'times', 'Brain', '#e11d48'],
+  ['Naps', 'naps', 'BedDouble', '#6366f1'],
+  ['Alcohol', 'drinks', 'Wine', '#9f1239'],
+  ['Laundry', 'loads', 'WashingMachine', '#2563eb'],
+  ['Steps', 'steps', 'Footprints', '#16a34a', { logMode: 'dailySummary' }],
+];
+/** Icons to choose from for a metric. */
+export const METRIC_ICONS = ['Activity', 'UtensilsCrossed', 'Pizza', 'Salad', 'Coffee', 'Droplets', 'Wine', 'Pill', 'Thermometer', 'HeartPulse', 'Zap', 'Brain', 'Smile', 'BatteryCharging', 'Moon', 'BedDouble', 'Scale', 'Toilet', 'CircleDot', 'Footprints', 'Dumbbell', 'Bike', 'Sun', 'BookOpen', 'Music', 'Gamepad2', 'WalletCards', 'Heart'];

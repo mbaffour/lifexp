@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Bell, Check, ChevronLeft, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bell, Check, ChevronLeft, EyeOff, HeartPulse, Pencil, Plus, Trash2 } from 'lucide-react';
 import { TimeChart } from '../components/Charts';
 import { Icon } from '../components/Icon';
 import { LogButton } from '../components/LogTile';
@@ -17,6 +17,9 @@ import { ReminderSheet } from '../components/ReminderSheet';
 import { TagSheet } from '../components/TagPick';
 import { ShareButton } from '../components/Share';
 import { canShare, isPrivate } from '../share/ask';
+import { LookPick } from '../components/LookPick';
+import { TagEffects } from '../components/TagEffects';
+import { METRIC_ICONS } from '../data/ideas';
 import { YearGrid } from '../components/YearGrid';
 import { changeWeightUnit, clearHabitDay, deleteMetric, hideMetric, logHabit, sureToDelete } from '../utils/actions';
 import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, shortDay, todayKey, weekdayName } from '../utils/dates';
@@ -96,6 +99,7 @@ export function SubjectPage() {
         {metric ? <RowMenu items={[
           { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setSettings(true) },
           { label: 'Remind me', icon: <Bell size={16} />, onSelect: () => setRemind(true) },
+          ...(isPrivate(subject) ? [{ label: 'Page for a doctor', icon: <HeartPulse size={16} />, onSelect: () => navigate('/app/reports?span=health') }] : []),
           { label: 'Hide', icon: <EyeOff size={16} />, onSelect: () => void hide(metric) },
           { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onSelect: () => void remove(metric) },
         ]} /> : null}
@@ -134,7 +138,7 @@ export function SubjectPage() {
         <section className="card">
           <header className="card-head"><h2>What goes with it</h2></header>
           {own.length ? <ul className="patterns">{own.map((link) => <li key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: link.private || subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? subject.color })} /></li>)}</ul>
-            : <p className="note">{subject.weight ? 'Weight drifts slowly, so it would seem to go with almost anything. It is left out here.' : 'Nothing stands out yet. It takes about 3 weeks of logging this and something else, and tags count too.'}</p>}
+            : <p className="note">{subject.weight ? 'Weight drifts slowly, so it would seem to go with almost anything. It is left out here.' : 'Nothing stands out yet. It takes about 3 weeks of logging this and something else, and tags count too.'}{!subject.weight && tags.length ? ' To see how things look so far, tap a tag under Entries.' : ''}</p>}
           {own.length ? <p className="note">These happened together or a day apart. That does not mean one causes the other.</p> : null}
         </section>
       </div>
@@ -158,6 +162,7 @@ export function SubjectPage() {
         <section className="card">
           <header className="card-head"><h2>Entries</h2><span className="count">{listed.length}</span>{tag ? <button className="btn small push" onClick={() => setRenaming(tag)}><Pencil size={14} /> Edit tag</button> : null}</header>
           {tags.length ? <div className="ideas tags" role="group" aria-label="Show only entries tagged">{tags.map((item) => <button type="button" key={item.key} aria-pressed={tagKey(tag) === item.key} onClick={() => { setPicked(tagKey(tag) === item.key ? '' : item.name); setShown(12); }}>{item.name} <small>{num(item.count)}</small></button>)}</div> : null}
+          {tag ? <TagEffects subjects={subjects} tag={tag} /> : null}
           <ul className="list">
             {[...listed].reverse().slice(0, shown).map((log) => {
               const type = subject.stool ? stoolType(log) : undefined, more = beside(log, subject.stool);
@@ -310,7 +315,7 @@ type GoalKind = 'none' | 'reach' | 'limit';
 function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefinition; weight: boolean; measure: boolean; onClose: () => void }) {
   const toast = useToast(), once = useOnce();
   const limit = !weight && metric.targetMax !== undefined;
-  const [form, setForm] = useState({ name: metric.name, unit: metric.unit, goal: String(metric.targetMax ?? metric.targetMin ?? ''), kind: (limit ? 'limit' : metric.targetMin ? 'reach' : 'none') as GoalKind, today: metric.quickLogEnabled });
+  const [form, setForm] = useState({ name: metric.name, unit: metric.unit, icon: metric.icon, color: metric.color, goal: String(metric.targetMax ?? metric.targetMin ?? ''), kind: (limit ? 'limit' : metric.targetMin ? 'reach' : 'none') as GoalKind, today: metric.quickLogEnabled });
   const [unit, setUnit] = useState(weightUnitOf(metric.unit)), scales = weight && isWeightUnit(metric.unit);
   const switchUnit = (to: typeof unit) => { const goal = readNumber(form.goal); if (goal) setForm({ ...form, goal: String(Math.round(convertWeight(goal, unit, to) * 10) / 10) }); setUnit(to); };
   const fixed = ['scale', 'rating', 'boolean', 'text', 'time'].includes(metric.type);
@@ -323,7 +328,7 @@ function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefini
     // Converts every weight and the goal, then the goal as typed here is saved over it.
     if (scales && unit !== weightUnitOf(metric.unit)) await changeWeightUnit(unit);
     await db.metricDefinitions.update(metric.id, {
-      name: form.name.trim(), quickLogEnabled: form.today, updatedAt: new Date().toISOString(),
+      name: form.name.trim(), icon: form.icon, color: form.color, quickLogEnabled: form.today, updatedAt: new Date().toISOString(),
       ...(weight ? { targetMin: typed || undefined, targetMax: typed || undefined } : { ...(fixed ? {} : { unit: form.unit.trim() }), ...(measure ? {} : { targetMin: form.kind === 'reach' ? typed : undefined, targetMax: form.kind === 'limit' ? typed : undefined }) }),
     });
     toast('Saved.');
@@ -343,6 +348,7 @@ function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefini
           </>
         )}
         <label className="toggle span-3"><span><b>Show on Today</b><small>In Quick log, when it is one of the first in your order, or one you log most.</small></span><input type="checkbox" role="switch" checked={form.today} onChange={(e) => setForm({ ...form, today: e.target.checked })} /></label>
+        <details className="more-options span-3"><summary>Icon and colour</summary><div className="form-grid"><LookPick icons={METRIC_ICONS} icon={form.icon} color={form.color} onPick={(look) => setForm({ ...form, ...look })} /></div></details>
         <div className="form-actions span-3"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary">Save</button></div>
       </form>
     </section>

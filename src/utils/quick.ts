@@ -1,19 +1,19 @@
 import type { Habit, MetricDefinition } from '../types';
 import { plural, unitFor } from './format';
 import { isDue, isQuit, type HabitContext, type HabitDays } from './habits';
-import { isStool, isTap, nameKey } from './insights';
+import { isFood, isStool, isTap, nameKey } from './insights';
 import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
 import { num } from './format';
 
 export interface Place { to: string; label: string }
 /** Pages without a place in the menu. */
-export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Share a picture' }];
+export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Share a picture' }, { to: '/app/reports?span=health', label: 'Health log for a doctor' }];
 export type Quick = { id: string; title: string; hint: string; icon: string; color?: string } & (
   | { kind: 'habit'; habit: Habit; count?: number }
   | { kind: 'slip'; habit: Habit }
   | { kind: 'log'; metric: MetricDefinition; value: number | boolean | string }
   | { kind: 'track'; metric: MetricDefinition; value?: number | boolean | string }
-  | { kind: 'new'; draft: NewMetric; value: number }
+  | { kind: 'new'; draft: NewMetric; value?: number | string }
   | { kind: 'open'; metric: MetricDefinition }
   | { kind: 'todo'; todo: QuickTodo }
   | { kind: 'timer'; name: string }
@@ -22,7 +22,7 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'go'; to: string }
 );
 export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext }
-export interface NewMetric { name: string; type: 'number' | 'scale'; unit: string }
+export interface NewMetric { name: string; type: 'number' | 'scale' | 'text'; unit: string }
 
 /** What people type, and the word that is in the name. */
 const ALSO: Record<string, string> = { slept: 'sleep', drank: 'water', pooped: 'poop', poo: 'poop', weigh: 'weight', weighed: 'weight', weighing: 'weight', coffee: 'caffeine', coffees: 'caffeine', spent: 'money', spend: 'money', workout: 'exercise', gym: 'exercise', felt: 'mood', feeling: 'mood', report: 'review', reports: 'review', awards: 'progress', level: 'progress', coins: 'progress', rewards: 'progress', export: 'backup', photo: 'picture', image: 'picture', post: 'share', theme: 'settings', dark: 'settings' };
@@ -116,8 +116,10 @@ const FELT = /^(bloating|pain|headaches?|migraines?|cramps?|nausea|anxiety|stres
 /** First words that ask for something to be done, so what follows is no measurement. */
 const DO = /^(add|ask|bake|book|bring|buy|call|cancel|change|chapter|check|clean|collect|cook|do|draft|email|feed|find|finish|fix|get|give|go|grab|make|mail|meet|meeting|move|order|pack|pay|pick|plan|post|prepare|print|read|renew|rent|reply|return|review|room|save|see|sell|send|submit|take|talk|text|update|visit|wash|watch|win|write)$/i;
 /** "bloating 6" as something new to keep track of, unless it reads like a thing to do. */
-function newMetric(said: Said, typed: string): { draft: NewMetric; value: number; sure: boolean } | undefined {
+function newMetric(said: Said, typed: string): { draft: NewMetric; value?: number; sure: boolean } | undefined {
   const own = said.name.split(/\s+/);
+  // "bloating" or "food" alone: nothing else it could sensibly be.
+  if (said.value === undefined && (FELT.test(typed) || /^(food|meals?)$/i.test(typed))) return { draft: { name: typed[0].toUpperCase() + typed.slice(1), ...(FELT.test(typed) ? { type: 'scale' as const, unit: '/10' } : { type: 'text' as const, unit: '' }) }, sure: true };
   if (said.value === undefined || own.length > 3 || !/^\p{L}[\p{L}\s'-]{2,}$/u.test(said.name) || DO.test(own[0]) || /^(at|to|for|by|in|of|on|and|from|with|the|a)$/i.test(own[own.length - 1]) || (said.value >= 1900 && said.value < 2100 && !said.unit)) return undefined;
   const scale = !said.unit && Number.isInteger(said.value) && said.value >= 1 && said.value <= 10 && (FELT.test(said.name) || /\/\s*10$/.test(typed)), unit = said.unit ? unitNames[unitOf(said.unit)] ?? said.unit : 'times';
   return { draft: { name: said.name[0].toUpperCase() + said.name.slice(1), type: scale ? 'scale' : 'number', unit: scale ? '/10' : unit }, value: said.value, sure: scale || Boolean(said.unit) };
@@ -149,6 +151,8 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
     const words = metric.type === 'text' ? wordsFor(metric, typed) : '';
     if (words) add(5, { id: `t-${metric.id}`, title: metric.name, icon: metric.icon, color: metric.color, kind: 'log', metric, value: words, hint: `Log “${words}”` });
   });
+  const eaten = typed.match(/^(?:i )?(?:ate|eaten|eating)\s+(.+)$/i)?.[1].trim(), food = eaten ? data.metrics.filter((metric) => metric.type === 'text' && isFood(metric.name)).sort((a, b) => Number(a.archived) - Number(b.archived))[0] : undefined;
+  if (eaten) add(6, { id: 'ate', title: food?.name ?? 'Food', icon: food?.icon ?? 'UtensilsCrossed', color: food?.color, ...(food && !food.archived ? { kind: 'log' as const, metric: food, value: eaten, hint: `Log “${eaten}”` } : { ...(food ? { kind: 'track' as const, metric: food } : { kind: 'new' as const, draft: { name: 'Food', type: 'text' as const, unit: '' } }), value: eaten, hint: `Start tracking it and log “${eaten}”` }) });
   const known = found.length > 0;
 
   const verb = typed.match(/^(start|timer|track|focus)(?:\s+(.*))?$/i);
@@ -166,7 +170,7 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   const left = unreadDate(todo.title), when = whenWords(todo, todo.due ?? today, today).join(', ');
   const plan: Quick = { id: 'todo', kind: 'todo', todo, title: todo.title, icon: 'ListChecks', hint: `Add a to-do. ${when}${left ? `. “${left.words}” was not read as ${left.as}, so it stays in the name` : ''}` };
   const fresh = known || todo.due || todo.repeat || todo.priority || left ? undefined : newMetric({ name, value, unit }, typed);
-  const track: Quick[] = fresh ? [{ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}, ${show(fresh.value)}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : `in ${fresh.draft.unit}`}` }] : [];
+  const track: Quick[] = fresh ? [{ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}${fresh.value === undefined ? '' : `, ${show(fresh.value)}`}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : fresh.draft.type === 'text' ? 'in your own words' : `in ${fresh.draft.unit}`}` }] : [];
   // With a day in it, "food shopping tomorrow" is a plan before it is a meal.
   const planned = Boolean(todo.due || todo.repeat) && best[0]?.kind === 'log' && typeof best[0].value === 'string';
   return planned ? [plan, ...best] : fresh?.sure ? [...best, ...track, plan] : [...best, plan, ...track];

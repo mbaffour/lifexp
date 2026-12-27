@@ -124,6 +124,18 @@ test('this and later: the past, what is done and what was changed by hand stay',
   // Deleted from its first day, nothing is left but what was done.
   assert.deepEqual(seen(apply(before, B.changeFrom(before, head, undefined, 'now'))), ['06-16 A']);
 });
+test('a class can end with the term, and be on every other week', () => {
+  const head = B.startSeries(block('A', '2026-06-17', '09:00', '10:00'), [1, 3], '2026-06-17', { ends: '2026-07-13', every: 2 }), list = (rows) => seen(rows, '2026-09-01').map((text) => text.slice(0, 5));
+  assert.deepEqual(list([head]), ['06-17', '06-29', '07-01', '07-13']);
+  const at = (rows, on) => B.expandBlocks(rows, '2026-09-01').find((b) => b.on === on);
+  assert.equal(B.ruleFor([head], { ...head, on: '2026-07-15' }), undefined);
+  // Changed from one of its days on: it keeps its turn, its end can move, and what came before stays.
+  const later = apply([head], B.changeFrom([head], at([head], '2026-06-29'), { fields: fields('N'), days: [1, 3], turns: { ends: '2026-07-20', every: 2 } }, 'now'));
+  assert.deepEqual(seen(later, '2026-09-01'), ['06-17 A', '06-29 N', '07-01 N', '07-13 N', '07-15 N']);
+  const open = apply([head], B.changeFrom([head], at([head], '2026-06-29'), { fields: fields('N'), days: [1], turns: {} }, 'now'));
+  assert.deepEqual(seen(open, '2026-07-14'), ['06-17 A', '06-29 N', '07-06 N', '07-13 N']);
+  assert.match(B.ruleLabel(head.rule), /^Mon, Wed, every 2 weeks, until /);
+});
 test('a series that moves to another day, stops repeating, or was changed on two devices', () => {
   const head = B.startSeries(block('A', '2026-06-15', '09:00', '10:00'), [1], '2026-06-15'), rows = [head], second = B.expandBlocks(rows, '2026-07-05').find((b) => b.on === '2026-06-22');
   assert.deepEqual(B.shiftDays([1], '2026-06-22', '2026-06-23'), [2]); assert.deepEqual(B.shiftDays([1, 3], '2026-06-22', '2026-06-23'), [1, 3]);
