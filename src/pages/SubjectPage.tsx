@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Bell, Check, ChevronLeft, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import { TimeChart } from '../components/Charts';
 import { Icon } from '../components/Icon';
@@ -46,7 +46,7 @@ export function SubjectPage() {
   const [remind, setRemind] = useState(false);
   const [picked, setPicked] = useState(''), [renaming, setRenaming] = useState('');
   const [leaving, setLeaving] = useState(false);
-  const toast = useToast(), navigate = useNavigate();
+  const toast = useToast(), navigate = useNavigate(), ofHabit = useLocation().pathname.startsWith('/app/habits');
   const subjects = useMemo(() => (data?.settings ? subjectsOf(data) : []), [data]);
   const links = useMemo(() => patterns(subjects, todayKey(), 50), [subjects]);
   if (!data?.settings) return null;
@@ -58,8 +58,8 @@ export function SubjectPage() {
   if (!subject && leaving) return <main className="page" />;
   if (!subject) return (
     <main className="page"><section className="card"><div className="empty">
-      <p>{metric ? `${metric.name} is hidden. Its entries are still there.` : habit ? `${habit.name} is archived.` : 'This is no longer here.'}</p>
-      <div className="row-actions">{metric ? <button className="btn small" onClick={() => void hideMetric(metric, false)}>Show it again</button> : null}<Link className="btn small" to={habit ? '/app/habits' : '/app/metrics'}>{habit ? 'All habits' : 'All metrics'}</Link></div>
+      <p>{metric ? `${metric.name} is hidden. Its entries are still there.` : habit ? `${habit.name} is archived.` : `This ${ofHabit ? 'habit' : 'metric'} is no longer here. It may have been deleted, here or on another device.`}</p>
+      <div className="row-actions">{metric ? <button className="btn small" onClick={() => void hideMetric(metric, false)}>Show it again</button> : null}<Link className="btn small" to={ofHabit ? '/app/habits' : '/app/metrics'}>{ofHabit ? 'All habits' : 'All metrics'}</Link></div>
     </div></section></main>
   );
 
