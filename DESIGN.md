@@ -197,3 +197,9 @@ Checked by `node tools/test-share.mjs`.
 - Rendered in Blender by `tools/art/`. Transparent, no shadow, and readable in light and dark.
 - A spin plays once, on a new rank or level, and lands on the still image. With reduced motion, or if the frames cannot load, only the still shows.
 - The level number is live text over the crest, never part of the picture.
+
+## Today
+- What a person uses comes first: Quick log above the plan for people who log measures, and Start focus is the main button only for people who focus.
+- Habits stand in the person's own order, under their own groups if they made any. A tick never moves the row under the thumb.
+- Yesterday's open habits are one quiet line, asked once a day. Days of a "3 times a week" habit are never asked about.
+- Somebody who only quits something sees their days without it, not an empty list. "Good day" counts the day and is never required. A slip is written down without blame, and the best run stays.

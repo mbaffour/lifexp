@@ -79,7 +79,7 @@ export function Calendar() {
       rows: [...marks].flatMap(([id, days]) => {
         const habit = data.habits.find((item) => item.id === id), mark = days.get(selected);
         if (!habit || !mark) return [];
-        return [{ id, name: habit.name, value: isQuit(habit) ? plural(mark.slips, 'slip') : mark.skipped ? 'Skipped' : `${mark.count}${mark.done ? '' : ` of ${habit.targetCount}`} ${unitFor(mark.count, habit.unit)}` }];
+        return [{ id, name: habit.name, value: isQuit(habit) ? (mark.slips ? plural(mark.slips, 'slip') : 'Going well') : mark.skipped ? 'Skipped' : `${mark.count}${mark.done ? '' : ` of ${habit.targetCount}`} ${unitFor(mark.count, habit.unit)}` }];
       }),
     },
     ...dayPlans(data, selected),

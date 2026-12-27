@@ -93,7 +93,7 @@ export function Landing() {
 
       <section className="privacy-section">
         <h2>Nobody else sees it</h2>
-        <p>There is no server and no account. What you log is kept in your browser, on your device, and leaves only when you export it. That also means backups are up to you, so LifeXP reminds you.</p>
+        <p>There is no account. What you log is kept in your browser, on your device, and leaves only when you export it or turn on sync, which locks it before it is sent. That also means backups are up to you, so LifeXP reminds you.</p>
         <Link className="btn primary" to="/app">Get started <ArrowRight size={18} /></Link>
       </section>
 

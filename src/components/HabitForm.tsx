@@ -1,3 +1,4 @@
+import { groupNames } from '../utils/habits';
 import { useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { HABIT_IDEAS, QUIT_IDEAS, type HabitIdea } from '../data/ideas';
@@ -18,11 +19,11 @@ const BASE_XP = 20;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SCHEDULES: { type: HabitFrequency['type']; label: string }[] = [{ type: 'daily', label: 'Every day' }, { type: 'specificDays', label: 'Some days' }, { type: 'timesPerWeek', label: 'Times a week' }, { type: 'customInterval', label: 'Every few days' }];
 
-type Draft = Pick<Habit, 'name' | 'categoryId' | 'frequency' | 'targetCount' | 'unit' | 'difficulty' | 'xpReward' | 'icon' | 'color'> & { quit: boolean; quitFrom: string; cost: string };
+type Draft = Pick<Habit, 'name' | 'categoryId' | 'frequency' | 'targetCount' | 'unit' | 'difficulty' | 'xpReward' | 'icon' | 'color' | 'group'> & { quit: boolean; quitFrom: string; cost: string };
 const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { type: 'daily' }, targetCount: 1, unit: 'times', difficulty: 'easy', xpReward: BASE_XP, icon: 'Flame', color: '#f97316', quit: false, quitFrom: todayKey(), cost: '' });
 
 /** One form to add a habit or change one: what it is and how often come first, the rest is tucked away. */
-export function HabitForm({ habit, categories, taken, monday, onClose }: { habit?: Habit; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
+export function HabitForm({ habit, categories, taken, monday, groups = groupNames([]), onClose }: { habit?: Habit; groups?: string[]; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
   const toast = useToast(), once = useOnce();
   const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank()));
   const set = (change: Partial<Draft>) => setForm((now) => ({ ...now, ...change }));
@@ -43,7 +44,7 @@ export function HabitForm({ habit, categories, taken, monday, onClose }: { habit
     const record = {
       name, categoryId, unit: form.unit.trim() || 'times', targetCount: form.quit ? 1 : targetCount, frequency: form.quit ? { type: 'daily' as const } : frequency,
       difficulty: form.difficulty, xpReward: Math.max(0, Number(form.xpReward) || 0), icon: form.icon, color: form.color, updatedAt: now,
-      kind: form.quit ? 'quit' as const : 'build' as const, quitFrom: form.quit ? (form.quitFrom && form.quitFrom <= todayKey() ? form.quitFrom : todayKey()) : undefined, costPerDay: form.quit ? readNumber(form.cost) || undefined : undefined,
+      kind: form.quit ? 'quit' as const : 'build' as const, quitFrom: form.quit ? (form.quitFrom && form.quitFrom <= todayKey() ? form.quitFrom : todayKey()) : undefined, costPerDay: form.quit ? readNumber(form.cost) || undefined : undefined, group: form.quit ? undefined : form.group?.trim() || undefined,
     };
     if (habit) {
       await db.habits.update(habit.id, record);
@@ -108,6 +109,8 @@ export function HabitForm({ habit, categories, taken, monday, onClose }: { habit
                     <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="heroic">Heroic</option>
                   </select>
                 </label>
+                <label>Group on Today<input value={form.group ?? ''} maxLength={30} list="habit-groups" placeholder="None, or Morning" onChange={(e) => set({ group: e.target.value })} /></label>
+                <datalist id="habit-groups">{groups.map((name) => <option key={name} value={name} />)}</datalist>
                 <label>XP each day<input type="number" min="0" value={form.xpReward} onChange={(e) => set({ xpReward: Number(e.target.value) })} /></label>
               </>
             )}

@@ -51,7 +51,7 @@ function daysIn<T extends object>(dayOf: (row: T) => string | undefined) {
     return found.days;
   };
 }
-const habitDays = daysIn((c: HabitCompletion) => (c.skipped ? '' : c.date)), timeDays = daysIn((t: TimeEntry) => dateKey(t.startTime)), metricDays = daysIn((m: MetricLog) => m.date);
+const habitDays = daysIn((c: HabitCompletion) => (c.skipped && !c.clean ? '' : c.date)), timeDays = daysIn((t: TimeEntry) => dateKey(t.startTime)), metricDays = daysIn((m: MetricLog) => m.date);
 
 /** Days on which the person logged anything meaningful. */
 export function activityDates(input: ProgressInput) {

@@ -22,10 +22,13 @@ import { Glide } from '../components/Glide';
 import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries } from '../utils/analytics';
-import { allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
+import { byGroup, quitInfo, allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
 import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
 import { blockTimes, byDayOrder } from '../utils/blocks';
-import { dueOf } from '../utils/todos';
+import { spell, useFocus } from '../utils/timer';
+import { Yesterday } from '../components/Yesterday';
+import { HabitGroup } from '../components/HabitGroup';
+import { dueOf, sortTodos } from '../utils/todos';
 import { subjectsOf } from '../utils/insights';
 import { plural, unitFor } from '../utils/format';
 import { fill } from '../utils/motion';
@@ -37,7 +40,7 @@ export function Dashboard() {
   const data = useLifeData();
   const progress = useProgress(data);
   const toast = useToast();
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(false), focus = useFocus();
   if (!data?.settings?.setupComplete || !data.stats || !progress) return null;
 
   const today = todayKey();
@@ -49,7 +52,8 @@ export function Dashboard() {
   const orderedHabits = [...due.filter((habit) => !settled(habit)), ...due.filter(settled)], resting = building.filter((habit) => !due.includes(habit));
   const habitsDone = due.filter((habit) => markOf(habit)?.done).length, habitsSettled = due.filter(settled).length;
 
-  const todayTodos = data.todoItems.filter((todo) => dueOf(todo) === today && todo.status !== 'archived');
+  const groups = byGroup(due), grouped = groups.some(([name]) => name);
+  const todos = data.todoItems.filter((todo) => dueOf(todo) === today && todo.status !== 'archived'), sorted = sortTodos(todos, today, dateKey), todayTodos = [...sorted.today, ...todos.filter((todo) => !sorted.today.includes(todo))];
   const leftOver = data.todoItems.filter((todo) => dueOf(todo) && dueOf(todo) < today && (todo.status === 'open' || todo.status === 'inProgress'));
   const todayBlocks = data.timetableBlocks.filter((block) => block.date === today).sort(byDayOrder);
   const planItems = todayBlocks.length + todayTodos.length;
@@ -64,6 +68,12 @@ export function Dashboard() {
   const series = dailySeries(7, data.xpTransactions, doneDays(data.habits, data.habitCompletions), data.timeEntries, data.metricLogs);
   const tapMetrics = quickMetrics(data.metricDefinitions, data.metricLogs);
   const subjects = new Map(subjectsOf({ ...data, habits: [], metricDefinitions: tapMetrics }).map((subject) => [subject.id, subject]));
+  // What the person really uses comes first, and only somebody who focuses gets that as the main button.
+  const recent = addDaysToKey(today, -13), logDays = new Set(data.metricLogs.filter((log) => log.date > addDaysToKey(today, -7)).map((log) => log.date)).size;
+  const lately = data.timeEntries.filter((entry) => dateKey(entry.startTime) >= recent), focuses = !focus && lately.some((entry) => entry.timerMode === 'focus' || entry.timerMode === 'pomodoro');
+  const logFirst = tapMetrics.length > 0 && (!planItems || logDays >= 3);
+  const quits = breaking.map((habit) => ({ habit, info: quitInfo(habit, marks.get(habit.id)!) })).sort((a, b) => b.info.days - a.info.days), lead = totalItems || building.length ? undefined : quits[0];
+  const slippedToday = Boolean(lead && markOf(lead.habit)?.slips);
   const { streak, quests, perfect, weekly, level, flame } = progress;
   const questsDone = quests.filter((q) => q.done).length;
 
@@ -100,43 +110,64 @@ export function Dashboard() {
     );
   };
 
+  const quickLog = tapMetrics.length ? (
+    <section className="card">
+      <header className="card-head">
+        <h2>Quick log</h2>
+        <Link className="link" to="/app/metrics">All metrics <ChevronRight size={15} /></Link>
+      </header>
+      <div className="tap-grid">
+        {tapMetrics.map((metric) => <LogTile key={metric.id} metric={metric} subject={subjects.get(metric.id)!} />)}
+      </div>
+    </section>
+  ) : null;
+
   return (
     <main className="page today">
       <div className="today-grid">
         <Glide as="div" className="today-main">
           <TodayNudge data={data} activeDays={progress.active.size} />
           <section className="card day-card">
-            <ProgressRing value={dayPct} size={108} stroke={10} label={`${dayPct}% of today done`}>
-              <strong><Count value={dayPct} />%</strong>
-              <span>today</span>
-            </ProgressRing>
+            {lead ? (
+              <ProgressRing value={lead.info.next ? Math.round((lead.info.days / lead.info.next) * 100) : 100} size={108} stroke={10} label={`${plural(lead.info.days, 'day')} without ${lead.habit.name}`}>
+                <strong>{lead.info.days || (slippedToday ? 0 : 1)}</strong>
+                <span>{lead.info.days || slippedToday ? unitFor(lead.info.days, 'days') : 'day one'}</span>
+              </ProgressRing>
+            ) : (
+              <ProgressRing value={dayPct} size={108} stroke={10} label={`${dayPct}% of today done`}>
+                <strong><Count value={dayPct} />%</strong>
+                <span>today</span>
+              </ProgressRing>
+            )}
             <div className="day-copy">
-              <h2>{dayOff && doneItems >= totalItems ? 'A day off' : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
-              <p>{dayOff ? 'Nothing counts as missed today. Anything you log still counts.' : streakLine}</p>
+              <h2>{lead ? (slippedToday ? 'A new start tomorrow' : lead.info.days ? `Without ${lead.habit.name}` : `Day one without ${lead.habit.name}`) : dayOff && doneItems >= totalItems ? 'A day off' : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
+              <p>{dayOff ? 'Nothing counts as missed today. Anything you log still counts.' : lead && !streak.activeToday ? (slippedToday ? `Your best is still ${plural(lead.info.best, 'day')}. That stays.` : 'Tick “Good day” to count today.') : streakLine}</p>
               <div className="day-facts">
                 {progress.xpEnabled ? <span><b><Count value={xpToday} /></b> XP today</span> : null}
-                <span><b>{habitsDone}</b>/{due.length} habits</span>
-                <span><b>{Math.round((minutesToday / 60) * 10) / 10}</b> h tracked</span>
+                {building.length ? <span><b>{habitsDone}</b>/{due.length} habits</span> : null}
+                {minutesToday || lately.length ? <span><b>{spell(minutesToday)}</b> tracked</span> : null}
               </div>
             </div>
             <div className="day-actions">
-              <Link className="btn primary" to="/app/focus"><Brain size={16} /> Start focus</Link>
+              <Link className={`btn ${focuses ? 'primary' : ''}`} to="/app/focus"><Brain size={16} /> {focus ? 'Back to focus' : 'Start focus'}</Link>
               <Link className="btn" to="/app/time"><Timer size={16} /> Timer</Link>
             </div>
           </section>
 
-          <section className="card">
+          {building.length || !breaking.length ? <section className="card">
             <header className="card-head">
               <h2>Habits</h2>
               <span className="count">{habitsDone} of {due.length}</span>
               <Link className="link" to="/app/habits">Manage <ChevronRight size={15} /></Link>
             </header>
-            {orderedHabits.length ? <HabitRows habits={orderedHabits} limit={showAll ? undefined : 10} row={habitRow} /> : building.length ? <p className="note">{dayOff ? 'Day off, so nothing is due.' : 'Nothing due today.'}</p> : breaking.length ? null : (
+            <Yesterday habits={building} marks={marks} ctx={ctx} />
+            {grouped ? groups.map(([name, own]) => <HabitGroup key={name} name={name || 'Any time'} done={own.filter((habit) => markOf(habit)?.done).length} of={own.length}><HabitRows habits={[...own.filter((habit) => !settled(habit)), ...own.filter(settled)]} row={habitRow} /></HabitGroup>)
+              : orderedHabits.length ? <HabitRows habits={orderedHabits} limit={showAll ? undefined : 10} row={habitRow} /> : building.length ? <p className="note">{dayOff ? 'Day off, so nothing is due.' : 'Nothing due today.'}</p> : breaking.length ? null : (
               <Empty text="No habits yet. One small one is plenty." to="/app/habits" action="Add a habit" />
             )}
-            {!showAll && orderedHabits.length > 10 ? <button className="btn small" onClick={() => setShowAll(true)}>Show {orderedHabits.length - 10} more</button> : null}
+            {!grouped && !showAll && orderedHabits.length > 10 ? <button className="btn small" onClick={() => setShowAll(true)}>Show {orderedHabits.length - 10} more</button> : null}
             {resting.length ? <details className="resting"><summary>{resting.length} not due today</summary><ul className="list">{resting.map(habitRow)}</ul></details> : null}
-          </section>
+          </section> : null}
 
           {breaking.length ? (
             <section className="card">
@@ -145,10 +176,12 @@ export function Dashboard() {
             </section>
           ) : null}
 
+          {logFirst ? quickLog : null}
+
           <section className="card">
             <header className="card-head">
               <h2>Plan for today</h2>
-              <span className="count">{planDone} of {planItems}</span>
+              {planItems ? <span className="count">{planDone} of {planItems}</span> : null}
               <Link className="link" to="/app/planner">Planner <ChevronRight size={15} /></Link>
             </header>
             {leftOver.length ? <p className="left-over"><span>{plural(leftOver.length, 'to-do')} left over from earlier</span><button className="btn small" onClick={async () => { await moveTodos(leftOver, today); toast(`${plural(leftOver.length, 'to-do')} moved to today.`, 'info'); }}>Move to today</button></p> : null}
@@ -187,22 +220,12 @@ export function Dashboard() {
                   );
                 })}
               </Glide>
-            ) : (
+            ) : leftOver.length ? null : (
               <Empty text="No blocks or to-dos for today." to="/app/planner" action="Plan the day" />
             )}
           </section>
 
-          {tapMetrics.length ? (
-            <section className="card">
-              <header className="card-head">
-                <h2>Quick log</h2>
-                <Link className="link" to="/app/metrics">All metrics <ChevronRight size={15} /></Link>
-              </header>
-              <div className="tap-grid">
-                {tapMetrics.map((metric) => <LogTile key={metric.id} metric={metric} subject={subjects.get(metric.id)!} />)}
-              </div>
-            </section>
-          ) : null}
+          {logFirst ? null : quickLog}
 
           <section className="card">
             <header className="card-head"><h2>Note for today</h2><Link className="link" to={`/app/day/${addDaysToKey(today, -1)}`}>Yesterday <ChevronRight size={15} /></Link></header>
@@ -282,7 +305,7 @@ export function Dashboard() {
               <span className={`flame flame-${flame.id} ${streak.activeToday ? 'lit' : ''}`}><FlameMark stage={flame.index} /></span>
               <div>
                 <strong>{streak.current}</strong>
-                <span>day{streak.current === 1 ? '' : 's'} · {flame.name}</span>
+                <span>{streak.current ? `${unitFor(streak.current, 'days')} · ${flame.name}` : 'days. Log one thing to light it.'}</span>
               </div>
             </div>
             <div className="week-dots" role="list" aria-label="This week">

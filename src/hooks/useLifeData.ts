@@ -30,8 +30,8 @@ const emptyData = {
 
 /** By name, with "Custom" last. Their ids are random, so the order they are saved in means nothing. */
 const byName = (a: Category, b: Category) => Number(a.name === 'Custom') - Number(b.name === 'Custom') || a.name.localeCompare(b.name);
-/** The order they were added in, which in the setup is the order they were chosen in. */
-const byAge = (a: Habit, b: Habit) => a.createdAt.localeCompare(b.createdAt);
+/** In the person's own order, then in the order they were added, which in the setup is the order they were chosen in. */
+const byAge = (a: Habit, b: Habit) => (a.order ?? 1e6) - (b.order ?? 1e6) || a.createdAt.localeCompare(b.createdAt);
 
 /** How each part is read, by the table it lives in. */
 const READ = {

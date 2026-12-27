@@ -58,9 +58,32 @@ async function takeBackXP(rows: XPTransaction[]) {
   await updateStats({ totalXP: Math.max(0, stats.totalXP - amount), coins: Math.max(0, stats.coins - coins) });
 }
 
+/** Save the order and the groups of the habits. Only the ones that changed are written, so only those are sent to other devices. */
+export async function arrangeHabits(items: { id: string; group?: string }[]) {
+  await db.transaction('rw', db.habits, async () => {
+    const now = new Date().toISOString();
+    for (const [order, { id, group }] of items.entries()) {
+      const habit = await db.habits.get(id);
+      if (habit && (habit.order !== order || (habit.group ?? '') !== (group ?? ''))) await db.habits.update(id, { order, group: group || undefined, updatedAt: now });
+    }
+  });
+}
+
+/** "Going well today" on a habit being broken. It counts the day for the streak and changes nothing else. */
+export async function logClean(habit: Habit, date = todayKey()) {
+  const now = new Date().toISOString();
+  await db.transaction('rw', [db.habitCompletions, db.userStats, db.xpTransactions, db.settings], async () => {
+    if (await db.habitCompletions.where('habitId').equals(habit.id).filter((row) => row.date === date && (Boolean(row.clean) || Boolean(row.slip))).count()) return;
+    await db.habitCompletions.add({ id: uuid('hc_'), habitId: habit.id, date, completedAt: date === todayKey() ? now : undefined, count: 0, notes: '', skipped: true, clean: true, xpEarned: 0, createdAt: now });
+    await addXP(0, 'skip', habit.id, `A good day without ${habit.name}`);
+  });
+}
+
 /** A habit you are breaking happened. No XP is lost: writing it down is the useful part. */
 export async function logSlip(habit: Habit, { date = todayKey(), note = '' }: { date?: string; note?: string } = {}) {
   const now = new Date().toISOString();
+  // The day was not a good one after all.
+  await db.habitCompletions.where('habitId').equals(habit.id).filter((row) => row.date === date && Boolean(row.clean)).delete();
   await db.habitCompletions.add({ id: uuid('hc_'), habitId: habit.id, date, completedAt: date === todayKey() ? now : undefined, count: 0, notes: note, skipped: true, slip: true, xpEarned: 0, createdAt: now });
   await addXP(0, 'slip', habit.id, `A slip on ${habit.name}`);
 }

@@ -23,7 +23,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((raw: string, type: ToastType = 'success', undo?: () => Promise<unknown>) => {
     const id = crypto.randomUUID();
     const { message, xp } = splitXP(raw), stay = type === 'logged' || undo ? 5000 : 3200;
-    setToasts((current) => [...current.slice(-2), { id, message, type, xp, undo, at: Date.now() }]);
+    // Cup after cup is one message that counts up, not a pile.
+    const same = (words: string) => words.replace(/\d+/g, '#') === message.replace(/\d+/g, '#');
+    setToasts((current) => [...current.filter((toast) => type !== 'logged' || toast.type !== 'logged' || !same(toast.message)).slice(-2), { id, message, type, xp, undo, at: Date.now() }]);
     window.setTimeout(() => setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast))), stay);
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), stay + 180);
   }, []);
