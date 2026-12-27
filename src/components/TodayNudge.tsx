@@ -8,7 +8,7 @@ import { backUpNow } from '../utils/backup';
 import { addDaysToKey, dateKey, todayKey } from '../utils/dates';
 import { lastDayBefore } from '../utils/day';
 import { plural } from '../utils/format';
-import { weekStartOf } from '../utils/habits';
+import { isQuit, weekStartOf } from '../utils/habits';
 import { useSyncState } from '../sync/run';
 import { useToast } from './Toast';
 
@@ -33,7 +33,9 @@ export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<
   }
 
   const first = last ? addDaysToKey(last, 1) : '', yesterday = addDaysToKey(today, -1), missed = last ? daysBetween(last, today) - 1 : 0;
-  if (missed >= 3 && seen !== last) {
+  // Somebody who only quits something has nothing to log, so days without a log mean nothing.
+  const logs = data.metricLogs.length > 0 || data.habits.some((habit) => habit.status === 'active' && !isQuit(habit));
+  if (missed >= 3 && logs && seen !== last) {
     const done = () => { localStorage.setItem(SEEN, last ?? ''); setSeen(last ?? ''); };
     return (
       <section className="card nudge">

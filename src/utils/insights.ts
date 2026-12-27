@@ -8,6 +8,7 @@ import { FIRST_DAY, addDaysToKey, dateKey, prettyClock, prettyTime, todayKey } f
 import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, weekStartOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart } from './habits';
 import { num, unitFor } from './format';
 import { CURRENCIES, money } from './region';
+import { tagKey, tagsOf } from './tags';
 
 /**
  * How the logs of one day become one number.
@@ -29,6 +30,8 @@ export interface Subject {
   /** Weight and other body measures that drift slowly. */
   weight: boolean;
   stool: boolean;
+  /** Takes words, such as Food. */
+  text?: boolean;
   goal?: number;
   /** Get to it, stay under it, or (for weight) head towards it. */
   goalKind?: 'reach' | 'limit' | 'weight';
@@ -133,7 +136,7 @@ export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
     const dates = way === 'event' && known.length ? between(known[0], today).filter((day) => byDay.has(day) || (day !== today && opened.has(day))) : known;
     return {
       id: metric.id, name: metric.name, icon: metric.icon, color: metric.color, unit: metric.unit, way, logs,
-      weight: WEIGHT_UNIT.test(metric.unit), stool: isStool(metric.name), ...goalOf(metric, way), path: `/app/metrics/${metric.id}`,
+      weight: WEIGHT_UNIT.test(metric.unit), stool: isStool(metric.name), text: metric.type === 'text' || undefined, ...goalOf(metric, way), path: `/app/metrics/${metric.id}`,
       days: dates.map((date) => {
         const values = byDay.get(date) ?? [0];
         return { date, value: way === 'measure' ? mean(values) : values.reduce((sum, value) => sum + value, 0) };
@@ -151,7 +154,7 @@ export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
       const quit = quitInfo(habit, marks, today), start = quit.runs[0].from;
       return {
         ...base, unit: 'slips', way: 'event', quit, days: between(start, today).map((date) => ({ date, value: marks.get(date)?.slips ?? 0 })),
-        logs: slips.filter((row) => row.habitId === habit.id && row.date >= start).map((row): MetricLog => ({ id: row.id, metricId: habit.id, timestamp: row.completedAt ?? row.createdAt, date: row.date, value: 1, note: row.notes, tags: row.completedAt ? ['event'] : ['daily-summary'], createdAt: row.createdAt, updatedAt: row.createdAt })).sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+        logs: slips.filter((row) => row.habitId === habit.id && row.date >= start).map((row): MetricLog => ({ id: row.id, metricId: habit.id, timestamp: row.completedAt ?? row.createdAt, date: row.date, value: 1, note: row.notes, tags: row.completedAt && dateKey(row.completedAt) === row.date && dateKey(row.createdAt) === row.date ? ['event'] : ['daily-summary'], createdAt: row.createdAt, updatedAt: row.createdAt })).sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
       };
     }
     // Days it was not asked for are left out unless it was done anyway. Flexible schedules ask for no day in particular, so every day counts here.
@@ -200,6 +203,9 @@ export function showValue(log: MetricLog, metric?: MetricDefinition) {
   return value === null ? String(log.value) : amount(value, metric?.unit ?? '', 2);
 }
 
+/** What stands beside the value of an entry: the shape, the person's tags and the note. */
+export const beside = (log: MetricLog, stool: boolean) => { const type = stool ? stoolType(log) : undefined; return [type ? STOOL_TYPES[type - 1] : '', tagsOf(log).join(', '), log.note].filter(Boolean); };
+
 /** Change per week from a straight line through the readings. Needs two weeks and six readings. */
 export function weeklyChange(days: DayPoint[]) {
   if (days.length < 6) return undefined;
@@ -216,7 +222,7 @@ export const smoothed = (days: DayPoint[]) => days.map((day) => {
   return { ...day, smooth: mean(days.filter((other) => other.date >= from && other.date <= day.date).map((other) => other.value)) };
 });
 
-/** Logs with a real time of day, counted by hour. */
+/** Logs with a real time of day, counted by hour. A slip written down on a later day has none. */
 export function byHour(logs: MetricLog[]) {
   const hours = Array<number>(24).fill(0);
   logs.filter((log) => !log.tags?.includes('daily-summary')).forEach((log) => { hours[parseISO(log.timestamp).getHours()] += 1; });
@@ -228,7 +234,13 @@ export function usualTime(logs: MetricLog[]) {
   const hours = byHour(logs), total = hours.reduce((sum, n) => sum + n, 0);
   if (total < 5) return undefined;
   const best = PARTS.map((part) => ({ ...part, share: hours.slice(part.from, part.to).reduce((sum, n) => sum + n, 0) / total })).sort((a, b) => b.share - a.share)[0];
-  return best.share >= 0.4 ? { name: best.name, note: `${Math.round(best.share * 100)}% are between ${best.words().replace(/:00 /g, ' ')}` } : { name: 'Any time', note: 'Spread through the day' };
+  return best.share >= 0.4 ? { name: best.name, share: best.share, note: `${Math.round(best.share * 100)}% are between ${best.words().replace(/:00 /g, ' ')}` } : { name: 'Any time', share: 0, note: 'Spread through the day' };
+}
+
+/** When slips tend to come. Only those written down on the day itself count, and few of them, or no clear part of the day, say nothing. */
+export function hardTime(logs: MetricLog[]) {
+  const usual = usualTime(logs), timed = logs.filter((log) => !log.tags.includes('daily-summary')).length;
+  return usual && usual.share >= 0.5 ? { name: usual.name, note: `${usual.note.replace(' are between', ` of ${timed} logged that day were between`)}` } : undefined;
 }
 
 /** The most days between one log and the next. */
@@ -304,7 +316,7 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
   const values = days.map((day) => day.value), latest = days[days.length - 1];
 
   if (subject.quit) {
-    const { quit } = subject, slips = values.reduce((sum, value) => sum + value, 0), time = usualTime(logs);
+    const { quit } = subject, slips = values.reduce((sum, value) => sum + value, 0), time = hardTime(logs);
     return [
       { label: 'Days since', value: String(quit.days), note: quit.next ? `Next: ${milestoneName(quit.next)}` : 'Past every milestone' },
       { label: 'Best run', value: `${quit.best} ${unitFor(quit.best, 'days')}`, note: quit.days && quit.days === quit.best ? 'This one' : undefined },
@@ -346,58 +358,216 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
 }
 
 export interface Pattern {
-  ids: [string, string]; text: string; note: string; strength: number;
+  /** What the cause was logged on, the effect, and any other metric the same tag is used on. */
+  ids: [string, string, ...string[]]; text: string; note: string; strength: number;
   /** The same finding in parts, for a picture: the averages of `effect` on days with the cause, and on the others. */
-  cause: { name: string; how: 'done' | 'slip' | 'above'; at: string }; effect: string; unit: string; high: number; low: number; days: number;
-  /** Set by the gallery when either side is something people keep to themselves. */
+  cause: { name: string; how: 'done' | 'slip' | 'above' | 'tag' | 'word'; at: string }; effect: string; unit: string; high: number; low: number; days: number;
+  /** The effect is looked at one day later. */
+  next?: boolean;
+  /** Either side is something people keep to themselves. What someone wrote in their own words always is. */
   private?: boolean;
 }
-const MIN_SIDE = 10;
-const words = (name: string) => name.toLowerCase().split(/\W+/).filter((word) => word.length > 3);
+/** Days needed on each side. A link to the day after, a tag or a word needs a little more. */
+const MIN_SIDE = 10, MIN_MORE = 12;
+/** Smaller than this, against how much the days differ anyway, is not worth saying even when it is certain. */
+const MIN_EFFECT = 0.35;
+/** The chance of any finding at all in logs with no links, for the pairs of metrics and habits on one day, and for all the rest. */
+const LUCK = 0.015, LUCK_MORE = 0.015;
+const words = (name: string) => name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 3);
+const PLAIN = new Set('the and for with from that this was were had has have some very more less just then than but not one two half bit lot little after before about into over again today yesterday morning afternoon evening night lunch dinner breakfast snack ate eat had made got went out home also other small big large'.split(' '));
+/** The words of one entry, each once. "Eggs" and "egg" are the same word. */
+const wordKeys = (text: string) => new Map(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2 && !PLAIN.has(word) && !/^\d/.test(word)).map((word) => [word.length > 3 && !word.endsWith('ss') ? word.replace(/s$/, '') : word, word]));
+
+const dayAt = (date: string) => Math.round(Date.parse(date) / 86400000);
+/** Values by day number. NaN is a day nobody knows about. */
+type Line = Float64Array;
+interface Cause {
+  key: string; ids: string[]; name: string; how: Pattern['cause']['how']; at: string; subject?: Subject;
+  /** 1 on days with it, 0 on days known to be without. */
+  on: Line; bond: number; same: string; next: string; without: string;
+}
+
+/** How much a day looks like the day before it, from 0 to nearly 1. Runs make chance links look stronger than they are. */
+function bondOf(line: Line) {
+  let n = 0, sum = 0;
+  for (const value of line) if (value === value) { n += 1; sum += value; }
+  const middle = sum / n;
+  let all = 0, pairs = 0, near = 0;
+  for (let i = 0; i < line.length; i += 1) {
+    const value = line[i] - middle;
+    if (value !== value) continue;
+    all += value * value;
+    const before = i ? line[i - 1] - middle : NaN;
+    if (before === before) { near += value * before; pairs += 1; }
+  }
+  return pairs > 5 && all ? Math.max(0, Math.min(0.9, near / pairs / (all / n))) : 0;
+}
+
+/** Each day against the four weeks around it and against its weekday, so that two slow drifts, or two things that both belong to weekends, do not look like a link. */
+function levelled(line: Line) {
+  const out = new Float64Array(line.length).fill(NaN);
+  let sum = 0, n = 0;
+  const add = (i: number, sign: number) => { if (i >= 0 && i < line.length && line[i] === line[i]) { sum += sign * line[i]; n += sign; } };
+  for (let i = 0; i < 14; i += 1) add(i, 1);
+  for (let i = 0; i < line.length; i += 1) { add(i + 14, 1); add(i - 15, -1); if (line[i] === line[i]) out[i] = line[i] - sum / n; }
+  const sums = new Float64Array(7), counts = new Float64Array(7);
+  out.forEach((value, i) => { if (value === value) { sums[i % 7] += value; counts[i % 7] += 1; } });
+  out.forEach((value, i) => { if (value === value) out[i] = value - sums[i % 7] / counts[i % 7]; });
+  return out;
+}
+
+/** Two groups compared: how surely they differ (as a normal score), and by how much against the usual spread. */
+function differ(n: number[], sum: number[], squares: number[]) {
+  const a = sum[1] / n[1], b = sum[0] / n[0], gap = Math.abs(a - b);
+  const va = Math.max(0, squares[1] - n[1] * a * a) / (n[1] - 1), vb = Math.max(0, squares[0] - n[0] * b * b) / (n[0] - 1);
+  const free = n[0] + n[1] - 2, pooled = (va * (n[1] - 1) + vb * (n[0] - 1)) / free, ea = va / n[1], eb = vb / n[0];
+  // With few days, a t is worth less than it looks.
+  const score = (error: number, df: number) => { const t = error > 1e-12 ? gap / Math.sqrt(error) : 99; return ((8 * df + 1) / (8 * df + 3)) * Math.sqrt(df * Math.log(1 + (t * t) / df)); };
+  // Whichever way of reckoning the error is the more careful one.
+  const own = score(ea + eb, ea + eb > 1e-12 ? (ea + eb) ** 2 / (ea ** 2 / (n[1] - 1) + eb ** 2 / (n[0] - 1)) : free);
+  return { a, b, score: Math.min(own, score(pooled * (1 / n[1] + 1 / n[0]), free)), size: pooled > 1e-12 ? gap / Math.sqrt(pooled) : gap > 1e-9 ? 9 : 0 };
+}
+/** The chance of a score this high, either way, when there is nothing there. */
+const chanceOf = (score: number) => (score < 1 ? 1 : (Math.sqrt(2 / Math.PI) * Math.exp((-score * score) / 2)) / score);
+
+/** Tags, and words that come back in metrics that take words, as things a day was with or without. */
+function saidThings(subjects: Subject[], last: string, blank: () => Line, first: number): Cause[] {
+  const out: Cause[] = [], keep = (days: Set<string>, asked: Set<string>) => days.size >= MIN_MORE && asked.size - days.size >= MIN_MORE;
+  const make = (key: string, ids: string[], name: string, how: 'tag' | 'word', days: Set<string>, asked: Set<string>, where: string): Cause => {
+    const on = blank();
+    asked.forEach((date) => { on[dayAt(date) - first] = days.has(date) ? 1 : 0; });
+    return { key, ids, name, how, at: '', on, bond: bondOf(on), same: how === 'tag' ? `On days tagged “${name}”` : `On days with “${name}” in ${where}`, next: how === 'tag' ? `The day after “${name}”` : `The day after “${name}” in ${where}`, without: ' without it' };
+  };
+  const metrics = subjects.filter((subject) => !subject.habit).map((subject) => ({ subject, logs: subject.logs.filter((log) => log.date <= last) }));
+  const tags = new Map<string, { names: string[]; days: Set<string>; from: string; uses: Map<string, number> }>(), logged = new Map<string, Set<string>>(), until = new Map<string, string>();
+  metrics.forEach(({ subject, logs }) => logs.forEach((log) => {
+    const own = tagsOf(log);
+    if (own.length) until.set(subject.id, log.date);
+    own.forEach((name) => {
+      const tag = tags.get(tagKey(name)) ?? { names: [] as string[], days: new Set<string>(), from: log.date, uses: new Map<string, number>() };
+      tag.names.push(name); tag.days.add(log.date); tag.uses.set(subject.id, (tag.uses.get(subject.id) ?? 0) + 1);
+      if (log.date < tag.from) tag.from = log.date;
+      tags.set(tagKey(name), tag);
+    });
+  }));
+  metrics.forEach(({ subject, logs }) => logged.set(subject.id, new Set(logs.map((log) => log.date))));
+  tags.forEach((tag, key) => {
+    // Without it means: that kind of entry was made, by someone who was using tags on it, and this one was left off.
+    const ids = [...tag.uses].filter(([, n]) => n >= tag.names.length / 5).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const asked = new Set([...tag.days, ...ids.flatMap((id) => [...logged.get(id)!].filter((date) => date >= tag.from && date <= until.get(id)!))]);
+    if (keep(tag.days, asked)) out.push(make(`tag:${key}`, ids, tag.names[tag.names.length - 1], 'tag', tag.days, asked, ''));
+  });
+  metrics.filter(({ subject }) => subject.text).forEach(({ subject, logs }) => {
+    const said = new Map<string, { days: Set<string>; names: Map<string, number> }>(), asked = logged.get(subject.id)!;
+    logs.forEach((log) => wordKeys(String(log.value)).forEach((word, key) => { const own = said.get(key) ?? { days: new Set(), names: new Map() }; own.days.add(log.date); own.names.set(word, (own.names.get(word) ?? 0) + 1); said.set(key, own); }));
+    // The dozen that come up most. Each one more makes the rest harder to prove.
+    [...said].filter(([key, item]) => keep(item.days, asked) && !tags.has(key)).sort((a, b) => b[1].days.size - a[1].days.size).slice(0, 12)
+      .forEach(([key, item]) => out.push(make(`word:${subject.id}:${key}`, [subject.id], [...item.names].sort((a, b) => b[1] - a[1])[0][0], 'word', item.days, asked, subject.name)));
+  });
+  return out;
+}
 
 /**
- * Pairs that move together on the same day: "On days with Exercise, Mood averages 7.4/10".
- * With many pairs some will look linked by luck, so the bar rises with the number compared.
+ * Things that go together, on the same day or from one day to the next: "On days you do “Exercise”, Mood
+ * averages 7.4/10", "The day after “dairy”, Bloating averages 5/10".
+ *
+ * Hundreds of pairs are looked at, so some look linked by luck. A finding has to pass all of these:
+ * enough days on both sides, a difference that is big against the usual spread, the same direction in the
+ * first and the second half, still there once slow drifts and the days of the week are taken out, and so unlikely by luck that
+ * logs without any link show nothing 19 times in 20 or better, however many pairs there are.
  * Weight is left out, because a slow drift lines up with almost anything.
  */
 export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pattern[] {
-  const pool = subjects.filter((subject) => !subject.weight).map((subject) => ({ subject, days: subject.days.filter((day) => day.date !== today) })).filter((item) => item.days.length >= MIN_SIDE * 2);
-  const found: (Pattern & { pair: string })[] = [];
-  let compared = 0;
-  for (const cause of pool) {
-    const values = new Map(cause.days.map((day) => [day.date, day.value]));
-    for (const effect of pool) {
-      if (cause === effect || effect.subject.way === 'done') continue;
+  const past = subjects.filter((subject) => !subject.weight).map((subject) => ({ subject, days: subject.days.filter((day) => day.date < today) }));
+  const pool = past.filter((item) => item.days.length >= MIN_SIDE * 2);
+  if (!pool.length) return [];
+  const last = addDaysToKey(today, -1), first = Math.min(...past.flatMap(({ subject, days }) => [days[0]?.date, subject.logs[0]?.date].flatMap((date) => (date ? dayAt(date) : [])))), length = Math.max(1, dayAt(last) - first + 1);
+  const blank = () => new Float64Array(length).fill(NaN);
+
+  const causes = pool.flatMap(({ subject, days }): Cause[] => {
+    const sorted = days.map((day) => day.value).sort((a, b) => a - b), { name } = subject;
+    let cut = subject.way === 'done' ? 0 : sorted[Math.floor((sorted.length - 1) / 2)];
+    // Most days at the very top, such as 8 cups: then it is those days against the ones below.
+    if (subject.way !== 'done' && sorted.filter((value) => value > cut).length < MIN_SIDE) cut = sorted.filter((value) => value < cut).pop() ?? cut;
+    const on = blank();
+    days.forEach((day) => { on[dayAt(day.date) - first] = day.value > cut ? 1 : 0; });
+    const how = subject.way === 'done' ? 'done' as const : subject.quit ? 'slip' as const : 'above' as const, at = amount(cut, subject.unit);
+    return [{
+      key: subject.id, ids: [subject.id], name, how, at, subject, on, bond: bondOf(on), without: '',
+      same: how === 'done' ? `On days you do “${name}”` : how === 'slip' ? `On days you slip on “${name}”` : `On days ${name} is above ${at}`,
+      next: how === 'done' ? `The day after you do “${name}”` : how === 'slip' ? `The day after you slip on “${name}”` : `The day after ${name} is above ${at}`,
+    }];
+  });
+  causes.push(...saidThings(subjects, last, blank, first));
+  const effects = pool.filter(({ subject }) => subject.way !== 'done').map(({ subject, days }) => {
+    const value = blank();
+    days.forEach((day) => { value[dayAt(day.date) - first] = day.value; });
+    const level = levelled(value);
+    return { subject, value, level, bond: bondOf(level), names: words(subject.name) };
+  });
+
+  type Found = Pattern & { pair: string; chance: number; more: boolean; on: Set<number> };
+  const found: Found[] = [], compared = { one: 0, more: 0 };
+  for (const cause of causes) {
+    const told = !cause.subject, names = words(cause.name);
+    for (const effect of effects) {
+      const { subject } = effect;
+      if (cause.subject === subject) continue;
       // "Drink water" and "Water intake" are the same thing twice.
-      if (words(cause.subject.name).some((word) => words(effect.subject.name).includes(word))) continue;
-      const both = effect.days.filter((day) => values.has(day.date));
-      if (both.length < MIN_SIDE * 2) continue;
-      const sorted = both.map((day) => values.get(day.date) as number).sort((a, b) => a - b);
-      const middle = cause.subject.way === 'done' ? 0 : sorted[Math.floor((sorted.length - 1) / 2)];
-      const high = both.filter((day) => (values.get(day.date) as number) > middle).map((day) => day.value);
-      const low = both.filter((day) => (values.get(day.date) as number) <= middle).map((day) => day.value);
-      if (high.length < MIN_SIDE || low.length < MIN_SIDE) continue;
-      compared += 1;
-      const a = mean(high), b = mean(low);
-      const variance = (list: number[], m: number) => list.reduce((sum, value) => sum + (value - m) ** 2, 0) / (list.length - 1) / list.length;
-      const error = Math.sqrt(variance(high, a) + variance(low, b));
-      if (a === b) continue;
-      const strength = error ? Math.abs(a - b) / error : 99;
-      const unit = effect.subject.unit, { name } = cause.subject;
-      const when = cause.subject.way === 'done' ? `On days you do “${name}”` : cause.subject.quit ? `On days you slip on “${name}”` : `On days ${name} is above ${amount(middle, cause.subject.unit)}`;
-      found.push({
-        ids: [cause.subject.id, effect.subject.id], pair: [cause.subject.id, effect.subject.id].sort().join(), strength,
-        text: `${when}, ${effect.subject.name} averages ${amount(a, unit)}. On other days it is ${amount(b, unit)}.`,
-        note: `${high.length} days against ${low.length}`,
-        cause: { name, how: cause.subject.way === 'done' ? 'done' : cause.subject.quit ? 'slip' : 'above', at: amount(middle, cause.subject.unit) }, effect: effect.subject.name, unit, high: a, low: b, days: both.length,
-      });
+      if (names.some((word) => effect.names.includes(word))) continue;
+      // More entries in a day mean more tags too, so a tag says nothing about how often its own metric was logged.
+      if (told && cause.ids.includes(subject.id) && subject.way !== 'measure') continue;
+      for (const lag of [0, 1]) {
+        const more = told || lag > 0, least = more ? MIN_MORE : MIN_SIDE, { level } = effect;
+        const n = [0, 0], sum = [0, 0], squares = [0, 0], flat = [0, 0], flatSquares = [0, 0];
+        for (let i = lag; i < length; i += 1) {
+          const on = cause.on[i - lag], value = effect.value[i];
+          if (on !== on || value !== value) continue;
+          n[on] += 1; sum[on] += value; squares[on] += value * value; flat[on] += level[i]; flatSquares[on] += level[i] * level[i];
+        }
+        if (n[0] < least || n[1] < least) continue;
+        compared[more ? 'more' : 'one'] += 1;
+        const plain = differ(n, sum, squares);
+        if (plain.score < 2.5 || plain.size < MIN_EFFECT) continue;
+        const both = cause.bond * effect.bond, steady = differ(n, flat, flatSquares);
+        const strength = Math.min(plain.score, steady.score * Math.sqrt((1 - both) / (1 + both)));
+        if (Math.sign(steady.a - steady.b) !== Math.sign(plain.a - plain.b) || !holds(cause.on, effect.value, lag, (n[0] + n[1]) / 2, plain.a > plain.b)) continue;
+        const { unit } = subject, high = amount(plain.a, unit), low = amount(plain.b, unit);
+        if (high === low) continue;
+        const on = new Set<number>();
+        for (let i = lag; i < length; i += 1) if (cause.on[i - lag] === 1 && effect.value[i] === effect.value[i]) on.add(i);
+        found.push({
+          ids: [cause.ids[0], subject.id, ...cause.ids.slice(1)], pair: [cause.key, subject.id].sort().join(), strength, chance: chanceOf(strength), more, on,
+          text: `${lag ? cause.next : cause.same}, ${subject.name} averages ${high}. ${lag ? 'After other days' : 'On other days'} it is ${low}.`,
+          note: `${n[1]} days against ${n[0]}${cause.without}`,
+          cause: { name: cause.name, how: cause.how, at: cause.at }, effect: subject.name, unit, high: plain.a, low: plain.b, days: n[0] + n[1],
+          ...(lag ? { next: true } : {}), ...(told ? { private: true } : {}),
+        });
+      }
     }
   }
-  const bar = Math.max(3, Math.sqrt(2 * Math.log(compared * 20)) + 0.3);
-  const seen = new Set<string>();
-  return found.filter((item) => item.strength >= bar).sort((a, b) => b.strength - a.strength)
-    .filter((item) => !seen.has(item.pair) && seen.add(item.pair)).slice(0, limit)
-    .map((item) => { const own: Pattern & { pair?: string } = { ...item }; delete own.pair; return own; });
+  const seen = new Set<string>(), shown: Found[] = [];
+  found.filter((item) => item.chance * (item.more ? compared.more : compared.one) <= (item.more ? LUCK_MORE : LUCK)).sort((a, b) => b.strength - a.strength).forEach((item) => {
+    // One finding for two things, whichever way round and whichever day it is clearest on.
+    if (shown.length >= limit || seen.has(item.pair)) return;
+    // "Milk" and "cereal" on the very same days are one finding.
+    if (shown.some((other) => other.ids[1] === item.ids[1] && overlap(other.on, item.on) > 0.7)) return;
+    seen.add(item.pair); shown.push(item);
+  });
+  return shown.map((item) => { const own: Pattern & Partial<Found> = { ...item }; delete own.pair; delete own.chance; delete own.more; delete own.on; return own; });
+}
+const overlap = (a: Set<number>, b: Set<number>) => { let both = 0; a.forEach((day) => { if (b.has(day)) both += 1; }); return both / (a.size + b.size - both); };
+/** Does it point the same way in the first half of the days and in the second? */
+function holds(on: Line, value: Line, lag: number, half: number, up: boolean) {
+  const n = [[0, 0], [0, 0]], sum = [[0, 0], [0, 0]];
+  let at = 0;
+  for (let i = lag; i < value.length; i += 1) {
+    const side = on[i - lag];
+    if (side !== side || value[i] !== value[i]) continue;
+    const part = at < half ? 0 : 1;
+    at += 1; n[part][side] += 1; sum[part][side] += value[i];
+  }
+  return n.every((part, i) => part[0] >= 3 && part[1] >= 3 && (up ? sum[i][1] / part[1] > sum[i][0] / part[0] : sum[i][1] / part[1] < sum[i][0] / part[0]));
 }
 
 /** Days as columns, or weekly averages once there are too many to read. */

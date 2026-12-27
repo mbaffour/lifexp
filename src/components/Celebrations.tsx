@@ -119,7 +119,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
         // Several at once: the picture is of one that gives nothing away, if there is one.
         share: { kind: 'award', award: newAwards.find((award) => !isPrivateAward(award)) ?? newAwards[0] },
         icon: newAwards[0].icon,
-        title: newAwards.length === 1 ? newAwards[0].name : `${newAwards.length} awards unlocked`,
+        title: newAwards.length === 1 ? newAwards[0].name : tierLabels.length ? `${newAwards.length + tierLabels.length} unlocked` : `${newAwards.length} awards unlocked`,
         subtitle: newAwards.length === 1 ? `${newAwards[0].description} +${newAwards[0].xpReward} XP` : `+${newAwards.reduce((s, a) => s + a.xpReward, 0)} XP in total`,
         also: [...(newAwards.length > 1 ? awardLabels : []), ...tierLabels],
       };

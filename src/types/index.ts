@@ -58,6 +58,9 @@ export interface Habit {
   quitFrom?: string;
   costPerDay?: number;
   remindAt?: string;
+  /** Its place in the person's own order, and the group it is shown under, such as Morning. */
+  order?: number;
+  group?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,6 +75,8 @@ export interface HabitCompletion {
   mood?: number;
   difficultyFelt?: HabitDifficulty;
   skipped?: boolean;
+  /** For a habit to break: the person said the day is going well. Saved with `skipped`, so earlier versions count nothing. */
+  clean?: boolean;
   /** The target on that day, so changing it later does not rewrite history. */
   target?: number;
   /** A slip on a habit to break. Saved with skipped: true, so nothing counts it as done. */
@@ -113,6 +118,8 @@ export interface MetricDefinition {
   defaultValue?: string | number | boolean;
   quickLogEnabled: boolean;
   logMode: MetricLogMode;
+  /** The person's own place for it, from 0. Not there until they move one. */
+  order?: number;
   createdAt: string;
   updatedAt: string;
   archived: boolean;
@@ -125,6 +132,7 @@ export interface MetricLog {
   date: string;
   value: string | number | boolean | string[];
   note: string;
+  /** What the app notes (event, daily-summary, type:4), and the person's own with `tag:` in front (utils/tags.ts). */
   tags: string[];
   createdAt: string;
   updatedAt: string;

@@ -1,3 +1,6 @@
+import { showBadge } from '../utils/badge';
+import { allMarks, contextOf, waitingOn } from '../utils/habits';
+import { dueOf } from '../utils/todos';
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -117,6 +120,10 @@ export function AppShell() {
     if (!earnedIds) return;
     void unlockAchievements(earnedIds.split(','));
   }, [earnedIds]);
+
+  // What is left today, for the number on the app's icon.
+  const today = todayKey(), left = data?.settings?.setupComplete ? waitingOn(data.habits, allMarks(data.habits, data.habitCompletions), today, contextOf(data)) + data.todoItems.filter((todo) => dueOf(todo) === today && (todo.status === 'open' || todo.status === 'inProgress')).length : 0;
+  useEffect(() => showBadge(left), [left]);
 
   const undo = async () => {
     const result = await undoLastAction();

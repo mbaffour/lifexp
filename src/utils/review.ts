@@ -192,9 +192,9 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
   const effort = (row: Totals) => row.habits + row.todos + row.plans + row.minutes / 60, change = before && effort(before) ? effort(now) / effort(before) : undefined;
   const title = !now.active ? (period.open ? `Nothing yet this ${noun}` : `A quiet ${noun}`)
     : change === undefined ? (period.span === 'year' || period.span === 'month' ? `Your ${period.label}${period.open ? ' so far' : ''}` : period.open && period.span === 'week' ? 'Off to a start' : `Your first ${noun} on record`)
-      : change >= 1.1 ? (period.open ? `Ahead of last ${noun}` : `A fuller ${noun} than the one before`)
-        : change <= 0.9 ? (period.open ? `Slower than last ${noun} so far` : `A lighter ${noun} than the one before`)
-          : period.open ? `Level with last ${noun}` : `Much like the ${noun} before`;
+      : change >= 1.1 ? (period.open ? `More logged than by this point last ${noun}` : `More logged than the ${noun} before`)
+        : change <= 0.9 ? (period.open ? `Less logged than by this point last ${noun}` : `Less logged than the ${noun} before`)
+          : period.open ? `About the same as last ${noun} so far` : `About the same as the ${noun} before`;
   const facts = list(parts(now));
   return {
     period, days: lived, since, now, before, beforeName: was.name, series, monthly, habits, quits, metrics,

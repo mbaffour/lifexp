@@ -8,7 +8,7 @@ import type { DayNote, Habit, HabitCompletion, HabitFrequency } from '../types';
 import { FIRST_DAY, addDaysToKey, dateKey, todayKey, weekStarts, weekdayOf } from './dates';
 import { targetLabel, unitFor } from './format';
 
-export type DayMark = { count: number; done: boolean; skipped: boolean; slips: number };
+export type DayMark = { count: number; done: boolean; skipped: boolean; slips: number; clean?: boolean };
 export type HabitDays = Map<string, DayMark>;
 export type WeekStart = 'sunday' | 'monday';
 export interface HabitContext { off: Set<string>; weekStartsOn: WeekStart; today: string }
@@ -28,7 +28,7 @@ export function marksOf(habit: Habit, rows: HabitCompletion[]): HabitDays {
     if (row.habitId !== habit.id) return;
     const mark = days.get(row.date) ?? { ...NO_MARK };
     if (row.slip) mark.slips += 1;
-    else if (row.skipped) mark.skipped = true;
+    else if (row.skipped) { mark.skipped = true; if (row.clean) mark.clean = true; }
     else { mark.count += row.count; keep(row.date, row.target); }
     days.set(row.date, mark);
   });
@@ -106,6 +106,24 @@ const weekOf = (day: string, ctx: HabitContext) => { const start = weekStartOf(d
 export const doneInWeek = (days: HabitDays, day: string, ctx: HabitContext) => weekOf(day, ctx).filter((date) => days.get(date)?.done).length;
 
 /** Is it asked for on this day? A weekly target already met, or a rest between intervals, asks for nothing. */
+export const hoursSince = (moment: string, now = Date.now()) => Math.floor((now - Date.parse(moment)) / 3600000);
+/** The groups on offer: three everybody knows, and the person's own. */
+export const groupNames = (habits: { group?: string }[]) => [...new Set(['Morning', 'Afternoon', 'Evening', ...habits.map((habit) => habit.group ?? '')])].filter(Boolean);
+/** Habits under their group, groups in the order of their first habit. Those without one come under "". */
+export function byGroup<T extends { group?: string }>(habits: T[]) {
+  const groups = new Map<string, T[]>();
+  habits.forEach((habit) => { const name = habit.group ?? ''; groups.set(name, [...(groups.get(name) ?? []), habit]); });
+  return [...groups];
+}
+/** Habits a day was for that nobody ticked or skipped. "3 times a week" is left out: it had other days. */
+export const openOn = (habits: Habit[], marks: Map<string, HabitDays>, day: string, ctx: HabitContext) => habits.filter((habit) => {
+  const own = marks.get(habit.id) ?? new Map<string, DayMark>(), mark = own.get(day);
+  return habit.status === 'active' && dateKey(habit.createdAt) <= day && !mark?.done && !mark?.skipped && !perWeek(habit.frequency) && isDue(habit, own, day, ctx);
+});
+
+/** Habits still waiting for a tick on a day. */
+export const waitingOn = (habits: Habit[], marks: Map<string, HabitDays>, day: string, ctx: HabitContext) => habits.filter((habit) => habit.status === 'active' && !marks.get(habit.id)?.get(day)?.done && !marks.get(habit.id)?.get(day)?.skipped && isDue(habit, marks.get(habit.id) ?? new Map(), day, ctx)).length;
+
 export function isDue(habit: Habit, days: HabitDays, day: string, ctx: HabitContext) {
   if (isQuit(habit) || ctx.off.has(day)) return false;
   if (days.get(day)?.done) return true;

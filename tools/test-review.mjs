@@ -47,7 +47,7 @@ test('counts, comparison and the best day add up', () => {
   const rows = [did('a', '2026-06-08'), did('a', '2026-06-09'), did('a', '2026-06-14'), did('b', '2026-06-14'), did('a', '2026-06-15'), did('b', '2026-06-16'), did('a', '2026-06-12')];
   const r = R.reviewOf(data({ habits, habitCompletions: rows, timeEntries: [spent('2026-06-14', 95), spent('2026-06-15', 30, 'work')] }), R.periodOf('week', today, 'sunday', today), today);
   // June 12 is after this point last week, so it is left out.
-  assert.equal(r.now.habits, 4); assert.equal(r.before.habits, 2); assert.equal(r.now.active, 3); assert.equal(r.title, 'Ahead of last week');
+  assert.equal(r.now.habits, 4); assert.equal(r.before.habits, 2); assert.equal(r.now.active, 3); assert.equal(r.title, 'More logged than by this point last week');
   assert.equal(r.best.date, '2026-06-14'); assert.equal(r.words, '4 habits done and 2 h 5 min tracked, on 3 of 4 days so far.');
   assert.deepEqual(r.activities, [{ title: 'Work', minutes: 125, times: 2 }]);
   assert.deepEqual(r.series.map((day) => day.value), [2, 1, 1, 0]);

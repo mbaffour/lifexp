@@ -17,7 +17,7 @@ import { addDaysToKey, dateKey, isRealDay, longDay, prettyTime, todayKey } from 
 import { dayPlans } from '../utils/day';
 import { plural, unitFor } from '../utils/format';
 import { allMarks, askLabel, contextOf, isDue, isQuit } from '../utils/habits';
-import { STOOL_TYPES, showValue, stoolType, wayOf, amount as withUnit } from '../utils/insights';
+import { beside, isStool, showValue, wayOf, amount as withUnit } from '../utils/insights';
 
 /** One day, past or present: tick, log, fix and write, all in one place. */
 export function DayPage() {
@@ -116,12 +116,12 @@ export function DayPage() {
               </li>
             ) : null; })}
             {logs.filter((log) => !many.has(log.metricId) || opened.has(log.metricId)).map((log) => {
-              const metric = metrics.get(log.metricId), type = metric ? stoolType(log) : undefined, time = log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp);
+              const metric = metrics.get(log.metricId), time = log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp);
               return metric ? (
                 <li key={log.id} className="row">
                   <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name}${time ? ` from ${time}` : ''}`}>
                     <span className="row-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
-                    <span className="row-main"><strong>{metric.name}</strong><small>{[time, type ? STOOL_TYPES[type - 1] : '', log.note].filter(Boolean).join(' · ')}</small></span>
+                    <span className="row-main"><strong>{metric.name}</strong><small>{[time, ...beside(log, isStool(metric.name))].filter(Boolean).join(' · ')}</small></span>
                     <span className="row-num">{showValue(log, metric)}</span>
                   </button>
                 </li>

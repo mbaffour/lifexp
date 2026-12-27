@@ -5,6 +5,7 @@ import type { MetricDefinition } from '../types';
 import { addDaysToKey, dayMonth, daySpan, lastNDays, longDay, prettyTime, shortDay, todayKey } from '../utils/dates';
 import { STOOL_TYPES, amount, averageOf, fullDays, lastDays, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import { num, plural } from '../utils/format';
+import { hasTag, tagUse, tagsOf } from '../utils/tags';
 import { weekStartOf } from '../utils/habits';
 
 const isWords = (metric?: MetricDefinition) => ['text', 'select', 'multi-select'].includes(metric?.type ?? '');
@@ -112,7 +113,7 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
           <label>Name on the page<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional" /></label>
         </div>
         <div className="ideas" role="group" aria-label="What to include">{subjects.map((subject) => <button type="button" key={subject.id} aria-pressed={!left.has(subject.id)} onClick={() => flip(subject.id)}>{subject.name}</button>)}</div>
-        <label className="toggle"><span><b>List every entry</b><small>With times and notes.</small></span><input type="checkbox" role="switch" checked={entries} onChange={(e) => setEntries(e.target.checked)} /></label>
+        <label className="toggle"><span><b>List every entry</b><small>With times, tags and notes.</small></span><input type="checkbox" role="switch" checked={entries} onChange={(e) => setEntries(e.target.checked)} /></label>
         <div className="row-actions">
           <button className="btn primary" disabled={!columns.length} onClick={() => window.print()}><Printer size={16} /> Print or save as PDF</button>
           <button className="btn ghost" onClick={() => onBack('weekly')}><ChevronLeft size={16} /> Back to review</button>
@@ -134,7 +135,7 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
         {columns.map(({ subject, metric, words }) => {
           const logs = subject.logs.filter((log) => log.date >= from), stats = words ? [] : statsFor(subject, range);
           const days = fullDays(subject, lastDays(subject.days, range)), counts = subject.stool ? stoolCounts(logs) : [], typed = counts.reduce((sum, n) => sum + n, 0);
-          const none = subject.stool ? days.filter((day) => day.value === 0).length : 0;
+          const tags = tagUse(logs), none = subject.stool ? days.filter((day) => day.value === 0).length : 0;
           return (
             <article key={subject.id}>
               <h2>{subject.name}</h2>
@@ -144,9 +145,10 @@ export function HealthReport({ data, onBack }: { data: NonNullable<ReturnType<ty
                 {subject.stool ? <tr><th scope="row">Days with none</th><td>{none}</td><td>of {plural(days.length, 'day')}</td></tr> : null}
               </tbody></table>
               {typed ? <><h3>Bristol type</h3><table className="health-stats"><tbody>{STOOL_TYPES.map((label, i) => counts[i] ? <tr key={label}><th scope="row">Type {i + 1}</th><td>{counts[i]}</td><td>{label}</td></tr> : null)}</tbody></table></> : null}
+              {tags.length ? <><h3>Tags</h3><table className="health-stats"><tbody>{tags.map((tag) => <tr key={tag.key}><th scope="row">{tag.name}</th><td>{tag.count}</td><td>on {plural(new Set(logs.filter((log) => hasTag(log, tag.name)).map((log) => log.date)).size, 'day')}</td></tr>)}</tbody></table></> : null}
               {entries && logs.length ? (
-                <><h3>Entries</h3><table className="health-entries"><thead><tr><th>Day</th><th>Time</th><th>{words ? 'What was written' : 'Value'}</th><th>Note</th></tr></thead><tbody>
-                  {logs.map((log) => { const type = subject.stool ? stoolType(log) : undefined; return <tr key={log.id}><td>{longDay(log.date)}</td><td>{log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp)}</td><td>{showValue(log, metric)}{type ? `, type ${type}` : ''}</td><td>{log.note}</td></tr>; })}
+                <><h3>Entries</h3><table className="health-entries"><thead><tr><th>Day</th><th>Time</th><th>{words ? 'What was written' : 'Value'}</th>{tags.length ? <th>Tags</th> : null}<th>Note</th></tr></thead><tbody>
+                  {logs.map((log) => { const type = subject.stool ? stoolType(log) : undefined; return <tr key={log.id}><td>{longDay(log.date)}</td><td>{log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp)}</td><td>{showValue(log, metric)}{type ? `, type ${type}` : ''}</td>{tags.length ? <td>{tagsOf(log).join(', ')}</td> : null}<td>{log.note}</td></tr>; })}
                 </tbody></table></>
               ) : null}
             </article>

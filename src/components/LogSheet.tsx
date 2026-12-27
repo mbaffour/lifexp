@@ -4,14 +4,17 @@ import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { changeWeightUnit, deleteMetricLog, editMetricLog, logMetric, oddReading } from '../utils/actions';
 import { useOnce } from '../hooks/useOnce';
 import { useSheet } from '../hooks/useSheet';
+import { useTags } from '../hooks/useTags';
 import { dayMonth, dayOf, isRealDay, momentOn, todayKey } from '../utils/dates';
 import { STOOL_TYPES, amount, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
 import { num, readNumber, unitFor } from '../utils/format';
+import { tagsOf } from '../utils/tags';
 import { convertWeight, isWeightUnit, weightUnitOf } from '../utils/units';
 import type { MetricDefinition, MetricLog } from '../types';
 import { Icon } from './Icon';
 import { ScalePick } from './ScalePick';
 import { StoolShape } from './StoolShape';
+import { TagPick } from './TagPick';
 import { useToast } from './Toast';
 import { UnitPick } from './UnitPick';
 
@@ -36,6 +39,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
   const [value, setValue] = useState(doubt?.value ?? first);
   const [note, setNote] = useState(log?.note ?? '');
   const [type, setType] = useState(log ? stoolType(log) : undefined);
+  const tags = useTags(metric.id, log ? tagsOf(log) : []);
   const [at, setAt] = useState(local(log ? new Date(log.timestamp) : date ? momentOn(date) : new Date()));
   const [opened] = useState(at);
   const [error, setError] = useState('');
@@ -68,7 +72,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
     }
     const converted = pounds && unit !== weightUnitOf(metric.unit);
     if (converted) await changeWeightUnit(unit);
-    const draft = { value: parsed, note: note.trim(), at: at === opened && log ? new Date(log.timestamp) : when, tags: type ? [`type:${type}`] : [] };
+    const draft = { value: parsed, note: note.trim(), at: at === opened && log ? new Date(log.timestamp) : when, tags: type ? [`type:${type}`] : [], own: tags.all() };
     if (log) {
       await editMetricLog(log, draft);
       toast(converted ? `${metric.name} updated. Everything is in ${unit} now.` : `${metric.name} updated.`);
@@ -80,8 +84,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
   };
   const remove = async () => {
     if (!log) return;
-    await deleteMetricLog(log);
-    toast('Entry deleted.');
+    toast('Entry deleted.', 'success', await deleteMetricLog(log));
     close();
   };
   const was = weight && last && !log ? valueOf(last, metric) : null;
@@ -124,13 +127,15 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
           </fieldset>
         ) : null}
 
+        <TagPick {...tags} />
+
         <div className="log-extra">
           <label>When<input type="datetime-local" value={at} max={local(new Date())} onChange={(e) => { setAt(e.target.value); setError(''); }} /></label>
           <label>Note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></label>
         </div>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className="sheet-actions">
-          {log ? <button type="button" className="btn danger lg" onClick={remove}><Trash2 size={16} /> Delete</button> : null}
+          {log ? <button type="button" className="btn danger lg" onClick={() => void once(remove)}><Trash2 size={16} /> Delete</button> : null}
           <button className="btn primary lg">{odd ? `Save ${num(readNumber(value), 2)}` : log ? 'Save changes' : 'Save'}</button>
         </div>
       </form>

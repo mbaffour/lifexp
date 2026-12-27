@@ -10,6 +10,7 @@ import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { num, unitFor } from './format';
 import { marksOf } from './habits';
 import { WEIGHT_UNIT, amount, isTap, shownName, valueOf, wayOf } from './insights';
+import { hasTag, tagKey, tagsOf, withTags } from './tags';
 import { focusLeft, getFocus, getStopwatch, setFocus, setStopwatch, type Focus } from './timer';
 import { reflectionId, type Period } from './review';
 import { PRIORITY_XP, dueOf, nextDue } from './todos';
@@ -58,9 +59,32 @@ async function takeBackXP(rows: XPTransaction[]) {
   await updateStats({ totalXP: Math.max(0, stats.totalXP - amount), coins: Math.max(0, stats.coins - coins) });
 }
 
+/** Save the order and the groups of the habits. Only the ones that changed are written, so only those are sent to other devices. */
+export async function arrangeHabits(items: { id: string; group?: string }[]) {
+  await db.transaction('rw', db.habits, async () => {
+    const now = new Date().toISOString();
+    for (const [order, { id, group }] of items.entries()) {
+      const habit = await db.habits.get(id);
+      if (habit && (habit.order !== order || (habit.group ?? '') !== (group ?? ''))) await db.habits.update(id, { order, group: group || undefined, updatedAt: now });
+    }
+  });
+}
+
+/** "Going well today" on a habit being broken. It counts the day for the streak and changes nothing else. */
+export async function logClean(habit: Habit, date = todayKey()) {
+  const now = new Date().toISOString();
+  await db.transaction('rw', [db.habitCompletions, db.userStats, db.xpTransactions, db.settings], async () => {
+    if (await db.habitCompletions.where('habitId').equals(habit.id).filter((row) => row.date === date && (Boolean(row.clean) || Boolean(row.slip))).count()) return;
+    await db.habitCompletions.add({ id: uuid('hc_'), habitId: habit.id, date, completedAt: date === todayKey() ? now : undefined, count: 0, notes: '', skipped: true, clean: true, xpEarned: 0, createdAt: now });
+    await addXP(0, 'skip', habit.id, `A good day without ${habit.name}`);
+  });
+}
+
 /** A habit you are breaking happened. No XP is lost: writing it down is the useful part. */
 export async function logSlip(habit: Habit, { date = todayKey(), note = '' }: { date?: string; note?: string } = {}) {
   const now = new Date().toISOString();
+  // The day was not a good one after all.
+  await db.habitCompletions.where('habitId').equals(habit.id).filter((row) => row.date === date && Boolean(row.clean)).delete();
   await db.habitCompletions.add({ id: uuid('hc_'), habitId: habit.id, date, completedAt: date === todayKey() ? now : undefined, count: 0, notes: note, skipped: true, slip: true, xpEarned: 0, createdAt: now });
   await addXP(0, 'slip', habit.id, `A slip on ${habit.name}`);
 }
@@ -227,20 +251,43 @@ export async function saveFocus(focus: Focus, now = Date.now()) {
   return xp === undefined ? undefined : { xp, minutes, full, end };
 }
 
-/** Delete an entry, with the XP it earned if that was today. */
-export async function deleteMetricLog(log: MetricLog) {
-  await db.transaction('rw', [db.metricLogs, db.userStats, db.xpTransactions], async () => {
-    await db.metricLogs.delete(log.id);
-    const made = Date.parse(log.createdAt);
-    const paid = (await db.xpTransactions.where('sourceId').equals(log.metricId).toArray()).filter((row) => row.sourceType === 'metric' && Math.abs(Date.parse(row.createdAt) - made) < 2000);
-    await takeBackXP(paid.slice(0, 1));
+/**
+ * Delete an entry, with the XP it earned if that was today. Returns the way back: the very same
+ * record and XP, once, however often it is asked.
+ */
+export async function deleteMetricLog(log: Pick<MetricLog, 'id'>) {
+  const tables = [db.metricLogs, db.userStats, db.xpTransactions];
+  const gone = await db.transaction('rw', tables, async () => {
+    // Someone may have deleted it already, or changed it since it was drawn.
+    const own = await db.metricLogs.get(log.id);
+    if (!own) return undefined;
+    await db.metricLogs.delete(own.id);
+    const made = Date.parse(own.createdAt), away = (row: XPTransaction) => Math.abs(Date.parse(row.createdAt) - made);
+    const paid = (await db.xpTransactions.where('sourceId').equals(own.metricId).toArray()).filter((row) => row.sourceType === 'metric' && away(row) < 2000).sort((a, b) => away(a) - away(b)).slice(0, 1);
+    await takeBackXP(paid);
+    return { own, paid };
   });
+  return async () => {
+    if (!gone) return;
+    await db.transaction('rw', tables, async () => {
+      if (await db.metricLogs.get(gone.own.id)) return;
+      await db.metricLogs.add(gone.own);
+      await giveBackXP(gone.paid);
+    });
+  };
+}
+/** The other way round from `takeBackXP`: the same records again, and what they add to the totals. */
+async function giveBackXP(rows: XPTransaction[]) {
+  const have = await db.xpTransactions.bulkGet(rows.map((row) => row.id)), missing = rows.filter((_, i) => !have[i]), stats = await db.userStats.get('stats');
+  if (!missing.length || !stats) return;
+  await db.xpTransactions.bulkAdd(missing);
+  await updateStats({ totalXP: stats.totalXP + missing.reduce((sum, row) => sum + row.amount, 0), coins: stats.coins + missing.reduce((sum, row) => sum + Math.max(0, Math.floor(row.amount / 10)), 0) });
 }
 
-export type LogDraft = { value: MetricLog['value']; note?: string; at?: Date; tags?: string[] };
+export type LogDraft = { value: MetricLog['value']; note?: string; at?: Date; tags?: string[]; /** The person's own tags. Left out, an entry keeps the ones it has. */ own?: string[] };
 
 /** Save a metric log. Entries for a past day are kept but earn no XP, so filling in history is never a way to farm it. */
-export async function logMetric(metric: MetricDefinition, { value, note = '', at = new Date(), tags = [] }: LogDraft) {
+export async function logMetric(metric: MetricDefinition, { value, note = '', at = new Date(), tags = [], own = [] }: LogDraft) {
   const date = dayOf(at);
   const xp = date === todayKey() ? 8 : 0;
   return db.transaction('rw', [db.metricLogs, db.userStats, db.xpTransactions, db.settings], async () => {
@@ -251,7 +298,7 @@ export async function logMetric(metric: MetricDefinition, { value, note = '', at
       date,
       value,
       note,
-      tags: [wayOf(metric) === 'daily' ? 'daily-summary' : 'event', ...tags],
+      tags: withTags([wayOf(metric) === 'daily' ? 'daily-summary' : 'event', ...tags], own),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -263,13 +310,69 @@ export async function logMetric(metric: MetricDefinition, { value, note = '', at
   });
 }
 
-export async function editMetricLog(log: MetricLog, { value, note = '', at = new Date(log.timestamp), tags = [] }: LogDraft) {
+export async function editMetricLog(log: MetricLog, { value, note = '', at = new Date(log.timestamp), tags = [], own = tagsOf(log) }: LogDraft) {
   await db.metricLogs.update(log.id, {
     value, note, timestamp: at.toISOString(), date: dayOf(at),
-    tags: [...log.tags.filter((tag) => !tag.startsWith('type:')), ...tags],
+    tags: withTags([...log.tags.filter((tag) => !tag.startsWith('type:')), ...tags], own),
     updatedAt: new Date().toISOString(),
   });
 }
+
+/**
+ * Give a tag another name everywhere, or none. A name already in use joins the two. Returns how many
+ * entries it changed, and the way back.
+ */
+export async function renameTag(from: string, to: string) {
+  const was: { id: string; tags: string[] }[] = [], stamp = new Date().toISOString();
+  await db.transaction('rw', db.metricLogs, async () => {
+    const rows = await db.metricLogs.filter((log) => hasTag(log, from)).toArray();
+    was.push(...rows.map(({ id, tags }) => ({ id, tags })));
+    await db.metricLogs.bulkPut(rows.map((log) => ({ ...log, tags: withTags(log.tags, tagsOf(log).map((name) => (tagKey(name) === tagKey(from) ? to : name))), updatedAt: stamp })));
+  });
+  const undo = () => db.transaction('rw', db.metricLogs, async () => {
+    const rows = await db.metricLogs.bulkGet(was.map((row) => row.id)), updatedAt = new Date().toISOString();
+    // Only this one tag goes back. Whatever else was changed since stays changed.
+    await db.metricLogs.bulkPut(rows.flatMap((log, i) => {
+      if (!log || (hasTag(log, from) && tagKey(from) !== tagKey(to))) return [];
+      if (log.updatedAt === stamp) return [{ ...log, tags: was[i].tags, updatedAt }];
+      const joined = tagKey(from) !== tagKey(to) && hasTag(was[i], to), spelled = tagsOf(was[i]).find((name) => tagKey(name) === tagKey(from))!;
+      return [{ ...log, tags: withTags(log.tags, [...tagsOf(log).filter((name) => joined || tagKey(name) !== tagKey(to)), spelled]), updatedAt }];
+    }));
+  });
+  return { count: was.length, undo };
+}
+
+/** Hide a metric, or show it again. Its entries stay. */
+export const hideMetric = (metric: Pick<MetricDefinition, 'id'>, archived = true) => db.metricDefinitions.update(metric.id, { archived, updatedAt: new Date().toISOString() });
+
+/** What is asked before a metric goes for good. */
+export const sureToDelete = (name: string, entries: number) => (entries ? `Delete ${name} and its ${entries === 1 ? '1 entry' : `${num(entries)} entries`}? To keep ${entries === 1 ? 'it' : 'them'}, hide it instead.` : `Delete ${name}? It has no entries.`);
+
+/** Delete a metric and every entry in it. The XP earned with it stays, as it does for a habit. Returns the way back. */
+export async function deleteMetric(metric: Pick<MetricDefinition, 'id'>) {
+  const gone = await db.transaction('rw', [db.metricDefinitions, db.metricLogs], async () => {
+    const own = await db.metricDefinitions.get(metric.id), logs = await db.metricLogs.where('metricId').equals(metric.id).toArray();
+    await db.metricLogs.bulkDelete(logs.map((log) => log.id));
+    await db.metricDefinitions.delete(metric.id);
+    return { own, logs };
+  });
+  const undo = () => db.transaction('rw', [db.metricDefinitions, db.metricLogs], async () => {
+    if (!gone.own || await db.metricDefinitions.get(metric.id)) return;
+    await db.metricDefinitions.add(gone.own);
+    await db.metricLogs.bulkPut(gone.logs);
+  });
+  return { count: gone.logs.length, undo };
+}
+
+/** Put metrics in this order. Only the ones that move are written. */
+export async function orderMetrics(ids: string[]) {
+  const updatedAt = new Date().toISOString();
+  await db.transaction('rw', db.metricDefinitions, async () => {
+    for (const [order, id] of ids.entries()) if ((await db.metricDefinitions.get(id))?.order !== order) await db.metricDefinitions.update(id, { order, updatedAt });
+  });
+}
+/** The person's own order first. What they never placed comes after, and says nothing here. */
+export const byPlace = (a: Pick<MetricDefinition, 'order'>, b: Pick<MetricDefinition, 'order'>) => (a.order ?? 1e6) - (b.order ?? 1e6);
 
 /** Start keeping something new, or show it again if it is only hidden. */
 export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' | 'unit'>) {
@@ -315,14 +418,14 @@ export async function changeWeightUnit(to: WeightUnit) {
   });
 }
 
-/** The metrics to offer on Today: what this person logs most, then the everyday ones. */
+/** The metrics to offer on Today: in the person's own order if they made one, else what they log most, then the everyday ones. */
 export function quickMetrics(metrics: MetricDefinition[], logs: MetricLog[], limit = 6) {
   const since = Date.now() - 30 * 86400000, used = new Map<string, number>();
   logs.forEach((log) => { if (Date.parse(log.timestamp) > since) used.set(log.metricId, (used.get(log.metricId) ?? 0) + 1); });
   const everyday = ['Weight', 'Poops', 'Water intake', 'Mood', 'Sleep hours', 'Energy'];
   const rank = (metric: MetricDefinition) => (everyday.indexOf(shownName(metric.name)) + 1 || 99);
   return metrics.filter((metric) => !metric.archived && metric.quickLogEnabled)
-    .sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, limit);
+    .sort((a, b) => byPlace(a, b) || (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, limit);
 }
 
 export { isTap };
