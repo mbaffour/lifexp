@@ -1350,3 +1350,53 @@ a.privacy-chip:hover { color: var(--text); }
 
 /* Very large text: long buttons take two lines rather than leaving the screen. */
 .backup-hero .btn, .panel > .btn { max-width: 100%; white-space: normal; }
+
+/* Share pictures */
+.log-sheet:has(.share-body) .sheet-content { gap: 10px; }
+.share-body, .share-side { display: grid; gap: 12px; min-width: 0; }
+.share-view { height: clamp(150px, 100dvh - 506px, 430px); display: grid; place-items: center; min-width: 0; border-radius: 14px; background: var(--surface-2); padding: 12px; box-sizing: content-box; }
+.share-view canvas { display: block; border-radius: 10px; box-shadow: var(--shadow-md); }
+.share-view canvas.clear { box-shadow: none; }
+/* A stand-in for a photo, bright above and dark below, to show that a sticker reads on both. */
+.share-view.photo { background: linear-gradient(#e9f1f6 0 34%, #b9cdd6 34% 48%, #6f8b86 48% 66%, #2d4743 66%); }
+.share-side .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.share-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.share-looks button { display: grid; justify-items: center; gap: 4px; min-width: 0; padding: 4px 0; border: 0; border-radius: 10px; background: none; color: var(--text-2); font-size: 0.78rem; font-weight: 600; }
+.share-looks button.on { color: var(--text); }
+.share-looks i { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); }
+.share-looks i b { width: 12px; height: 12px; border-radius: 4px; }
+.share-looks button.on i { outline: 2px solid var(--text); outline-offset: 2px; }
+.share-looks .checker { background: repeating-conic-gradient(#9a9aa6 0 25%, #c9c9d2 0 50%) 50% / 10px 10px; }
+.share-switches { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-switches .off { color: var(--text-3); background: none; }
+.share-said { min-height: 1.4em; color: var(--text-2); font-size: 0.84rem; line-height: 1.4; }
+.share-said.bad { color: var(--danger-ink); font-weight: 600; }
+.share-actions .btn { padding-inline: 14px; }
+@media (max-width: 359px) { .share-actions { gap: 6px; } .share-actions .btn { padding-inline: 10px; } }
+@media (max-height: 700px) and (max-width: 820px) { .log-sheet:has(.share-body) { max-height: 96dvh; } .log-sheet:has(.share-body) .sheet-content { padding-top: 8px; padding-bottom: 10px; gap: 6px; } .share-body, .share-side { gap: 8px; } .share-view { height: clamp(150px, 100dvh - 408px, 300px); padding: 8px; } }
+@media (min-width: 821px) {
+  .log-sheet:has(.share-body) { width: 820px; }
+  .share-body { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
+  .share-view { height: min(560px, 100dvh - 240px); padding: 16px; }
+  .share-side { align-content: start; }
+  .share-side .sheet-actions { position: static; }
+}
+.share-open { flex: none; color: var(--text-3); }
+@media (max-width: 820px) { .quit-row:has(.btn.xp) .share-open { display: none; } }
+.subject-card .share-open { position: relative; z-index: 1; margin-right: -8px; }
+.patterns li, .insight-grid article:has(.share-open) { position: relative; padding-right: 44px; }
+.patterns .share-open, .insight-grid .share-open { position: absolute; top: 4px; right: 2px; }
+.hero-progress-copy { position: relative; }
+.hero-progress-copy .share-open { position: absolute; top: 0; right: 0; }
+.share-all { justify-self: start; grid-column: 1 / -1; }
+.hero-progress.plain .share-all { margin-top: 14px; }
+.celebrate-actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; width: 100%; margin-top: 12px; }
+.share-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px 16px; }
+.share-grid button { display: grid; justify-items: start; width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
+.share-grid canvas { width: 100%; aspect-ratio: 1; margin-bottom: 10px; border-radius: 16px; border: 1px solid var(--border); transition: transform 0.16s ease; }
+.share-grid button:hover canvas { transform: translateY(-2px); }
+.share-grid button:active canvas { transform: scale(0.98); }
+.share-grid strong { font-size: 0.94rem; font-weight: 650; overflow-wrap: anywhere; }
+.share-grid small { color: var(--text-3); font-size: 0.82rem; }
+@media (max-width: 480px) { .share-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
+@media (prefers-reduced-motion: reduce) { .share-grid canvas { transition: none; } }

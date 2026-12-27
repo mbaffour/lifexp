@@ -1,14 +1,14 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, HeartPulse, Printer, Share2, Trophy } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, HeartPulse, Images, Printer, Share2, Trophy } from 'lucide-react';
 import { ShareRing, TimeChart } from '../components/Charts';
 import { DayInput } from '../components/DayInput';
 import { HealthReport } from '../components/HealthReport';
 import { Icon } from '../components/Icon';
 import { NoteBox } from '../components/NoteBox';
 import { RowMenu } from '../components/RowMenu';
-import { ShareSheet } from '../components/ShareSheet';
+import { Share } from '../components/Share';
 import { useLifeData } from '../hooks/useLifeData';
 import { saveReflection } from '../utils/actions';
 import { addDaysToKey, dateKey, isRealDay, longDay, todayKey } from '../utils/dates';
@@ -17,6 +17,7 @@ import { plural } from '../utils/format';
 import { amount } from '../utils/insights';
 import { datesPeriod, periodOf, reflectionId, reviewOf, stepPeriod, type HabitLine, type MetricLine, type Span } from '../utils/review';
 import { spell } from '../utils/timer';
+import { ENOUGH, type ShareAsk } from '../share/ask';
 
 const SPANS: [Span, string][] = [['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['dates', 'Dates']];
 const EARLIEST = '2000-01-01';
@@ -66,12 +67,13 @@ function MetricRow({ line }: { line: MetricLine }) {
 
 export function Reports() {
   const data = useLifeData();
-  const [params, setParams] = useSearchParams(), [sharing, setSharing] = useState(false);
+  const navigate = useNavigate(), [params, setParams] = useSearchParams(), [sharing, setSharing] = useState(false);
   const today = todayKey(), starts = data?.settings?.weekStartsOn ?? 'sunday';
   const asked = params.get('span'), span: Span = SPANS.some(([value]) => value === asked) ? asked as Span : 'week';
   const at = isDay(params.get('at')) && params.get('at')! <= today ? params.get('at')! : today, to = isDay(params.get('to')) ? params.get('to')! : today;
   const period = useMemo(() => (span === 'dates' ? datesPeriod(at, to, today) : periodOf(span, at, starts, today)), [span, at, to, starts, today]);
   const review = useMemo(() => (data?.stats ? reviewOf(data, period, today) : undefined), [data, period, today]);
+  const picture = useMemo((): ShareAsk | undefined => (review ? { kind: 'review', review, xp: data?.settings?.xpEnabled !== false } : undefined), [review, data?.settings?.xpEnabled]);
   if (!data?.stats || !review) return null;
   if (asked === 'health') return <HealthReport data={data} onBack={() => setParams({ span: 'week' })} />;
 
@@ -100,8 +102,9 @@ export function Reports() {
           </div>
         ) : null}
         <span className="push review-tools">
-          {now.active ? <button className="btn share-btn" aria-label="Share" onClick={() => setSharing(true)}><Share2 size={16} /> <span>Share</span></button> : null}
+          {now.active >= ENOUGH ? <button className="btn share-btn" aria-label="Share" onClick={() => setSharing(true)}><Share2 size={16} /> <span>Share</span></button> : null}
           <RowMenu label="More for this review" items={[
+            { label: 'More pictures to share', icon: <Images size={16} />, onSelect: () => navigate('/app/achievements/share') },
             { label: 'Print or save as PDF', icon: <Printer size={16} />, onSelect: () => window.print() },
             { label: 'Spreadsheet of entries', icon: <FileSpreadsheet size={16} />, onSelect: csv },
             { label: 'Health log for a doctor', icon: <HeartPulse size={16} />, onSelect: () => setParams({ span: 'health' }) },
@@ -182,7 +185,7 @@ export function Reports() {
         </section>
       ) : null}
 
-      {sharing ? <ShareSheet review={review} xp={xpOn} onClose={() => setSharing(false)} /> : null}
+      {sharing && picture ? <Share ask={picture} onClose={() => setSharing(false)} /> : null}
     </main>
   );
 }

@@ -316,7 +316,13 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
   ];
 }
 
-export interface Pattern { ids: [string, string]; text: string; note: string; strength: number }
+export interface Pattern {
+  ids: [string, string]; text: string; note: string; strength: number;
+  /** The same finding in parts, for a picture: the averages of `effect` on days with the cause, and on the others. */
+  cause: { name: string; how: 'done' | 'slip' | 'above'; at: string }; effect: string; unit: string; high: number; low: number; days: number;
+  /** Set by the gallery when either side is something people keep to themselves. */
+  private?: boolean;
+}
 const MIN_SIDE = 10;
 const words = (name: string) => name.toLowerCase().split(/\W+/).filter((word) => word.length > 3);
 
@@ -354,6 +360,7 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
         ids: [cause.subject.id, effect.subject.id], pair: [cause.subject.id, effect.subject.id].sort().join(), strength,
         text: `${when}, ${effect.subject.name} averages ${amount(a, unit)}. On other days it is ${amount(b, unit)}.`,
         note: `${high.length} days against ${low.length}`,
+        cause: { name, how: cause.subject.way === 'done' ? 'done' : cause.subject.quit ? 'slip' : 'above', at: amount(middle, cause.subject.unit) }, effect: effect.subject.name, unit, high: a, low: b, days: both.length,
       });
     }
   }
@@ -361,7 +368,7 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
   const seen = new Set<string>();
   return found.filter((item) => item.strength >= bar).sort((a, b) => b.strength - a.strength)
     .filter((item) => !seen.has(item.pair) && seen.add(item.pair)).slice(0, limit)
-    .map(({ ids, text, note, strength }) => ({ ids, text, note, strength }));
+    .map((item) => { const own: Pattern & { pair?: string } = { ...item }; delete own.pair; return own; });
 }
 
 /** Days as columns, or weekly averages once there are too many to read. */

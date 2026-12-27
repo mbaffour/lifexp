@@ -36,6 +36,7 @@ const Planner = page(() => import('./pages/Planner'), 'Planner');
 const Reports = page(() => import('./pages/Reports'), 'Reports');
 const Settings = page(() => import('./pages/Settings'), 'Settings');
 const SubjectPage = page(() => import('./pages/SubjectPage'), 'SubjectPage');
+const ShareGallery = page(() => import('./pages/ShareGallery'), 'ShareGallery');
 const TimeTracker = page(() => import('./pages/TimeTracker'), 'TimeTracker');
 
 export default function App() {
@@ -65,6 +66,7 @@ export default function App() {
               <Route path="day/:date" element={<DayPage />} />
               <Route path="analytics" element={<Analytics />} />
               <Route path="achievements" element={<Achievements />} />
+              <Route path="achievements/share" element={<ShareGallery />} />
               <Route path="reports" element={<Reports />} />
               <Route path="backup" element={<BackupRestore />} />
               <Route path="settings" element={<Settings />} />

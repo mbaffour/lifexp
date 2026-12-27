@@ -1,4 +1,5 @@
-import { Check, Lock, Snowflake } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, Images, Lock, Snowflake } from 'lucide-react';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
 import { FlameMark } from '../components/FlameMark';
@@ -6,10 +7,12 @@ import { Icon } from '../components/Icon';
 import { NextUpRow } from '../components/NextUpRow';
 import { medalArt } from '../utils/art';
 import { RankCrest } from '../components/RankCrest';
+import { ShareButton } from '../components/Share';
 import { Rewards } from '../components/Rewards';
 import { XPBar } from '../components/XPBar';
 import { plural, unitFor } from '../utils/format';
 import { awardProgress, FLAMES, TIERS } from '../utils/progression';
+import { ENOUGH } from '../share/ask';
 import { LEVELS_PER_RANK, rankColors, ranks } from '../utils/gamification';
 
 export function Achievements() {
@@ -33,6 +36,7 @@ export function Achievements() {
             <div className="hero-progress-copy">
               <p className="eyebrow">{level.currentRank}</p>
               <h2>Level {level.level}</h2>
+              {level.level > 1 ? <ShareButton what="your level" ask={() => ({ kind: 'level', xp: data.stats!.totalXP })} /> : null}
               <XPBar totalXP={data.stats.totalXP} />
             </div>
           </>
@@ -46,12 +50,13 @@ export function Achievements() {
           {xpEnabled ? <div><dt>Quest XP</dt><dd>{xpFromQuests.toLocaleString()}</dd></div> : null}
         </dl>
         {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
+        <Link className="btn small share-all" to="/app/achievements/share"><Images size={16} /> Pictures to share</Link>
       </section>
 
       {xpEnabled ? <Rewards rewards={data.rewards} coins={data.stats.coins} xp={data.xpTransactions} /> : null}
 
       <section className="card">
-        <header className="card-head"><h2>Flame</h2><span className="count">{flame.next ? `${plural(flame.next.min - streak.current, 'day')} to ${flame.next.name}` : 'Top flame'}</span></header>
+        <header className="card-head"><h2>Flame</h2><span className="count">{flame.next ? `${plural(flame.next.min - streak.current, 'day')} to ${flame.next.name}` : 'Top flame'}</span>{streak.current >= ENOUGH ? <span className="push"><ShareButton what="your streak" ask={() => ({ kind: 'streak', current: streak.current, best: streak.best, active: progress.active, frozen: streak.frozenDays })} /></span> : null}</header>
         <ol className="flame-ladder">
           {FLAMES.map((f, index) => (
             <li key={f.id} className={`${index <= flame.index ? 'reached' : ''} ${index === flame.index ? 'current' : ''}`}>
@@ -99,6 +104,7 @@ export function Achievements() {
                   <span className="bar"><span style={{ width: `${pct}%` }} /></span>
                   <small className="faint">{next ? `${(next - track.value).toLocaleString()} to ${TIERS[track.tier + 1]}` : 'Every tier reached'}</small>
                 </div>
+                {track.tier >= 0 ? <ShareButton what={`${track.name} mastery`} ask={() => ({ kind: 'tier', name: track.name, icon: track.icon, tier: track.tier, value: track.value, unit: track.unit })} /> : null}
                 <span className="pips" aria-hidden="true">{TIERS.map((t, i) => <i key={t} className={i <= track.tier ? `on t${i}` : ''} />)}</span>
               </article>
             );
@@ -129,6 +135,7 @@ export function Achievements() {
                     <small className="faint">+{achievement.xpReward} XP</small>
                   ) : null}
                 </div>
+                {isUnlocked ? <ShareButton what={achievement.name} ask={() => ({ kind: 'award', award: achievement })} /> : null}
               </article>
             );
           })}
