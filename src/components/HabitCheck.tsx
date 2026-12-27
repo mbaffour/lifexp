@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Minus, Plus, Trash2 } from 'lucide-react';
 import type { Habit } from '../types';
 import { clearHabitDay, logHabit, logSlip } from '../utils/actions';
@@ -20,16 +20,29 @@ const TAPS = 12;
 export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }: { habit: Habit; mark?: DayMark; date?: string; disabled?: boolean }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const count = mark?.count ?? 0, done = Boolean(mark?.done), many = habit.targetCount > 1, part = many && !done;
+  // The tap shows at once and is saved behind it. When the record changes, the record speaks again.
+  const [mine, setMine] = useState<{ mark?: DayMark; count: number; done: boolean } | null>(null), last = useRef(0);
+  const now = mine && mine.mark === mark ? mine : { count: mark?.count ?? 0, done: Boolean(mark?.done) };
+  const { count, done } = now, many = habit.targetCount > 1, part = many && !done;
 
   const tap = async () => {
+    const at = performance.now(), quick = at - last.current < 350;
+    last.current = at;
+    // A double tap is one tick, not a tick and an untick.
+    if (quick && (!many || done)) return;
     if (many && (done || habit.targetCount > TAPS)) return setOpen(true);
-    if (done) {
-      await clearHabitDay(habit, date);
-      return toast(`${habit.name} unticked.`, 'info');
+    const next = done ? 0 : count + 1;
+    setMine({ mark, count: next, done: !done && next >= habit.targetCount });
+    try {
+      if (done) {
+        await clearHabitDay(habit, date);
+        return toast(`${habit.name} unticked.`, 'info');
+      }
+      const result = await logHabit(habit, { date, count: many ? 1 : undefined });
+      if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
+    } finally {
+      window.setTimeout(() => setMine((known) => (known && known.count === next ? null : known)), 500);
     }
-    const result = await logHabit(habit, { date, count: many ? 1 : undefined });
-    if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
   };
   const say = done ? `${habit.name}, done. ${many ? 'Change it' : 'Untick'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one'}` : `Complete ${habit.name}`;
   return (

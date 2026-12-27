@@ -11,9 +11,9 @@ import { RowMenu } from '../components/RowMenu';
 import { Share } from '../components/Share';
 import { useLifeData } from '../hooks/useLifeData';
 import { saveReflection } from '../utils/actions';
-import { addDaysToKey, dateKey, isRealDay, longDay, todayKey } from '../utils/dates';
+import { addDaysToKey, dateKey, daySpan, isRealDay, longDay, todayKey } from '../utils/dates';
 import { downloadBlob, entriesCsv } from '../utils/export';
-import { plural } from '../utils/format';
+import { num, plural } from '../utils/format';
 import { amount } from '../utils/insights';
 import { datesPeriod, periodOf, reflectionId, reviewOf, stepPeriod, type HabitLine, type MetricLine, type Span } from '../utils/review';
 import { spell } from '../utils/timer';
@@ -115,18 +115,18 @@ export function Reports() {
       <section className="card review-hero">
         <div className="review-when">
           {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${span} before`} disabled={period.start <= first} onClick={() => go(-1)}><ChevronLeft size={20} /></button>}
-          <p>{period.label}{period.label === 'This week' || period.label === 'Last week' ? <small> {format(parseISO(period.start), 'MMM d')} to {format(parseISO(period.end), period.start.slice(0, 7) === period.end.slice(0, 7) ? 'd' : 'MMM d')}</small> : null}</p>
+          <p>{period.label}{period.label === 'This week' || period.label === 'Last week' ? <small> {daySpan(period.start, period.end)}</small> : null}</p>
           {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${span} after`} disabled={!stepPeriod(period, 1, starts, today)} onClick={() => go(1)}><ChevronRight size={20} /></button>}
         </div>
         <h2>{review.title}</h2>
         <p className="review-words">{review.words}</p>
         {now.active ? (
           <div className="tiles">
-            <Tile label="Habits done" value={now.habits.toLocaleString()}><Change now={now.habits} before={before?.habits} words={(value) => value.toLocaleString()} /></Tile>
+            <Tile label="Habits done" value={num(now.habits)}><Change now={now.habits} before={before?.habits} words={(value) => num(value)} /></Tile>
             <Tile label="Active days" value={`${now.active} of ${review.days}`}><Change now={now.active} before={before?.active} words={(value) => plural(value, 'day')} /></Tile>
             {now.minutes || before?.minutes ? <Tile label="Time tracked" value={spell(now.minutes)}><Change now={now.minutes} before={before?.minutes} words={spell} /></Tile> : null}
-            {now.todos || before?.todos ? <Tile label="To-dos done" value={now.todos.toLocaleString()}><Change now={now.todos} before={before?.todos} words={(value) => value.toLocaleString()} /></Tile> : null}
-            {xpOn ? <Tile label="XP earned" value={now.xp.toLocaleString()}><Change now={now.xp} before={before?.xp} words={(value) => value.toLocaleString()} /></Tile> : null}
+            {now.todos || before?.todos ? <Tile label="To-dos done" value={num(now.todos)}><Change now={now.todos} before={before?.todos} words={(value) => num(value)} /></Tile> : null}
+            {xpOn ? <Tile label="XP earned" value={num(now.xp)}><Change now={now.xp} before={before?.xp} words={(value) => num(value)} /></Tile> : null}
           </div>
         ) : null}
         {now.active && before ? <p className="note">Arrows compare with {beforeName}.</p> : null}

@@ -1,5 +1,7 @@
 import type { NextUp } from '../utils/progression';
+import { fill } from '../utils/motion';
 import { Icon } from './Icon';
+import { num } from '../utils/format';
 
 export function NextUpRow({ next }: { next: NextUp }) {
   return (
@@ -8,10 +10,10 @@ export function NextUpRow({ next }: { next: NextUp }) {
       <div>
         <small>Closest award</small>
         <strong>{next.name}</strong>
-        <span className="bar"><span style={{ width: `${Math.min(100, next.pct)}%` }} /></span>
+        <span className="bar"><span style={fill(next.pct)} /></span>
         <small>{next.detail}</small>
       </div>
-      <span className="next-up-num">{next.value.toLocaleString()}/{next.target.toLocaleString()}</span>
+      <span className="next-up-num">{num(next.value)}/{num(next.target)}</span>
     </div>
   );
 }

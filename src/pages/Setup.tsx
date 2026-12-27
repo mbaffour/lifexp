@@ -3,14 +3,17 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
 import { initializeLifeXP } from '../db/lifexpDb';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
-import { makeCategories, makeMetricDefinitions } from '../data/seed';
+import { makeMetricDefinitions, makeStartCategories } from '../data/seed';
 import { Icon } from '../components/Icon';
 import { JoinForm } from '../components/JoinForm';
 import { broughtCode } from '../sync/server';
 import { useToast } from '../components/Toast';
 import { keepStorage } from '../utils/backup';
 import { scheduleLabel } from '../utils/habits';
-import { targetLabel } from '../utils/format';
+import { readNumber, targetLabel } from '../utils/format';
+import { shownName } from '../utils/insights';
+import { currencySign, settingsFor } from '../utils/region';
+import { UnitPick } from '../components/UnitPick';
 
 const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', 'Stress', 'Water intake', 'Caffeine', 'Screen time', 'Money spent'];
 
@@ -19,16 +22,23 @@ export function Setup() {
   const [step, setStep] = useState<'hello' | 'pick' | 'join'>(() => (broughtCode() ? 'join' : 'hello'));
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [seeds] = useState(() => { const categories = makeCategories(); return { categories, habits: [...HABIT_IDEAS, ...QUIT_IDEAS].map((idea) => makeHabit(idea, categories)), metrics: makeMetricDefinitions(categories).filter((metric) => EVERYDAY.includes(metric.name)).sort((a, b) => EVERYDAY.indexOf(a.name) - EVERYDAY.indexOf(b.name)) }; });
+  const [seeds] = useState(() => { const categories = makeStartCategories(); return { categories, habits: [...HABIT_IDEAS, ...QUIT_IDEAS].map((idea) => makeHabit(idea, categories)), metrics: makeMetricDefinitions(categories).filter((metric) => EVERYDAY.includes(metric.name)).sort((a, b) => EVERYDAY.indexOf(a.name) - EVERYDAY.indexOf(b.name)) }; });
+  // Units, clock, week and money start as they are where the browser says this is. All are in Settings later.
+  const [region] = useState(() => settingsFor()), [unit, setUnit] = useState(region.weightUnit), [cost, setCost] = useState('');
   const [picked, setPicked] = useState(new Set(['Drink water', 'Exercise', 'Weight', 'Mood']));
   const flip = (item: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(item)) next.add(item); return next; });
-  const habits = seeds.habits.filter((habit) => picked.has(habit.name));
+  // In the order they were chosen, a millisecond apart, which is the order they are listed in afterwards.
+  const began = Date.parse(seeds.habits[0].createdAt);
+  const habits = [...picked].flatMap((item) => seeds.habits.find((habit) => habit.name === item) ?? []).map((habit, i) => ({ ...habit, createdAt: new Date(began + i).toISOString() }));
+  const daily = readNumber(cost);
+  const costWrong = picked.has('Smoking') && cost.trim() !== '' && !(daily >= 0);
 
   const start = async (mode: 'fresh' | 'demo') => {
+    if (mode === 'fresh' && costWrong) return document.getElementById('smoking-cost')?.focus();
     setBusy(true);
     try {
       if (mode === 'demo') await initializeLifeXP('demo', undefined, undefined, name.trim());
-      else await initializeLifeXP('fresh', seeds.categories, { habits, metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name) }, name.trim());
+      else await initializeLifeXP('fresh', seeds.categories, { habits: habits.map((habit) => (habit.name === 'Smoking' && daily > 0 ? { ...habit, costPerDay: daily } : habit)), metrics: seeds.metrics.filter((metric) => picked.has(metric.name)).map((metric) => metric.name), settings: { ...region, weightUnit: unit } }, name.trim());
     } catch {
       return toast('Your records are already here, so nothing was changed.', 'info');
     }
@@ -43,9 +53,9 @@ export function Setup() {
     navigate('/app', { replace: true });
     void start('demo');
   });
-  const chip = (label: string, icon: string, color: string, hint?: string) => (
-    <button type="button" key={label} aria-pressed={picked.has(label)} onClick={() => flip(label)}>
-      {picked.has(label) ? <Check size={16} strokeWidth={3} /> : <Icon name={icon} size={16} style={{ color }} />}<span>{label}{hint ? <small>{hint}</small> : null}</span>
+  const chip = (name: string, icon: string, color: string, hint?: string) => (
+    <button type="button" key={name} aria-pressed={picked.has(name)} onClick={() => flip(name)}>
+      {picked.has(name) ? <Check size={16} strokeWidth={3} /> : <Icon name={icon} size={16} style={{ color }} />}<span>{shownName(name)}{hint ? <small>{hint}</small> : null}</span>
     </button>
   );
 
@@ -71,8 +81,15 @@ export function Setup() {
           <div className="ideas" role="group" aria-label="Habits to build">{build.map((habit) => chip(habit.name, habit.icon, habit.color, habit.targetCount > 1 ? targetLabel(habit.targetCount, habit.unit) : scheduleLabel(habit)))}</div>
           <h2>Habits to break</h2>
           <div className="ideas" role="group" aria-label="Habits to break">{breaking.map((habit) => chip(habit.name, habit.icon, habit.color))}</div>
+          {picked.has('Smoking') ? (
+            <label className="setup-ask">What does a day of smoking cost you?
+              <span className="money-input"><i aria-hidden="true">{currencySign(region.currency)}</i><input id="smoking-cost" inputMode="decimal" value={cost} aria-invalid={costWrong} onChange={(e) => setCost(e.target.value)} placeholder="Optional" /></span>
+              <small className={costWrong ? 'form-error' : 'hint'}>{costWrong ? 'Type a number, such as 8.50.' : 'Then you see what you save without it.'}</small>
+            </label>
+          ) : null}
           <h2>Things to measure</h2>
           <div className="ideas" role="group" aria-label="Things to measure">{seeds.metrics.map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
+          {picked.has('Weight') ? <div className="setup-ask row"><span>Weight in</span><UnitPick value={unit} onPick={setUnit} /></div> : null}
           {habits.length > 5 ? <p className="note" role="status">{habits.length} habits is a lot to begin with. People who start with a few tend to keep them.</p> : null}
           <div className="setup-actions sticky">
             <button className="btn primary lg" disabled={busy} onClick={() => start('fresh')}>{picked.size ? `Start with ${picked.size}` : 'Start empty'}</button>

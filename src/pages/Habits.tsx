@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Archive, BarChart3, Bell, Flame, Palmtree, Pause, Pencil, Play, Plus, Search, SkipForward, Trash2, Undo2 } from 'lucide-react';
 import { db } from '../db/lifexpDb';
+import { useHeld } from '../hooks/useHeld';
 import { useLifeData } from '../hooks/useLifeData';
 import { AmountSheet, HabitCheck } from '../components/HabitCheck';
+import { Count } from '../components/Count';
+import { Glide } from '../components/Glide';
+import { fill } from '../utils/motion';
 import { HabitForm } from '../components/HabitForm';
 import { Icon } from '../components/Icon';
 import { QuitRow } from '../components/QuitRow';
@@ -47,10 +51,11 @@ export function Habits() {
   if (query) rows = rows.filter((habit) => habit.name.toLowerCase().includes(query.toLowerCase()) || habit.description.toLowerCase().includes(query.toLowerCase()));
   if (category !== 'all') rows = rows.filter((habit) => habit.categoryId === category);
   const rank = (habit: Habit) => { const mark = own(habit).get(today); return habit.status === 'paused' ? 4 : mark?.done ? 3 : mark?.skipped ? 2 : isDue(habit, own(habit), today, ctx) ? 0 : 1; };
+  const place = (habit: Habit) => { const at = data.categories.findIndex((cat) => cat.id === habit.categoryId); return at < 0 ? data.categories.length : at; };
   rows = [...rows].sort((a, b) => {
     const x = info.get(a.id), y = info.get(b.id);
     if (sort === 'strength') return (y?.strength ?? 0) - (x?.strength ?? 0);
-    if (sort === 'category') return a.categoryId.localeCompare(b.categoryId);
+    if (sort === 'category') return place(a) - place(b);
     if (sort === 'name') return a.name.localeCompare(b.name);
     if (sort === 'completion') return (y?.rate?.pct ?? 0) - (x?.rate?.pct ?? 0);
     return rank(a) - rank(b);
@@ -75,7 +80,7 @@ export function Habits() {
   return (
     <main className="page">
       <section className="summary-strip">
-        {active.length ? <><div><span>Done today</span><strong>{doneToday}<small> of {dueToday}</small></strong></div>
+        {active.length ? <><div><span>Done today</span><strong><Count value={doneToday} /><small> of {dueToday}</small></strong></div>
         <div><span>Strongest habit</span><strong>{strongest}<small>%</small></strong></div>
         <div><span>Done in 30 days</span><strong>{avgRate === undefined ? 'New' : <>{avgRate}<small>%</small></>}</strong></div></> : null}
         <button className="btn primary" onClick={() => setForm(form === 'new' ? null : 'new')} aria-expanded={form === 'new'}><Plus size={16} /> New habit</button>
@@ -97,8 +102,8 @@ export function Habits() {
           <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort"><option value="due">To do first</option><option value="name">Name</option><option value="strength">Strength</option><option value="completion">Done in 30 days</option><option value="category">Category</option></select>
           <button className="btn small" onClick={() => setAway(true)}><Palmtree size={15} /> Time off</button>
         </div>
-        <ul className="list habit-list-full">
-          {rows.map((habit) => {
+        <HeldRows still={`${query}|${category}|${sort}`} rows={rows}>
+          {(habit) => {
             const { streak, rate, strength } = info.get(habit.id)!, days = own(habit), mark = days.get(today);
             const paused = habit.status === 'paused', times = perWeek(habit.frequency), due = isDue(habit, days, today, ctx);
             return (
@@ -113,7 +118,7 @@ export function Habits() {
                       <span className="dots7" role="img" aria-label={`${plural(week.filter((day) => days.get(day)?.done).length, 'day')} done in the last 7`}>
                         {week.map((day) => { const past = days.get(day); return <i key={day} className={past?.done ? 'on' : past?.skipped || ctx.off.has(day) ? 'skip' : past?.count ? 'some' : ''} title={longDay(day)} />; })}
                       </span>
-                      <span className="rate" title={rate ? `Done ${rate.done} of ${rate.asked} in 30 days` : 'Strength'}><span className="bar"><span style={{ width: `${strength}%` }} /></span>{strength}% strong</span>
+                      <span className="rate" title={rate ? `Done ${rate.done} of ${rate.asked} in 30 days` : 'Strength'}><span className="bar"><span style={fill(strength)} /></span>{strength}% strong</span>
                     </span>
                   )}
                 </span>
@@ -137,8 +142,8 @@ export function Habits() {
                 </span>
               </li>
             );
-          })}
-        </ul>
+          }}
+        </HeldRows>
         {!rows.length ? <div className="empty"><p>{visible.length ? 'No habits match. Try another filter.' : 'No habits yet. Start with one small one.'}</p></div> : null}
       </section> : null}
 
@@ -159,4 +164,10 @@ export function Habits() {
       {away ? <TimeOff onClose={() => setAway(false)} /> : null}
     </main>
   );
+}
+
+/** The list keeps its order until the ticking stops, then what is done moves down. */
+function HeldRows({ rows, still, children }: { rows: Habit[]; still: string; children: (habit: Habit) => ReactNode }) {
+  const order = useHeld(rows.map((habit) => habit.id), still), byId = new Map(rows.map((habit) => [habit.id, habit]));
+  return <Glide className="list habit-list-full" still={still}>{order.map((id) => children(byId.get(id)!))}</Glide>;
 }

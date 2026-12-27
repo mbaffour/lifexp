@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -24,9 +24,11 @@ import {
 import { undoLastAction, unlockAchievements } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
-import { todayKey } from '../utils/dates';
+import { useSheet } from '../hooks/useSheet';
+import { longDay, todayKey } from '../utils/dates';
 import { QuickBox } from './QuickBox';
 import { plural } from '../utils/format';
+import { fill } from '../utils/motion';
 import { newlyEarned } from '../utils/progression';
 import { useToast } from './Toast';
 import { RankCrest } from './RankCrest';
@@ -87,7 +89,7 @@ export function AppShell() {
   const sync = useSync();
   const toast = useToast();
   const navigate = useNavigate();
-  const menu = useRef<HTMLDialogElement>(null);
+  const { ref: menu, open: openMenu, close: closeMenu, sheet, grip } = useSheet({ auto: false });
   const location = useLocation();
   const [quick, setQuick] = useState(false), linked = location.search.includes('quick');
   useEffect(() => {
@@ -152,7 +154,7 @@ export function AppShell() {
             <span className="profile-text">
               <strong>{profile?.displayName ?? '\u00a0'}</strong>
               <small>{progress?.xpEnabled ? `${level.currentRank} · ${plural(stats.coins, 'coin')}` : `${plural(progress?.streak.current ?? 0, 'day')} in a row`}</small>
-              {progress?.xpEnabled ? <span className="bar"><span style={{ width: `${level.progress}%` }} /></span> : null}
+              {progress?.xpEnabled ? <span className="bar"><span style={fill(level.progress)} /></span> : null}
             </span>
           </NavLink>
         ) : null}
@@ -162,7 +164,7 @@ export function AppShell() {
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-title">
-            {isToday ? <p className="topbar-date">{new Date(`${todayKey()}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
+            {isToday ? <p className="topbar-date">{longDay(todayKey())}</p> : null}
             <h1>{isToday && !profile ? '\u00a0' : title}</h1>
           </div>
           <div className="topbar-actions">
@@ -181,7 +183,7 @@ export function AppShell() {
             {level && progress?.xpEnabled ? (
               <NavLink to="/app/achievements" className="level-chip" aria-label={`Level ${level.level}, ${Math.round(level.progress)} percent to next level`}>
                 <RankCrest level={level.level} size={22} />
-                <span className="level-chip-bar"><span style={{ width: `${level.progress}%` }} /></span>
+                <span className="level-chip-bar"><span style={fill(level.progress)} /></span>
               </NavLink>
             ) : null}
             <button className="quick-open" onClick={() => setQuick(true)} aria-label="Quick add" aria-keyshortcuts="Control+K Meta+K" title="Quick add"><Plus size={18} /><span>Quick add</span><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</kbd></button>
@@ -205,27 +207,27 @@ export function AppShell() {
           className={secondary.some((item) => location.pathname.startsWith(item.to)) ? 'active' : ''}
           aria-label="More sections"
           aria-haspopup="dialog"
-          onClick={() => menu.current?.showModal()}
+          onClick={openMenu}
         >
           <Menu size={21} />
           <span>More</span>
         </button>
       </nav>
-      <dialog ref={menu} className="tools-sheet" aria-labelledby="tools-title" onClick={(event) => event.target === menu.current && menu.current?.close()}>
+      <dialog ref={menu} className="tools-sheet" aria-labelledby="tools-title" {...sheet}>
         <div className="sheet-content">
-          <header>
+          <header {...grip}>
             <h2 id="tools-title">More</h2>
-            <button className="icon-btn" aria-label="Close" onClick={() => menu.current?.close()}><X size={18} /></button>
+            <button className="icon-btn" aria-label="Close" onClick={closeMenu}><X size={18} /></button>
           </header>
           <nav className="tools-grid" aria-label="More sections">
             {secondary.map((item) => (
-              <NavLink key={item.to} to={item.to} onClick={() => menu.current?.close()}>
+              <NavLink key={item.to} to={item.to} onClick={closeMenu}>
                 <item.icon size={20} />
                 <span>{item.label}</span>
               </NavLink>
             ))}
           </nav>
-          <PrivacyChip state={sync} onOpen={() => menu.current?.close()} />
+          <PrivacyChip state={sync} onOpen={closeMenu} />
         </div>
       </dialog>
 

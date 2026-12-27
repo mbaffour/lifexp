@@ -1,8 +1,9 @@
 import type { Habit, MetricDefinition } from '../types';
 import { plural, unitFor } from './format';
 import { isDue, isQuit, type HabitContext, type HabitDays } from './habits';
-import { isStool, isTap } from './insights';
-import { dayWord, parseQuick, repeatLabel, type QuickTodo } from './todos';
+import { isStool, isTap, nameKey } from './insights';
+import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
+import { num } from './format';
 
 export interface Place { to: string; label: string }
 /** Pages without a place in the menu. */
@@ -10,7 +11,9 @@ export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Sh
 export type Quick = { id: string; title: string; hint: string; icon: string; color?: string } & (
   | { kind: 'habit'; habit: Habit; count?: number }
   | { kind: 'slip'; habit: Habit }
-  | { kind: 'log'; metric: MetricDefinition; value: number | boolean }
+  | { kind: 'log'; metric: MetricDefinition; value: number | boolean | string }
+  | { kind: 'track'; metric: MetricDefinition; value?: number | boolean | string }
+  | { kind: 'new'; draft: NewMetric; value: number }
   | { kind: 'open'; metric: MetricDefinition }
   | { kind: 'todo'; todo: QuickTodo }
   | { kind: 'timer'; name: string }
@@ -18,7 +21,8 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'note'; text: string }
   | { kind: 'go'; to: string }
 );
-export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[] }
+export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext }
+export interface NewMetric { name: string; type: 'number' | 'scale'; unit: string }
 
 /** What people type, and the word that is in the name. */
 const ALSO: Record<string, string> = { slept: 'sleep', drank: 'water', pooped: 'poop', poo: 'poop', weigh: 'weight', weighed: 'weight', weighing: 'weight', coffee: 'caffeine', coffees: 'caffeine', spent: 'money', spend: 'money', workout: 'exercise', gym: 'exercise', felt: 'mood', feeling: 'mood', report: 'review', reports: 'review', awards: 'progress', level: 'progress', coins: 'progress', rewards: 'progress', export: 'backup', photo: 'picture', image: 'picture', post: 'share', theme: 'settings', dark: 'settings' };
@@ -45,6 +49,8 @@ const UNITS: Record<string, string> = Object.fromEntries(Object.entries({
   ml: 'ml', l: 'l litre litres liter liters', oz: 'oz ounce ounces', mg: 'mg', g: 'g gram grams', page: 'page pages', time: 'time times x', step: 'step steps', km: 'km', mile: 'mile miles mi', word: 'word words',
 }).flatMap(([unit, forms]) => forms.split(' ').map((form) => [form, unit])));
 const unitOf = (word: string) => UNITS[word.toLowerCase()] ?? word.toLowerCase().replace(/s$/, '');
+/** The same units as metrics write them. */
+const unitNames: Record<string, string> = { kg: 'kg', lb: 'lbs', min: 'minutes', h: 'hours', cup: 'cups', page: 'pages', time: 'times', step: 'steps', word: 'words', mile: 'miles' };
 const RATES: Record<string, number> = { 'kg>lb': 1 / 0.45359237, 'lb>kg': 0.45359237, 'min>h': 1 / 60, 'h>min': 60 };
 /** A typed amount in the unit something is kept in. Undefined when the two do not go together. */
 export function inUnit(value: number, typed: string | undefined, own: string) {
@@ -71,7 +77,7 @@ export function nameAndNumber(text: string): Said {
 }
 
 const topOf = (metric: MetricDefinition) => Number(metric.unit.match(/^\/(\d+)$/)?.[1] ?? (metric.type === 'rating' ? 5 : 10));
-const show = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const show = (value: number) => num(value, 2);
 
 function forHabit(habit: Habit, data: QuickData, said: Omit<Said, 'name'> = {}): Quick {
   const base = { id: `h-${habit.id}`, title: habit.name, icon: habit.icon, color: habit.color }, mark = data.marks.get(habit.id)?.get(data.ctx.today);
@@ -98,6 +104,25 @@ function forMetric(metric: MetricDefinition, amount: Omit<Said, 'name'> = {}, sa
   return { ...base, kind: 'open', metric, hint: 'Log it' };
 }
 
+/** "food pasta with cream" for a metric that takes words: what comes after its name. */
+function wordsFor(metric: MetricDefinition, typed: string) {
+  if (typed.toLowerCase() === metric.name.trim().toLowerCase()) return '';
+  const name = [metric.name.trim(), metric.name.trim().split(/\s+/)[0]].find((word) => word.length > 2 && typed.toLowerCase().startsWith(word.toLowerCase()) && /^[\s:]/.test(typed.slice(word.length)));
+  return name ? typed.slice(name.length).replace(/^[\s:]+/, '') : '';
+}
+
+/** Things people score from 1 to 10. */
+const FELT = /^(bloating|pain|headaches?|migraines?|cramps?|nausea|anxiety|stress|fatigue|tiredness|energy|mood|focus|hunger|itch(ing|iness)?|soreness|stiffness|heartburn|reflux|dizziness|motivation|happiness|sadness|anger|irritability|congestion|allergies|confidence|calm|joy|libido|.* pain|.* quality)$/i;
+/** First words that ask for something to be done, so what follows is no measurement. */
+const DO = /^(add|ask|bake|book|bring|buy|call|cancel|change|chapter|check|clean|collect|cook|do|draft|email|feed|find|finish|fix|get|give|go|grab|make|mail|meet|meeting|move|order|pack|pay|pick|plan|post|prepare|print|read|renew|rent|reply|return|review|room|save|see|sell|send|submit|take|talk|text|update|visit|wash|watch|win|write)$/i;
+/** "bloating 6" as something new to keep track of, unless it reads like a thing to do. */
+function newMetric(said: Said, typed: string): { draft: NewMetric; value: number; sure: boolean } | undefined {
+  const own = said.name.split(/\s+/);
+  if (said.value === undefined || own.length > 3 || !/^\p{L}[\p{L}\s'-]{2,}$/u.test(said.name) || DO.test(own[0]) || /^(at|to|for|by|in|of|on|and|from|with|the|a)$/i.test(own[own.length - 1]) || (said.value >= 1900 && said.value < 2100 && !said.unit)) return undefined;
+  const scale = !said.unit && Number.isInteger(said.value) && said.value >= 1 && said.value <= 10 && (FELT.test(said.name) || /\/\s*10$/.test(typed)), unit = said.unit ? unitNames[unitOf(said.unit)] ?? said.unit : 'times';
+  return { draft: { name: said.name[0].toUpperCase() + said.name.slice(1), type: scale ? 'scale' : 'number', unit: scale ? '/10' : unit }, value: said.value, sure: scale || Boolean(said.unit) };
+}
+
 /** What the text could mean, best first. Nothing typed gives what is still open today. */
 export function quickList(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
   const typed = text.trim(), today = data.ctx.today;
@@ -114,7 +139,17 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   const add = (score: number, item: Quick, bonus = 0) => { if (score > 0) found.push({ score: score + bonus, item }); };
   // A number means measuring more often than ticking, so metrics go first then.
   habits.forEach((habit) => add(Math.max(fit(plain, habit.name), value === undefined ? 0 : fit(typed, habit.name)), forHabit(habit, data, { value, unit }), value !== undefined ? 0 : data.marks.get(habit.id)?.get(today)?.done ? -0.5 : 0.2));
-  metrics.forEach((metric) => add(fit(plain, metric.name), forMetric(metric, { value, unit }, typed), value === undefined ? 0 : 0.2));
+  metrics.forEach((metric) => add(fit(nameKey(plain), metric.name), forMetric(metric, { value, unit }, typed), value === undefined ? 0 : 0.2));
+  // Hidden ones are only offered when nothing they already use fits.
+  if (!found.length) data.metrics.filter((metric) => metric.archived).forEach((metric) => {
+    const shown = { ...metric, archived: false }, words = metric.type === 'text' ? wordsFor(metric, typed) : '', item = forMetric(shown, { value, unit }, typed), logged = words || (item.kind === 'log' ? item.value : undefined);
+    add(words ? 5 : fit(nameKey(plain), metric.name), { id: item.id, title: item.title, icon: item.icon, color: item.color, kind: 'track', metric, value: logged, hint: logged === undefined ? 'Start tracking it' : `Start tracking it and ${words ? `log “${words}”` : item.hint.replace(/^L/, 'l')}` });
+  });
+  metrics.forEach((metric) => {
+    const words = metric.type === 'text' ? wordsFor(metric, typed) : '';
+    if (words) add(5, { id: `t-${metric.id}`, title: metric.name, icon: metric.icon, color: metric.color, kind: 'log', metric, value: words, hint: `Log “${words}”` });
+  });
+  const known = found.length > 0;
 
   const verb = typed.match(/^(start|timer|track|focus)(?:\s+(.*))?$/i);
   if (verb) {
@@ -126,7 +161,13 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   }
   data.places.forEach((place) => add(fit(typed, place.label) * 0.9, { id: place.to, kind: 'go', to: place.to, title: place.label, icon: 'MapPin', hint: 'Go to page' }));
 
-  const best = found.sort((a, b) => b.score - a.score).slice(0, 6).map((row) => row.item), todo = parseQuick(typed, today);
-  const when = [todo.due ? dayWord(todo.due, today) : 'Today', repeatLabel(todo.repeat), todo.priority ? `${todo.priority} priority` : ''].filter(Boolean).join(', ');
-  return todo.title ? [...best, { id: 'todo', kind: 'todo', todo, title: todo.title, icon: 'ListChecks', hint: `Add a to-do. ${when}` }] : best;
+  const best = found.sort((a, b) => b.score - a.score).slice(0, 6).map((row) => row.item), todo = parseQuick(typed, today, data.read);
+  if (!todo.title) return best;
+  const left = unreadDate(todo.title), when = whenWords(todo, todo.due ?? today, today).join(', ');
+  const plan: Quick = { id: 'todo', kind: 'todo', todo, title: todo.title, icon: 'ListChecks', hint: `Add a to-do. ${when}${left ? `. “${left.words}” was not read as ${left.as}, so it stays in the name` : ''}` };
+  const fresh = known || todo.due || todo.repeat || todo.priority || left ? undefined : newMetric({ name, value, unit }, typed);
+  const track: Quick[] = fresh ? [{ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}, ${show(fresh.value)}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : `in ${fresh.draft.unit}`}` }] : [];
+  // With a day in it, "food shopping tomorrow" is a plan before it is a meal.
+  const planned = Boolean(todo.due || todo.repeat) && best[0]?.kind === 'log' && typeof best[0].value === 'string';
+  return planned ? [plan, ...best] : fresh?.sure ? [...best, ...track, plan] : [...best, plan, ...track];
 }

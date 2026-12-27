@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Palmtree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AmountSheet, HabitCheck, SlipSheet } from '../components/HabitCheck';
+import { Glide } from '../components/Glide';
 import { DayInput } from '../components/DayInput';
 import { Icon } from '../components/Icon';
 import { LogSheet } from '../components/LogSheet';
@@ -16,7 +17,7 @@ import { addDaysToKey, dateKey, isRealDay, longDay, prettyTime, todayKey } from 
 import { dayPlans } from '../utils/day';
 import { plural, unitFor } from '../utils/format';
 import { allMarks, askLabel, contextOf, isDue, isQuit } from '../utils/habits';
-import { STOOL_TYPES, stoolType, valueOf, wayOf, amount as withUnit } from '../utils/insights';
+import { STOOL_TYPES, showValue, stoolType, wayOf, amount as withUnit } from '../utils/insights';
 
 /** One day, past or present: tick, log, fix and write, all in one place. */
 export function DayPage() {
@@ -104,7 +105,7 @@ export function DayPage() {
       <section className="card">
         <header className="card-head"><h2>Metrics</h2>{logs.length ? <span className="count">{logs.length}</span> : null}</header>
         {logs.length ? (
-          <ul className="list">
+          <Glide className="list" still={date}>
             {[...many].map(([id, count]) => { const metric = metrics.get(id); return metric ? (
               <li key={id} className="row">
                 <button className="row-hit" aria-expanded={opened.has(id)} onClick={() => setOpened((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; })}>
@@ -115,18 +116,18 @@ export function DayPage() {
               </li>
             ) : null; })}
             {logs.filter((log) => !many.has(log.metricId) || opened.has(log.metricId)).map((log) => {
-              const metric = metrics.get(log.metricId), value = valueOf(log, metric), type = metric ? stoolType(log) : undefined, time = log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp);
+              const metric = metrics.get(log.metricId), type = metric ? stoolType(log) : undefined, time = log.tags.includes('daily-summary') ? '' : prettyTime(log.timestamp);
               return metric ? (
                 <li key={log.id} className="row">
                   <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name}${time ? ` from ${time}` : ''}`}>
                     <span className="row-icon" style={{ color: metric.color }}><Icon name={metric.icon} size={18} /></span>
                     <span className="row-main"><strong>{metric.name}</strong><small>{[time, type ? STOOL_TYPES[type - 1] : '', log.note].filter(Boolean).join(' · ')}</small></span>
-                    <span className="row-num">{typeof log.value === 'boolean' ? (log.value ? 'Yes' : 'No') : metric.type === 'text' || value === null ? String(log.value) : withUnit(value, metric.unit)}</span>
+                    <span className="row-num">{showValue(log, metric)}</span>
                   </button>
                 </li>
               ) : null;
             })}
-          </ul>
+          </Glide>
         ) : null}
         <div className="ideas add-metric" role="group" aria-label="Log a metric for this day">
           {quickMetrics(data.metricDefinitions, data.metricLogs, 40).map((metric) => <button type="button" key={metric.id} aria-label={`Log ${metric.name}`} onClick={() => setAdding(metric)}><Icon name={metric.icon} size={16} style={{ color: metric.color }} />{metric.name}</button>)}

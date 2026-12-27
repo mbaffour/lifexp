@@ -9,6 +9,7 @@ import { useSyncState } from '../sync/run';
 import { useToast } from '../components/Toast';
 import type { BackupPayload } from '../types';
 import { prettyDate, todayKey } from '../utils/dates';
+import { num } from '../utils/format';
 
 const TABLES: [keyof BackupPayload, string][] = [['habits', 'Habits'], ['habitCompletions', 'Habit entries'], ['metricDefinitions', 'Metrics'], ['metricLogs', 'Metric entries'], ['timeEntries', 'Time entries'], ['todoItems', 'To-dos'], ['timetableBlocks', 'Timetable'], ['dayNotes', 'Notes'], ['achievements', 'Awards'], ['rewards', 'Rewards'], ['reports', 'Reviews']];
 const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
@@ -114,7 +115,7 @@ export function BackupRestore() {
         {preview && payload ? (
           <div className="import-preview">
             <p>Backup from <b>{prettyDate(payload.exportedAt)}</b></p>
-            <dl className="backup-counts">{preview.filter(([, count]) => count).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count.toLocaleString()}</dd></div>)}</dl>
+            <dl className="backup-counts">{preview.filter(([, count]) => count).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{num(count)}</dd></div>)}</dl>
             <fieldset className="choice"><legend>What should happen?</legend>
               <label><input type="radio" name="mode" checked={mode === 'merge'} onChange={() => setMode('merge')} /><span><b>Add to what is here</b><small>Habits and metrics with the same name are joined up.</small></span></label>
               <label><input type="radio" name="mode" checked={mode === 'replace'} onChange={() => setMode('replace')} /><span><b>Replace what is here</b><small>{synced ? 'Every device you sync ends up exactly like the backup.' : 'This device ends up exactly like the backup.'}</small></span></label>

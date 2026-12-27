@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { uuid } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useToast } from '../components/Toast';
+import { Glide } from '../components/Glide';
 import { RowMenu } from '../components/RowMenu';
 import { TimeSheet } from '../components/TimeSheet';
 import type { TimeEntry } from '../types';
@@ -37,7 +38,8 @@ export function TimeTracker() {
 
   const days = useMemo(() => {
     const map = new Map<string, TimeEntry[]>();
-    [...(data?.timeEntries ?? [])].sort((a, b) => b.startTime.localeCompare(a.startTime)).forEach((entry) => { const day = dateKey(entry.startTime); map.set(day, [...(map.get(day) ?? []), entry]); });
+    // They come newest first.
+    (data?.timeEntries ?? []).forEach((entry) => { const day = dateKey(entry.startTime), own = map.get(day); if (own) own.push(entry); else map.set(day, [entry]); });
     return [...map];
   }, [data?.timeEntries]);
 
@@ -121,7 +123,7 @@ export function TimeTracker() {
           {days.slice(0, showing).map(([day, list]) => (
             <div key={day} className="day-list">
               <h3>{dayWord(day, today)} <span>{spell(total(list))}</span></h3>
-              <ul className="list">
+              <Glide className="list">
                 {list.map((entry) => (
                   <li key={entry.id} className="row">
                     <button className="row-hit" aria-label={`Edit ${entry.title}, ${prettyTime(entry.startTime)}`} onClick={() => setEditing({ entry, draft: entry })}>
@@ -136,7 +138,7 @@ export function TimeTracker() {
                     ]} />
                   </li>
                 ))}
-              </ul>
+              </Glide>
             </div>
           ))}
           {days.length > showing ? <button className="btn small" onClick={() => setShowing(showing + 30)}>Show earlier days</button> : null}

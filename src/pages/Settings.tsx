@@ -6,6 +6,7 @@ import { CategorySheet } from '../components/CategorySheet';
 import { useToast } from '../components/Toast';
 import { changeWeightUnit } from '../utils/actions';
 import { plural } from '../utils/format';
+import { CURRENCIES, currencyName, currencySign, myCurrency } from '../utils/region';
 import { install, isApple, isInstalled, useInstallOffer } from '../utils/install';
 import { prettyClock } from '../utils/dates';
 import { db } from '../db/lifexpDb';
@@ -31,7 +32,7 @@ export function Settings() {
   useEffect(() => { if (loaded && hash === '#sync') document.getElementById('sync')?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
   if (!data?.settings || !data.profile) return null;
 
-  const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
+  const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks.filter((row) => !row.on || row.rule)].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
   const updateSetting = async <K extends keyof SettingsRecord>(key: K, value: SettingsRecord[K]) => {
     await db.settings.update('settings', { [key]: value } as Partial<SettingsRecord>);
     // App applies the theme and accent to the page whenever settings change.
@@ -97,6 +98,8 @@ export function Settings() {
           <label>A new day starts at<select value={data.settings.dailyResetTime} onChange={(e) => updateSetting('dailyResetTime', e.target.value)}>{[...new Set(['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00', data.settings.dailyResetTime])].sort().map((time) => <option key={time} value={time}>{time === '00:00' ? 'Midnight' : prettyClock(time)}</option>)}</select><small className="hint">Before then, what you log still counts for the day before.</small></label>
           <label>Weight unit<select value={data.settings.weightUnit} onChange={async (e) => { const unit = e.target.value as WeightUnit; if (await changeWeightUnit(unit)) toast(`Weight is now in ${unit}. Past entries are converted.`); }}><option value="lbs">lbs</option><option value="kg">kg</option></select></label>
           <label>Time format<select value={data.settings.timeFormat} onChange={(e) => updateSetting('timeFormat', e.target.value as '12h' | '24h')}><option value="12h">12 hour</option><option value="24h">24 hour</option></select></label>
+          <label>Dates<select value={data.settings.dateFormat === 'MM/dd/yyyy' ? 'MMM d, yyyy' : data.settings.dateFormat} onChange={(e) => updateSetting('dateFormat', e.target.value as SettingsRecord['dateFormat'])}><option value="MMM d, yyyy">Nov 2, 2026</option><option value="d MMM yyyy">2 Nov 2026</option><option value="yyyy-MM-dd">2026-11-02</option></select></label>
+          <label>Currency<select value={myCurrency()} onChange={(e) => updateSetting('currency', e.target.value)}>{[...new Set([myCurrency(), ...CURRENCIES])].map((code) => ({ code, name: currencyName(code) })).sort((a, b) => a.name.localeCompare(b.name)).map(({ code, name }) => <option key={code} value={code}>{name} ({currencySign(code)})</option>)}</select><small className="hint">For what you save by breaking a habit. It changes the sign, not the amounts.</small></label>
         </div>
       </section>
 

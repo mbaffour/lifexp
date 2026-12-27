@@ -19,8 +19,10 @@ import type {
   TodoItem,
   XPTransaction,
 } from '../types';
-import { FIRST_DAY, addDaysToKey, dateKey, todayKey } from './dates';
-import { contextOf, doneDays, isDue, isQuit, marksOf, offDays } from './habits';
+import { FIRST_DAY, addDaysToKey, dateKey, dayRule, todayKey } from './dates';
+import { allMarks, contextOf, doneDays, isDue, isQuit, offDays } from './habits';
+import { num } from './format';
+import { nameKey } from './insights';
 
 export interface ProgressInput {
   habits: Habit[];
@@ -40,12 +42,23 @@ export interface ProgressInput {
 /* Activity days and the daily streak                                 */
 /* ------------------------------------------------------------------ */
 
+/** The days in one table, kept until that table changes. */
+function daysIn<T extends object>(dayOf: (row: T) => string | undefined) {
+  const known = new WeakMap<T[], { rule: number; days: Set<string> }>();
+  return (rows: T[]) => {
+    let found = known.get(rows);
+    if (found?.rule !== dayRule()) { found = { rule: dayRule(), days: new Set(rows.flatMap((row) => dayOf(row) || [])) }; known.set(rows, found); }
+    return found.days;
+  };
+}
+const habitDays = daysIn((c: HabitCompletion) => (c.skipped ? '' : c.date)), timeDays = daysIn((t: TimeEntry) => dateKey(t.startTime)), metricDays = daysIn((m: MetricLog) => m.date);
+
 /** Days on which the person logged anything meaningful. */
 export function activityDates(input: ProgressInput) {
   return new Set<string>([
-    ...input.habitCompletions.filter((c) => !c.skipped).map((c) => c.date),
-    ...input.timeEntries.map((t) => dateKey(t.startTime)),
-    ...input.metricLogs.map((m) => m.date),
+    ...habitDays(input.habitCompletions),
+    ...timeDays(input.timeEntries),
+    ...metricDays(input.metricLogs),
     ...input.todoItems.flatMap((t) => (t.completedAt ? [dateKey(t.completedAt)] : [])),
     ...input.timetableBlocks.filter((b) => b.status === 'completed').map((b) => b.date),
     ...(input.dayNotes ?? []).filter((n) => n.text.trim()).map((n) => n.date),
@@ -142,7 +155,7 @@ export function startOfWeekKey(day: string, weekStartsOn: 'sunday' | 'monday' = 
 /* Daily quests                                                       */
 /* ------------------------------------------------------------------ */
 
-type QuestFamily = 'habit' | 'time' | 'metric' | 'planner';
+type QuestFamily = 'habit' | 'time' | 'metric' | 'planner' | 'note';
 
 interface QuestTemplate {
   key: string;
@@ -152,8 +165,22 @@ interface QuestTemplate {
   xp: number;
   target: (input: ProgressInput, day: string) => number;
   progress: (input: ProgressInput, day: string) => number;
+  /** It can be done today at all. */
   available: (input: ProgressInput, day: string) => boolean;
+  /** This person does this kind of thing: they did in the last two weeks. Left out when that needs no asking. */
+  fits?: (input: ProgressInput, day: string) => boolean;
+  /** Anyone can do it, so it only fills a place when there are too few others. */
+  filler?: boolean;
 }
+
+/** How long something counts as used. */
+const USED_DAYS = 14;
+const lately = (day: string, from: string | undefined) => Boolean(from) && from! > addDaysToKey(day, -USED_DAYS) && from! <= day;
+const loggedLately = (input: ProgressInput, day: string, name: string) => { const id = metricNamed(input, name)?.id; return input.metricLogs.some((l) => l.metricId === id && lately(day, l.date)); };
+const plansLately = (input: ProgressInput, day: string) =>
+  input.todoItems.some((t) => lately(day, dateKey(t.createdAt)) || (t.completedAt !== undefined && lately(day, dateKey(t.completedAt)))) || input.timetableBlocks.some((b) => lately(day, b.date) || lately(day, dateKey(b.createdAt)));
+/** Nothing was logged before this day, so nothing is known about the person yet and everything is worth a try. */
+const brandNew = (input: ProgressInput, day: string) => ![...activityDates(input)].some((date) => date < day);
 
 export interface DailyQuest {
   key: string;
@@ -170,10 +197,10 @@ export interface DailyQuest {
 
 /** Habits asked for on the day. Quests should never ask for more than there is to do. */
 const dueHabits = (input: ProgressInput, day: string) => {
-  const ctx = contextOf(input, day);
-  return input.habits.filter((h) => h.status === 'active' && !isQuit(h) && isDue(h, marksOf(h, input.habitCompletions), day, ctx));
+  const ctx = contextOf(input, day), marks = allMarks(input.habits, input.habitCompletions);
+  return input.habits.filter((h) => h.status === 'active' && !isQuit(h) && isDue(h, marks.get(h.id)!, day, ctx));
 };
-const habitsDoneOn = (input: ProgressInput, day: string) => doneDays(input.habits, input.habitCompletions.filter((c) => c.date === day)).length;
+const habitsDoneOn = (input: ProgressInput, day: string) => [...allMarks(input.habits, input.habitCompletions).values()].filter((days) => days.get(day)?.done).length;
 const minutesOn = (input: ProgressInput, day: string) =>
   input.timeEntries.filter((t) => dateKey(t.startTime) === day).reduce((sum, t) => sum + t.durationMinutes, 0);
 const metricNamed = (input: ProgressInput, name: string) => input.metricDefinitions.find((m) => m.name === name && !m.archived);
@@ -208,6 +235,7 @@ const QUEST_POOL: QuestTemplate[] = [
     target: () => 25,
     progress: minutesOn,
     available: () => true,
+    fits: (input, day) => input.timeEntries.some((t) => (t.mode === 'focus' || t.mode === 'pomodoro') && lately(day, dateKey(t.startTime))),
   },
   {
     key: 'track60',
@@ -218,6 +246,7 @@ const QUEST_POOL: QuestTemplate[] = [
     target: () => 60,
     progress: minutesOn,
     available: () => true,
+    fits: (input, day) => input.timeEntries.some((t) => lately(day, dateKey(t.startTime))),
   },
   {
     key: 'metrics3',
@@ -228,6 +257,7 @@ const QUEST_POOL: QuestTemplate[] = [
     target: () => 3,
     progress: (input, day) => input.metricLogs.filter((l) => l.date === day).length,
     available: (input) => input.metricDefinitions.some((m) => !m.archived),
+    fits: (input, day) => input.metricLogs.some((l) => lately(day, l.date)),
   },
   {
     key: 'mood',
@@ -241,6 +271,7 @@ const QUEST_POOL: QuestTemplate[] = [
       return mood ? input.metricLogs.filter((l) => l.metricId === mood.id && l.date === day).length : 0;
     },
     available: (input) => Boolean(metricNamed(input, 'Mood')),
+    fits: (input, day) => loggedLately(input, day, 'Mood'),
   },
   {
     key: 'water4',
@@ -257,6 +288,7 @@ const QUEST_POOL: QuestTemplate[] = [
         .reduce((sum, l) => sum + (Number(l.value) || 0), 0);
     },
     available: (input) => Boolean(metricNamed(input, 'Water intake')),
+    fits: (input, day) => loggedLately(input, day, 'Water intake'),
   },
   {
     key: 'todos2',
@@ -266,7 +298,9 @@ const QUEST_POOL: QuestTemplate[] = [
     xp: 60,
     target: () => 2,
     progress: (input, day) => input.todoItems.filter((t) => t.completedAt && dateKey(t.completedAt) === day).length,
-    available: (input, day) => input.todoItems.some((t) => (t.status !== 'completed' && t.status !== 'archived') || (t.completedAt && dateKey(t.completedAt) === day)),
+    // One open to-do is not two.
+    available: (input, day) => input.todoItems.filter((t) => (t.status !== 'completed' && t.status !== 'archived') || (t.completedAt && dateKey(t.completedAt) === day)).length >= 2,
+    fits: plansLately,
   },
   {
     key: 'block1',
@@ -276,7 +310,7 @@ const QUEST_POOL: QuestTemplate[] = [
     xp: 40,
     target: () => 1,
     progress: (input, day) => input.timetableBlocks.filter((b) => b.date === day && b.status === 'completed').length,
-    available: (input, day) => input.timetableBlocks.some((b) => b.date === day),
+    available: (input, day) => input.timetableBlocks.some((b) => b.date === day && b.status !== 'skipped'),
   },
   {
     key: 'plan',
@@ -294,6 +328,39 @@ const QUEST_POOL: QuestTemplate[] = [
       );
     },
     available: () => true,
+    fits: plansLately,
+  },
+  {
+    key: 'habit1',
+    family: 'habit',
+    title: 'Complete a habit',
+    icon: 'Flame',
+    xp: 30,
+    target: () => 1,
+    progress: habitsDoneOn,
+    available: (input, day) => dueHabits(input, day).length === 1,
+  },
+  {
+    key: 'note',
+    family: 'note',
+    title: 'Write a line about your day',
+    icon: 'PenLine',
+    xp: 30,
+    target: () => 1,
+    progress: (input, day) => (input.dayNotes ?? []).filter((n) => n.date === day && n.text.trim()).length,
+    available: () => true,
+    filler: true,
+  },
+  {
+    key: 'metric1',
+    family: 'metric',
+    title: 'Log one thing about today',
+    icon: 'LineChart',
+    xp: 25,
+    target: () => 1,
+    progress: (input, day) => input.metricLogs.filter((l) => l.date === day).length,
+    available: (input) => input.metricDefinitions.some((m) => !m.archived),
+    filler: true,
   },
 ];
 
@@ -318,26 +385,29 @@ export function isClaimed(xpTransactions: XPTransaction[], claimId: string) {
 }
 
 /**
- * Three quests for the day. `kept` are the ones it started with: they stay, even once finishing
- * the last to-do means there is nothing left to finish, unless they can no longer be done at all.
+ * Three quests for the day, of kinds this person does: nobody who never tracks time is sent to
+ * focus. `kept` are the ones it started with: they stay, even once finishing the last to-do means
+ * there is nothing left to finish, unless they can no longer be done at all.
  */
 export function dailyQuests(input: ProgressInput, day = todayKey(), kept: string[] = []): DailyQuest[] {
-  const rng = seeded(`lifexp:${day}`);
+  const rng = seeded(`lifexp:${day}`), anything = brandNew(input, day);
   // Every quest draws its number first, so one coming or going does not move the others.
-  const pool = QUEST_POOL.map((q) => ({ q, r: rng() })).sort((a, b) => a.r - b.r).map(({ q }) => q)
+  const possible = QUEST_POOL.map((q) => ({ q, r: rng() })).sort((a, b) => a.r - b.r).map(({ q }) => q)
     .filter((q) => q.available(input, day) || (kept.includes(q.key) && q.progress(input, day) >= q.target(input, day)));
   const claimed = QUEST_POOL.filter((q) => isClaimed(input.xpTransactions, `${day}:${q.key}`));
+  const pool = possible.filter((q) => !q.filler && (anything || !q.fits || q.fits(input, day)));
 
-  // Prefer three different kinds of work, then fill from what is left.
-  const picked = [...new Set([...claimed, ...kept.flatMap((key) => pool.find((q) => q.key === key) ?? [])])].slice(0, 3);
+  const picked = [...new Set([...claimed, ...kept.flatMap((key) => possible.find((q) => q.key === key) ?? [])])].slice(0, 3);
   const families = new Set<QuestFamily>(picked.map((q) => q.family));
-  for (const q of pool) {
-    if (picked.length < 3 && !families.has(q.family)) {
-      picked.push(q);
-      families.add(q.family);
-    }
-  }
-  for (const q of pool) if (picked.length < 3 && !picked.includes(q)) picked.push(q);
+  const add = (list: QuestTemplate[], anyFamily: boolean) => {
+    for (const q of list) if (picked.length < 3 && !picked.includes(q) && (anyFamily || !families.has(q.family))) { picked.push(q); families.add(q.family); }
+  };
+  // Three different kinds of work where there are three, then what anyone can do, and only then something new.
+  add(pool, false);
+  add(possible.filter((q) => q.filler), false);
+  add(pool, true);
+  add(possible.filter((q) => q.key === 'plan'), true);
+  add(possible, true);
 
   return picked.map((q) => {
     const target = Math.max(1, q.target(input, day));
@@ -394,12 +464,14 @@ const completions = (input: ProgressInput) => doneDays(input.habits, input.habit
 const totalMinutes = (input: ProgressInput) => input.timeEntries.reduce((sum, t) => sum + t.durationMinutes, 0);
 const categoryIds = (input: ProgressInput, name: string) => new Set(input.categories.filter((c) => c.name === name).map((c) => c.id));
 const logsOf = (input: ProgressInput, metricName: string) => {
-  const ids = new Set(input.metricDefinitions.filter((m) => m.name === metricName).map((m) => m.id));
+  const ids = new Set(input.metricDefinitions.filter((m) => nameKey(m.name) === nameKey(metricName)).map((m) => m.id));
   return input.metricLogs.filter((l) => ids.has(l.metricId)).length;
 };
+/** New people have no category for these, so a session that says what it is counts too. */
+const SAID: Record<string, RegExp> = { Research: /\bresearch/i, Coding: /\b(coding|programming)\b/i };
 const timeIn = (input: ProgressInput, category: string) => {
-  const ids = categoryIds(input, category);
-  return input.timeEntries.filter((t) => ids.has(t.categoryId)).length;
+  const ids = categoryIds(input, category), called = SAID[category];
+  return input.timeEntries.filter((t) => ids.has(t.categoryId) || called?.test(t.title)).length;
 };
 const isSunday = (iso: string) => new Date(iso).getDay() === 0;
 
@@ -449,9 +521,30 @@ export function awardProgress(achievement: Achievement, ctx: ConditionContext) {
   return { value: Math.min(value, target), target, met: value >= target };
 }
 
-export function buildContext(input: ProgressInput): ConditionContext {
+export function buildContext(input: ProgressInput, today = todayKey()): ConditionContext {
   const active = activityDates(input);
-  return { input, active, streak: computeStreak(active, input.settings?.weekStartsOn, todayKey(), offDays(input.dayNotes)) };
+  return { input, active, streak: computeStreak(active, input.settings?.weekStartsOn, today, offDays(input.dayNotes)) };
+}
+
+/**
+ * When the records first met each award, by its condition: the moment of the last record on that day.
+ * Goes through the days from the first record on, so it suits a sample, not every render.
+ */
+export function earnedOn(achievements: Achievement[], input: ProgressInput, today = todayKey()) {
+  const found = new Map<string, string>(), days = [...activityDates(input)].filter((day) => day >= FIRST_DAY && day <= today).sort();
+  for (const day of days) {
+    const until: ProgressInput = {
+      ...input, habitCompletions: input.habitCompletions.filter((row) => row.date <= day), metricLogs: input.metricLogs.filter((row) => row.date <= day),
+      timeEntries: input.timeEntries.filter((row) => dateKey(row.startTime) <= day), dayNotes: input.dayNotes?.filter((row) => row.date <= day),
+      todoItems: input.todoItems.filter((row) => dateKey(row.createdAt) <= day), timetableBlocks: input.timetableBlocks.filter((row) => dateKey(row.createdAt) <= day),
+    };
+    const ctx = buildContext(until, day);
+    const moments = [...until.habitCompletions.filter((row) => row.date === day).map((row) => row.createdAt), ...until.metricLogs.filter((row) => row.date === day).map((row) => row.timestamp), ...until.timeEntries.map((row) => row.endTime).filter((at) => dateKey(at) === day)];
+    const at = moments.sort().pop() ?? `${day}T12:00:00.000Z`;
+    achievements.forEach((row) => { if (!found.has(row.condition) && awardProgress(row, ctx)?.met) found.set(row.condition, at); });
+    if (found.size === achievements.length) break;
+  }
+  return found;
 }
 
 /** Stored achievements whose condition the logs now meet but which are still locked. */
@@ -520,7 +613,7 @@ export function nextUp(achievements: Achievement[], tracks: MasteryTrack[], ctx:
   });
   tracks.forEach((t) => {
     if (!t.next || t.value <= 0) return;
-    options.push({ name: `${TIERS[t.tier + 1]} ${t.name}`, icon: t.icon, value: t.value, target: t.next, pct: (t.value / t.next) * 100, detail: `${(t.next - t.value).toLocaleString()} more ${t.unit}` });
+    options.push({ name: `${TIERS[t.tier + 1]} ${t.name}`, icon: t.icon, value: t.value, target: t.next, pct: (t.value / t.next) * 100, detail: `${num(t.next - t.value)} more ${t.unit}` });
   });
   return options.sort((a, b) => b.pct - a.pct)[0] ?? null;
 }
