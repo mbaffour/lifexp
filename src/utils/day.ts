@@ -1,5 +1,6 @@
 import type { HabitCompletion, MetricLog, TimeEntry, TimetableBlock, TodoItem, DayNote } from '../types';
-import { dateKey, prettyClock } from './dates';
+import { blockTimes, byDayOrder } from './blocks';
+import { dateKey } from './dates';
 
 export interface DayGroup { title: string; rows: { id: string; name: string; value: string }[] }
 
@@ -14,8 +15,8 @@ export function dayPlans(data: { timeEntries: TimeEntry[]; todoItems: TodoItem[]
     },
     {
       title: 'Timetable',
-      rows: data.timetableBlocks.filter((item) => item.date === day).sort((a, b) => a.startTime.localeCompare(b.startTime))
-        .map((item) => ({ id: item.id, name: item.title, value: `${prettyClock(item.startTime)} to ${prettyClock(item.endTime)}` })),
+      rows: data.timetableBlocks.filter((item) => item.date === day).sort(byDayOrder)
+        .map((item) => ({ id: item.id, name: item.title, value: blockTimes(item) })),
     },
   ].filter((group) => group.rows.length);
 }

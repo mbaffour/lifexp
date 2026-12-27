@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/lifexpDb';
 import type { DayNote, Reward, Settings } from '../types';
-import { applyTimeSettings, todayKey } from '../utils/dates';
+import { expandBlocks } from '../utils/blocks';
+import { addDaysToKey, applyTimeSettings, todayKey } from '../utils/dates';
 
 const emptyData = {
   profile: undefined,
@@ -91,7 +92,8 @@ export function useLifeData() {
       xpTransactions,
       quests,
       todoItems,
-      timetableBlocks,
+      // Repeating blocks are filled in for a good year ahead.
+      timetableBlocks: expandBlocks(timetableBlocks, addDaysToKey(todayKey(), 400)),
       reports,
       dayNotes,
       rewards,
