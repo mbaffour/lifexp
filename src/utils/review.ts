@@ -10,6 +10,7 @@ import { plural } from './format';
 import { allMarks, contextOf, isQuit, rateOf, weekStartOf, type WeekStart } from './habits';
 import { averageOf, fullDays, subjectsOf, type InsightData, type Subject } from './insights';
 import { spell } from './timer';
+import { dayMonth, daySpan } from './dates';
 
 export type Span = 'week' | 'month' | 'year' | 'dates';
 export interface Period {
@@ -30,10 +31,7 @@ const least = (a: string, b: string) => (a < b ? a : b);
 
 /** "Dec 14 to 20", "Dec 28 to Jan 3". The year is named only when it is not this one. */
 export function rangeWords(start: string, end: string, today = todayKey()) {
-  const a = parseISO(start), b = parseISO(end), year = end.slice(0, 4) === today.slice(0, 4) ? '' : `, ${end.slice(0, 4)}`;
-  if (start === end) return `${format(a, 'MMM d')}${year}`;
-  if (start.slice(0, 4) !== end.slice(0, 4)) return `${format(a, 'MMM d, yyyy')} to ${format(b, 'MMM d, yyyy')}`;
-  return `${format(a, 'MMM d')} to ${format(b, start.slice(0, 7) === end.slice(0, 7) ? 'd' : 'MMM d')}${year}`;
+  return daySpan(start, end, end.slice(0, 4) !== today.slice(0, 4));
 }
 
 const make = (span: Span, start: string, end: string, label: string, today: string): Period => {
@@ -204,7 +202,7 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
     notes: data.dayNotes.filter((note) => note.date >= start && note.date <= end && note.text.trim()).sort((a, b) => a.date.localeCompare(b.date)),
     awards: data.achievements.filter((row) => row.unlockedAt && dateKey(row.unlockedAt) >= start && dateKey(row.unlockedAt) <= end),
     tight, title: period.span === 'dates' ? title.replace('last stretch', 'the stretch before') : title,
-    words: !now.active ? (period.open ? 'One small thing is enough to start it.' : 'Nothing was logged. That happens.') : period.days === 1 ? `${facts || 'Something logged'}.` : `${facts ? `${facts}, on` : 'Something logged on'} ${now.active === lived ? (lived === 1 ? 'the first day' : lived === 2 ? 'both days' : `all ${lived} days`) : `${now.active} of ${plural(lived, 'day')}`}${since ? ` since ${format(parseISO(since), 'MMM d')}` : period.open && lived > 1 ? ' so far' : ''}.`,
+    words: !now.active ? (period.open ? 'One small thing is enough to start it.' : 'Nothing was logged. That happens.') : period.days === 1 ? `${facts || 'Something logged'}.` : `${facts ? `${facts}, on` : 'Something logged on'} ${now.active === lived ? (lived === 1 ? 'the first day' : lived === 2 ? 'both days' : `all ${lived} days`) : `${now.active} of ${plural(lived, 'day')}`}${since ? ` since ${dayMonth(since)}` : period.open && lived > 1 ? ' so far' : ''}.`,
   };
 }
 

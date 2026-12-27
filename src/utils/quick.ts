@@ -1,8 +1,9 @@
 import type { Habit, MetricDefinition } from '../types';
 import { plural, unitFor } from './format';
 import { isDue, isQuit, type HabitContext, type HabitDays } from './habits';
-import { isStool, isTap } from './insights';
+import { isStool, isTap, nameKey } from './insights';
 import { dayWord, parseQuick, repeatLabel, type QuickTodo } from './todos';
+import { num } from './format';
 
 export interface Place { to: string; label: string }
 export type Quick = { id: string; title: string; hint: string; icon: string; color?: string } & (
@@ -69,7 +70,7 @@ export function nameAndNumber(text: string): Said {
 }
 
 const topOf = (metric: MetricDefinition) => Number(metric.unit.match(/^\/(\d+)$/)?.[1] ?? (metric.type === 'rating' ? 5 : 10));
-const show = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const show = (value: number) => num(value, 2);
 
 function forHabit(habit: Habit, data: QuickData, said: Omit<Said, 'name'> = {}): Quick {
   const base = { id: `h-${habit.id}`, title: habit.name, icon: habit.icon, color: habit.color }, mark = data.marks.get(habit.id)?.get(data.ctx.today);
@@ -112,7 +113,7 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   const add = (score: number, item: Quick, bonus = 0) => { if (score > 0) found.push({ score: score + bonus, item }); };
   // A number means measuring more often than ticking, so metrics go first then.
   habits.forEach((habit) => add(Math.max(fit(plain, habit.name), value === undefined ? 0 : fit(typed, habit.name)), forHabit(habit, data, { value, unit }), value !== undefined ? 0 : data.marks.get(habit.id)?.get(today)?.done ? -0.5 : 0.2));
-  metrics.forEach((metric) => add(fit(plain, metric.name), forMetric(metric, { value, unit }, typed), value === undefined ? 0 : 0.2));
+  metrics.forEach((metric) => add(fit(nameKey(plain), metric.name), forMetric(metric, { value, unit }, typed), value === undefined ? 0 : 0.2));
 
   const verb = typed.match(/^(start|timer|track|focus)(?:\s+(.*))?$/i);
   if (verb) {

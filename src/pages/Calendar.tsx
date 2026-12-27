@@ -4,9 +4,9 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ListChecks, Palmtree, PenLine, Plus, Search } from 'lucide-react';
 import { YearGrid } from '../components/YearGrid';
 import { useLifeData } from '../hooks/useLifeData';
-import { dateKey, longDay, todayKey } from '../utils/dates';
+import { dateKey, longDay, shortDay, todayKey } from '../utils/dates';
 import { dayPlans } from '../utils/day';
-import { plural, unitFor } from '../utils/format';
+import { num, plural, unitFor } from '../utils/format';
 import { amount, subjectsOf, wayOf, type Subject } from '../utils/insights';
 import { allMarks, contextOf, isDue, isQuit } from '../utils/habits';
 import { dueOf } from '../utils/todos';
@@ -56,7 +56,7 @@ export function Calendar() {
       if (value === undefined) return { level: -1, words: 'nothing logged' };
       if (picked.way === 'done') return value ? { level: 4, words: 'done', short: 'Done' } : { level: 0, words: 'not done' };
       if (picked.quit) return value ? { level: 4, words: plural(value, 'slip'), short: plural(value, 'slip') } : { level: 0, words: 'no slips' };
-      return { level: value <= 0 ? 0 : high === low ? 3 : 1 + Math.min(3, Math.floor(((value - low) / (high - low)) * 4)), words: value ? amount(value, picked.unit) : 'none', short: value ? value.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '' };
+      return { level: value <= 0 ? 0 : high === low ? 3 : 1 + Math.min(3, Math.floor(((value - low) / (high - low)) * 4)), words: value ? amount(value, picked.unit) : 'none', short: value ? num(value) : '' };
     }
     if (day > today) return { level: -1, words: '' };
     const asked = own.filter((habit) => { const mine = marks.get(habit.id); return mine?.get(day)?.done || (habit.status === 'active' && dateKey(habit.createdAt) <= day && isDue(habit, mine!, day, ctx)); });
@@ -128,7 +128,7 @@ export function Calendar() {
                     key={key}
                     className={`calendar-day ${level >= 0 ? `t${level}` : ''} ${selected === key ? 'selected' : ''} ${key === today ? 'today' : ''} ${isSameMonth(d, cursor) ? '' : 'outside'}`}
                     aria-pressed={selected === key}
-                    aria-label={[format(d, 'EEEE, MMMM d'), words, mark?.off ? 'day off' : '', mark?.text ? 'has a note' : '', waiting ? plural(waiting, 'plan') : ''].filter(Boolean).join(', ')}
+                    aria-label={[longDay(d), words, mark?.off ? 'day off' : '', mark?.text ? 'has a note' : '', waiting ? plural(waiting, 'plan') : ''].filter(Boolean).join(', ')}
                     onClick={() => setSelected(key)}
                   >
                     <span>{format(d, 'd')}</span>
@@ -146,7 +146,7 @@ export function Calendar() {
 
           <section className="card day-panel">
             <header className="card-head">
-              <h2>{format(new Date(`${selected}T12:00:00`), 'EEE, MMM d')}</h2>
+              <h2>{shortDay(selected)}</h2>
               {selected <= today ? <Link className="link" to={`/app/day/${selected}`}>Open day <ChevronRight size={15} /></Link> : null}
             </header>
             {note?.off ? <p className="note"><Palmtree size={14} /> Day off</p> : null}

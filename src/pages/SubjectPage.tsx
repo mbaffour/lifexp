@@ -15,17 +15,20 @@ import { HabitForm } from '../components/HabitForm';
 import { HabitCheck, SlipSheet } from '../components/HabitCheck';
 import { ReminderSheet } from '../components/ReminderSheet';
 import { YearGrid } from '../components/YearGrid';
-import { clearHabitDay, logHabit } from '../utils/actions';
-import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, todayKey } from '../utils/dates';
+import { changeWeightUnit, clearHabitDay, logHabit } from '../utils/actions';
+import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, shortDay, todayKey, weekdayName } from '../utils/dates';
 import { plural } from '../utils/format';
-import { offDays, strengthOf, type HabitDays } from '../utils/habits';
-import { STOOL_TYPES, amount, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, statsFor, stoolCounts, stoolType, subjectsOf, valueOf, type Subject } from '../utils/insights';
+import { offDays, strengthOf, weekStartOf, type HabitDays } from '../utils/habits';
+import { STOOL_TYPES, amount, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
+import { UnitPick } from '../components/UnitPick';
+import { readNumber } from '../utils/format';
+import { convertWeight, isWeightUnit, weightUnitOf } from '../utils/units';
 
 const RANGES = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }, { days: 365, label: 'Year' }, { days: 0, label: 'All' }];
 /** "6 AM", or "06:00" on a 24-hour clock. */
 const hourName = (hour: number) => prettyClock(`${hour}:00`).replace(':00 ', ' ');
-const stamp = (log: MetricLog) => `${new Date(`${log.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${log.tags.includes('daily-summary') ? '' : `, ${prettyTime(log.timestamp)}`}`;
+const stamp = (log: MetricLog) => `${shortDay(log.date)}${log.tags.includes('daily-summary') ? '' : `, ${prettyTime(log.timestamp)}`}`;
 
 /** Everything the logs say about one metric or habit, and every entry behind it. */
 export function SubjectPage() {
@@ -125,13 +128,13 @@ export function SubjectPage() {
           <header className="card-head"><h2>Entries</h2><span className="count">{logs.length}</span></header>
           <ul className="list">
             {[...logs].reverse().slice(0, shown).map((log) => {
-              const type = subject.stool ? stoolType(log) : undefined, value = valueOf(log, metric);
+              const type = subject.stool ? stoolType(log) : undefined;
               return (
                 <li key={log.id} className="row">
                   <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name} from ${stamp(log)}`}>
                     {type ? <StoolShape type={type} size={36} /> : null}
                     <span className="row-main"><strong>{stamp(log)}</strong>{type || log.note ? <small>{[type ? STOOL_TYPES[type - 1] : '', log.note].filter(Boolean).join(' · ')}</small> : null}</span>
-                    <span className="row-num">{typeof log.value === 'boolean' ? (log.value ? 'Yes' : 'No') : metric.type === 'text' || value === null ? String(log.value) : amount(value, metric.unit)}</span>
+                    <span className="row-num">{showValue(log, metric)}</span>
                     <Pencil size={15} className="faint" />
                   </button>
                 </li>
@@ -155,7 +158,7 @@ function MainChart({ subject, days, start }: { subject: Subject; days: Subject['
   if (subject.way === 'done') {
     const strength = subject.habit ? strengthOf(subject.habit.habit, subject.habit.marks, subject.habit.ctx).series.filter((point) => point.date >= start) : [];
     const weeks = new Map<string, number>();
-    days.forEach((day) => { const key = addDaysToKey(day.date, -((new Date(`${day.date}T12:00:00`).getDay() + 6) % 7)); weeks.set(key, (weeks.get(key) ?? 0) + day.value); });
+    days.forEach((day) => { const key = weekStartOf(day.date); weeks.set(key, (weeks.get(key) ?? 0) + day.value); });
     if (weeks.size < 2) return null;
     return <>{strength.length > 2 ? <section className="card"><header className="card-head"><h2>Strength</h2></header><TimeChart data={strength} unit="%" color={subject.color} average={false} /><p className="note">It climbs each time you do it and dips a little when you miss, so one bad day never sets you back to zero.</p></section> : null}<section className="card"><header className="card-head"><h2>Days done each week</h2></header><TimeChart data={[...weeks].map(([date, value]) => ({ date, value }))} unit="days" color={subject.color} kind="bars" average={false} /></section></>;
   }
@@ -251,7 +254,7 @@ function PastDays({ habit, marks, off }: { habit: Habit; marks: HabitDays; off: 
           const say = mark?.done ? 'done' : mark?.skipped ? 'skipped' : off.has(date) ? 'day off' : part ? `${mark.count} of ${habit.targetCount}` : 'not done';
           return (
             <button type="button" key={date} className={mark?.done ? 'on' : rest ? 'skip' : ''} aria-pressed={Boolean(mark?.done)} aria-label={`${longDay(date)}: ${say}`} onClick={() => flip(date)}>
-              <small>{new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</small><b>{Number(date.slice(8))}</b>{mark?.done ? <Check size={13} strokeWidth={3} /> : <i>{part ? `${mark.count}/${habit.targetCount}` : mark?.skipped ? 'Skip' : off.has(date) ? 'Off' : date === today ? 'Today' : ''}</i>}
+              <small>{weekdayName(date, 'letter')}</small><b>{Number(date.slice(8))}</b>{mark?.done ? <Check size={13} strokeWidth={3} /> : <i>{part ? `${mark.count}/${habit.targetCount}` : mark?.skipped ? 'Skip' : off.has(date) ? 'Off' : date === today ? 'Today' : ''}</i>}
             </button>
           );
         })}
@@ -275,13 +278,17 @@ function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefini
   const toast = useToast(), once = useOnce();
   const limit = !weight && metric.targetMax !== undefined;
   const [form, setForm] = useState({ name: metric.name, unit: metric.unit, goal: String(metric.targetMax ?? metric.targetMin ?? ''), kind: (limit ? 'limit' : metric.targetMin ? 'reach' : 'none') as GoalKind, today: metric.quickLogEnabled });
+  const [unit, setUnit] = useState(weightUnitOf(metric.unit)), scales = weight && isWeightUnit(metric.unit);
+  const switchUnit = (to: typeof unit) => { const goal = readNumber(form.goal); if (goal) setForm({ ...form, goal: String(Math.round(convertWeight(goal, unit, to) * 10) / 10) }); setUnit(to); };
   const fixed = ['scale', 'rating', 'boolean', 'text', 'time'].includes(metric.type);
   const submit = (event: FormEvent) => { event.preventDefault(); void once(save); };
   const save = async () => {
     if (!form.name.trim()) return toast('Give it a name first.', 'warning');
-    const typed = form.goal.trim() === '' ? undefined : Number(form.goal.replace(',', '.'));
+    const typed = form.goal.trim() === '' ? undefined : readNumber(form.goal);
     if (typed !== undefined && !(typed >= 0)) return toast('The goal needs to be a number.', 'warning');
     if (!weight && form.kind !== 'none' && typed === undefined) return toast('Type the number for your goal.', 'warning');
+    // Converts every weight and the goal, then the goal as typed here is saved over it.
+    if (scales && unit !== weightUnitOf(metric.unit)) await changeWeightUnit(unit);
     await db.metricDefinitions.update(metric.id, {
       name: form.name.trim(), quickLogEnabled: form.today, updatedAt: new Date().toISOString(),
       ...(weight ? { targetMin: typed || undefined, targetMax: typed || undefined } : { ...(fixed ? {} : { unit: form.unit.trim() }), ...(measure ? {} : { targetMin: form.kind === 'reach' ? typed : undefined, targetMax: form.kind === 'limit' ? typed : undefined }) }),
@@ -293,7 +300,8 @@ function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefini
     <section className="card">
       <form className="form-grid" onSubmit={submit}>
         <label className="span-2">Name<input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-        {weight ? <label>Goal in {metric.unit}<input inputMode="decimal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="Optional" /></label>
+        {scales ? <div className="unit-field"><span>Unit</span><UnitPick value={unit} onPick={switchUnit} />{unit !== weightUnitOf(metric.unit) ? <small className="hint">Saving changes every weight to {unit}.</small> : null}</div> : null}
+        {weight ? <label>Goal in {scales ? unit : metric.unit}<input inputMode="decimal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="Optional" /></label>
           : <label>Unit<input value={form.unit} disabled={fixed} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>}
         {weight || measure ? null : (
           <>

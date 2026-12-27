@@ -24,7 +24,7 @@ import {
 import { undoLastAction, unlockAchievements } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useProgress } from '../hooks/useProgress';
-import { todayKey } from '../utils/dates';
+import { longDay, todayKey } from '../utils/dates';
 import { QuickBox } from './QuickBox';
 import { plural } from '../utils/format';
 import { newlyEarned } from '../utils/progression';
@@ -162,7 +162,7 @@ export function AppShell() {
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-title">
-            {isToday ? <p className="topbar-date">{new Date(`${todayKey()}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
+            {isToday ? <p className="topbar-date">{longDay(todayKey())}</p> : null}
             <h1>{isToday && !profile ? '\u00a0' : title}</h1>
           </div>
           <div className="topbar-actions">

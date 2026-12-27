@@ -1,6 +1,8 @@
 import { addMonths, addWeeks, addYears, format, parseISO } from 'date-fns';
 import type { Category, TimetableBlock, TodoItem, TodoPriority, TodoRepeat } from '../types';
 import { addDaysToKey } from './dates';
+import { categoryIn } from './analytics';
+import { prettyDate, shortDay } from './dates';
 
 export const REPEATS: [TodoRepeat, string][] = [
   ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year'],
@@ -75,7 +77,7 @@ export function parseQuick(text: string, today: string): QuickTodo {
 
 /** Where something goes until the person says otherwise: with others of the same name, or under Admin. */
 export const plainCategory = (categories: Category[], title = '', like: { title: string; categoryId: string }[] = []) =>
-  (title && like.find((item) => item.title.toLowerCase() === title.trim().toLowerCase())?.categoryId) || (categories.find((item) => item.name === 'Admin') ?? categories[0])?.id || '';
+  (title && like.find((item) => item.title.toLowerCase() === title.trim().toLowerCase())?.categoryId) || categoryIn(categories, 'Admin')?.id || '';
 
 /** "Today", "Tomorrow", "Friday", "Jan 4". */
 export function dayWord(day: string, today: string) {
@@ -83,7 +85,7 @@ export function dayWord(day: string, today: string) {
   if (day === addDaysToKey(today, 1)) return 'Tomorrow';
   if (day === addDaysToKey(today, -1)) return 'Yesterday';
   if (day > today && day <= addDaysToKey(today, 6)) return format(parseISO(day), 'EEEE');
-  return format(parseISO(day), day.slice(0, 4) === today.slice(0, 4) ? 'EEE, MMM d' : 'MMM d, yyyy');
+  return day.slice(0, 4) === today.slice(0, 4) ? shortDay(day) : prettyDate(day);
 }
 
 const rank = { low: 1, normal: 2, high: 3, urgent: 4 };

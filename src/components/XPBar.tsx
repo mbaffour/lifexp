@@ -1,4 +1,5 @@
 import { getLevelInfo } from '../utils/gamification';
+import { num } from '../utils/format';
 
 export function XPBar({ totalXP, compact = false }: { totalXP: number; compact?: boolean }) {
   const level = getLevelInfo(totalXP);
@@ -6,8 +7,8 @@ export function XPBar({ totalXP, compact = false }: { totalXP: number; compact?:
   return (
     <div className={`xp-card ${compact ? 'compact' : ''}`} aria-label={`Level ${level.level}, ${Math.round(level.progress)} percent to next level`}>
       <div className="xp-meta">
-        <strong>{totalXP.toLocaleString()} XP</strong>
-        <span>{toNext.toLocaleString()} to level {level.level + 1}</span>
+        <strong>{num(totalXP)} XP</strong>
+        <span>{num(toNext)} to level {level.level + 1}</span>
       </div>
       <div className="xp-track">
         <div className="xp-fill" style={{ width: `${level.progress}%` }} />

@@ -2,6 +2,8 @@ import { format, parseISO } from 'date-fns';
 import { plural } from './format';
 import type { Review } from './review';
 import { spell } from './timer';
+import { daySpan } from './dates';
+import { num } from './format';
 
 const W = 1080, H = 1350, PAD = 84;
 const FONT = 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -35,13 +37,13 @@ export function drawReview(canvas: HTMLCanvasElement, review: Review, options: {
 
   const { period, now, habits } = review;
   type(34, 600, options.accent);
-  ctx.fillText(period.label.startsWith('This') || period.label.startsWith('Last') ? `${format(parseISO(period.start), 'MMM d')} to ${format(parseISO(period.through), 'MMM d')}` : period.span === 'month' ? format(parseISO(period.start), 'MMMM yyyy') : period.label, PAD, 128);
+  ctx.fillText(period.label.startsWith('This') || period.label.startsWith('Last') ? daySpan(period.start, period.through) : period.span === 'month' ? format(parseISO(period.start), 'MMMM yyyy') : period.label, PAD, 128);
   type(78, 750);
   const title = wrap(ctx, review.title, W - PAD * 2).slice(0, 2);
   title.forEach((line, i) => ctx.fillText(line, PAD, 220 + i * 88));
   let y = 220 + title.length * 88 + 8;
 
-  const facts: [string, string][] = [[now.habits.toLocaleString(), 'habits done'], [`${now.active} of ${review.days}`, 'active days'], ...(now.minutes ? [[spell(now.minutes), 'tracked'] as [string, string]] : []), ...(options.xp && now.xp ? [[now.xp.toLocaleString(), 'XP earned'] as [string, string]] : now.todos ? [[now.todos.toLocaleString(), 'to-dos done'] as [string, string]] : [])];
+  const facts: [string, string][] = [[num(now.habits), 'habits done'], [`${now.active} of ${review.days}`, 'active days'], ...(now.minutes ? [[spell(now.minutes), 'tracked'] as [string, string]] : []), ...(options.xp && now.xp ? [[num(now.xp), 'XP earned'] as [string, string]] : now.todos ? [[num(now.todos), 'to-dos done'] as [string, string]] : [])];
   const gap = 24, wide = (W - PAD * 2 - gap) / 2;
   facts.slice(0, 4).forEach(([value, label], i) => {
     const x = PAD + (i % 2) * (wide + gap), top = y + Math.floor(i / 2) * 184;
