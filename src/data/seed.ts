@@ -70,6 +70,8 @@ export const makeMetricDefinitions = (categories: Category[]): MetricDefinition[
     ['Energy', 'Subjective energy rating.', 'Health', 'scale', '/10', 'BatteryCharging', '#22c55e', 'increase', 'both'],
     ['Stress', 'Stress level.', 'Health', 'scale', '/10', 'Zap', '#ef4444', 'decrease', 'both'],
     ['Water intake', 'Cups or bottles of water.', 'Health', 'number', 'cups', 'Droplets', '#06b6d4', 'increase', 'both'],
+    ['Food', 'What was eaten, in words.', 'Health', 'text', '', 'UtensilsCrossed', '#65a30d', 'none', 'both'],
+    ['Bloating', 'How bloated, from 1 to 10.', 'Health', 'scale', '/10', 'CircleDot', '#c2410c', 'decrease', 'both'],
     ['Caffeine', 'Coffee, tea, or caffeine amount.', 'Health', 'number', 'mg', 'Coffee', '#92400e', 'none', 'both'],
     ['Workout', 'Training volume or session count.', 'Fitness', 'number', 'sessions', 'Dumbbell', '#ef4444', 'increase', 'both'],
     ['Screen time', 'Personal screen time estimate.', 'Admin', 'number', 'hours', 'Monitor', '#475569', 'decrease', 'dailySummary'],

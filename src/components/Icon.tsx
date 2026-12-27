@@ -3,7 +3,7 @@ import {
   CigaretteOff, Circle, CircleDot, Clapperboard, ClipboardList, Clock3, Code2, Coffee, Dog, Download, Droplets, Dumbbell, FileDown, Flame, FlameKindling,
   FlaskConical, Focus, Footprints, Gamepad2, Gift, Goal, GraduationCap, Hand, Heart, HeartPulse, Home, Hourglass, Keyboard, Languages, Leaf, LineChart,
   ListChecks, MapPin, MessagesSquare, Microscope, Monitor, Moon, Music, NotebookPen, PenLine, Phone, PiggyBank, Pill, Pizza, Plane, PlusCircle, RotateCcw, Salad,
-  Scale, ShoppingBag, ShowerHead, Smartphone, Smile, SmilePlus, Sparkles, Sun, Sunset, Timer, Toilet, Trophy, UsersRound, UtensilsCrossed, WalletCards,
+  Scale, ShoppingBag, ShowerHead, Smartphone, Smile, SmilePlus, Sparkles, Sun, Sunset, Thermometer, Timer, Toilet, Trophy, UsersRound, UtensilsCrossed, WalletCards,
   WashingMachine, Weight, Wine, WineOff, Zap,
 } from 'lucide-react';
 import type { LucideProps } from 'lucide-react';
@@ -15,7 +15,7 @@ const ICONS: Record<string, ComponentType<LucideProps>> = {
   CigaretteOff, Circle, CircleDot, Clapperboard, ClipboardList, Clock3, Code2, Coffee, Dog, Download, Droplets, Dumbbell, FileDown, Flame, FlameKindling,
   FlaskConical, Focus, Footprints, Gamepad2, Gift, Goal, GraduationCap, Hand, Heart, HeartPulse, Home, Hourglass, Keyboard, Languages, Leaf, LineChart,
   ListChecks, MapPin, MessagesSquare, Microscope, Monitor, Moon, Music, NotebookPen, PenLine, Phone, PiggyBank, Pill, Pizza, Plane, PlusCircle, RotateCcw, Salad,
-  Scale, ShoppingBag, ShowerHead, Smartphone, Smile, SmilePlus, Sparkles, Sun, Sunset, Timer, Toilet, Trophy, UsersRound, UtensilsCrossed, WalletCards,
+  Scale, ShoppingBag, ShowerHead, Smartphone, Smile, SmilePlus, Sparkles, Sun, Sunset, Thermometer, Timer, Toilet, Trophy, UsersRound, UtensilsCrossed, WalletCards,
   WashingMachine, Weight, Wine, WineOff, Zap,
 };
 

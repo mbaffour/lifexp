@@ -7,7 +7,7 @@
  * day always gets the same id, so two devices that touch it end up with one record, not two.
  */
 import type { BlockRule, TimetableBlock } from '../types';
-import { addDaysToKey, minutesIntoDay, prettyClock } from './dates';
+import { addDaysToKey, dayMonth, minutesIntoDay, prettyClock } from './dates';
 
 type Times = Pick<TimetableBlock, 'startTime' | 'endTime'>;
 type Placed = Times & Pick<TimetableBlock, 'date'>;
@@ -54,6 +54,14 @@ export function firstOn(day: string, days: number[]) {
 const idOn = (root: string, day: string) => `${root}@${day}`;
 const spot = (root: string, day: string) => `${root}|${day}`;
 
+/** Weeks begin on Monday here, so that a week on and a week off is the same for everyone. */
+const weekNumber = (day: string) => Math.floor((dayNumber(day) + 3) / 7);
+const inTurn = (rule: BlockRule, day: string) => !rule.every || rule.every < 2 || (weekNumber(day) - weekNumber(rule.from)) % rule.every === 0;
+const lastOf = (rule: BlockRule) => [rule.until, rule.ends].filter(Boolean).sort()[0];
+export type Turns = Pick<BlockRule, 'ends' | 'every'>;
+/** "Mon, Wed, every 2 weeks, until Dec 18". */
+export const ruleLabel = (rule: BlockRule) => [daysLabel(rule.days), (rule.every ?? 1) > 1 ? `every ${rule.every} weeks` : '', rule.ends ? `until ${dayMonth(rule.ends)}` : ''].filter(Boolean).join(', ');
+
 /** Every saved block that is still there, and every day of the repeating ones up to `to`. */
 export function expandBlocks(rows: TimetableBlock[], to: string): TimetableBlock[] {
   const heads = rows.filter((row) => row.rule && row.root);
@@ -62,12 +70,12 @@ export function expandBlocks(rows: TimetableBlock[], to: string): TimetableBlock
   const taken = new Set(rows.filter((row) => row.root && row.on).map((row) => spot(row.root!, row.on!)));
   // Where two rules cover a day, which two devices can bring about, the one that starts later counts.
   heads.sort((a, b) => b.on!.localeCompare(a.on!)).forEach((head) => {
-    const rule = head.rule!, root = head.root!, last = rule.until && rule.until < to ? rule.until : to;
+    const rule = head.rule!, root = head.root!, stop = lastOf(rule), last = stop && stop < to ? stop : to;
     for (let at = Date.parse(`${rule.from}T00:00:00Z`), end = Date.parse(`${last}T00:00:00Z`); at <= end; at += 86400000) {
       const date = new Date(at);
       if (!rule.days.includes(date.getUTCDay())) continue;
       const day = date.toISOString().slice(0, 10);
-      if (taken.has(spot(root, day))) continue;
+      if (taken.has(spot(root, day)) || !inTurn(rule, day)) continue;
       taken.add(spot(root, day));
       out.push({
         id: idOn(root, day), root, on: day, date: day, title: rule.title, description: rule.description, categoryId: rule.categoryId, startTime: rule.startTime, endTime: rule.endTime,
@@ -82,26 +90,26 @@ export function expandBlocks(rows: TimetableBlock[], to: string): TimetableBlock
 export function ruleFor(rows: TimetableBlock[], block: TimetableBlock): BlockRule | undefined {
   if (!block.root || !block.on) return undefined;
   const rule = rows.filter((row) => row.rule && row.root === block.root && row.on! <= block.on!).sort((a, b) => b.on!.localeCompare(a.on!))[0]?.rule;
-  return rule && (!rule.until || block.on <= rule.until) ? rule : undefined;
+  return rule && block.on <= (lastOf(rule) ?? block.on) ? rule : undefined;
 }
 
 export type BlockFields = Pick<TimetableBlock, 'title' | 'description' | 'categoryId' | 'startTime' | 'endTime' | 'todoIds' | 'xpReward'>;
 const RULED = ['title', 'description', 'categoryId', 'startTime', 'endTime', 'xpReward'] as const;
-const ruleOf = (fields: BlockFields, days: number[], from: string): BlockRule => ({ from, days, ...(Object.fromEntries(RULED.map((name) => [name, fields[name]])) as Pick<BlockFields, (typeof RULED)[number]>) });
+const ruleOf = (fields: BlockFields, days: number[], from: string, { ends, every }: Turns = {}): BlockRule => ({ from, days, ...(ends ? { ends } : {}), ...((every ?? 1) > 1 ? { every } : {}), ...(Object.fromEntries(RULED.map((name) => [name, fields[name]])) as Pick<BlockFields, (typeof RULED)[number]>) });
 const plain = (row: TimetableBlock) => { const next = { ...row }; delete next.rule; return next; };
 /** A saved day that is just as its rule says, like one that was skipped and taken back, so nobody changed it by hand. */
 const untouched = (row: TimetableBlock, rule?: BlockRule) => row.status === 'planned' && !row.gone && row.date === row.on && !row.todoIds.length && !row.notes && RULED.every((name) => rule?.[name] === row[name]);
 
 /** Make a plain block the first of a series. Days before `today` are never filled in. */
-export const startSeries = (block: TimetableBlock, days: number[], today: string): TimetableBlock =>
-  ({ ...block, root: block.id, on: block.date, repeat: repeatOf(days), rule: ruleOf(block, days, block.date < today ? today : block.date) });
+export const startSeries = (block: TimetableBlock, days: number[], today: string, turns?: Turns): TimetableBlock =>
+  ({ ...block, root: block.id, on: block.date, repeat: repeatOf(days), rule: ruleOf(block, days, block.date < today ? today : block.date, turns) });
 
 /**
  * Change or end a series from one of its days on. `rows` are the saved blocks, `block` the day it
  * was asked on, `next` what the days become (with `date` if it moves), or nothing to end it there.
  * Days before it, days that are done and later days changed by hand stay as they are.
  */
-export function changeFrom(rows: TimetableBlock[], block: TimetableBlock, next: { fields: BlockFields; days: number[]; date?: string } | undefined, now: string): { put: TimetableBlock[]; remove: string[] } {
+export function changeFrom(rows: TimetableBlock[], block: TimetableBlock, next: { fields: BlockFields; days: number[]; date?: string; turns?: Turns } | undefined, now: string): { put: TimetableBlock[]; remove: string[] } {
   const from = block.on!, root = block.root!, own = rows.filter((row) => row.root === root), put = new Map<string, TimetableBlock>(), remove = new Set<string>();
   const first = next ? (next.days.length ? firstOn(next.date ?? from, next.days) : from) : from, cut = first < from ? first : from;
   own.filter((row) => row.rule).forEach((row) => {
@@ -115,13 +123,13 @@ export function changeFrom(rows: TimetableBlock[], block: TimetableBlock, next: 
   const add = (row: TimetableBlock) => { remove.delete(row.id); put.set(row.id, { ...row, updatedAt: now }); };
   if (!next) own.filter((row) => row.on === from || (row.on! > from && row.date >= from)).filter((row) => row.status !== 'completed').forEach(drop);
   else {
-    const { fields, days } = next, self = plain(own.find((row) => row.on === from) ?? block);
-    if (first === from) add({ ...self, ...fields, date: next.date ?? self.date, repeat: repeatOf(days), ...(days.length ? { rule: ruleOf(fields, days, from) } : {}) });
+    const { fields, days, turns } = next, self = plain(own.find((row) => row.on === from) ?? block);
+    if (first === from) add({ ...self, ...fields, date: next.date ?? self.date, repeat: repeatOf(days), ...(days.length ? { rule: ruleOf(fields, days, from, turns) } : {}) });
     else {
       // The series now starts on another day, and the day it was asked on is not one of its days any more.
       if (self.status !== 'completed') drop(self);
       const there = own.find((row) => row.on === first && !remove.has(row.id));
-      add({ ...(there ? plain(there) : { ...fields, id: idOn(root, first), root, on: first, date: first, status: 'planned', notes: '', createdAt: block.createdAt, updatedAt: now }), repeat: repeatOf(days), rule: ruleOf(fields, days, first) });
+      add({ ...(there ? plain(there) : { ...fields, id: idOn(root, first), root, on: first, date: first, status: 'planned', notes: '', createdAt: block.createdAt, updatedAt: now }), repeat: repeatOf(days), rule: ruleOf(fields, days, first, turns) });
     }
   }
   return { put: [...put.values()], remove: [...remove] };

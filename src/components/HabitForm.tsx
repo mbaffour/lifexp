@@ -11,10 +11,10 @@ import { readNumber } from '../utils/format';
 import { currencySign } from '../utils/region';
 import { difficultyMultiplier } from '../utils/gamification';
 import { Icon } from './Icon';
+import { LookPick } from './LookPick';
 import { useToast } from './Toast';
 
 const ICONS = ['Flame', 'BookOpen', 'PenLine', 'Dumbbell', 'Droplets', 'Moon', 'Code2', 'CalendarCheck', 'Home', 'Phone', 'PiggyBank', 'NotebookPen', 'Music', 'Leaf', 'Brain', 'Footprints', 'Pill', 'Sparkles', 'Bike', 'Salad', 'Dog', 'Languages', 'CigaretteOff', 'WineOff', 'CandyOff', 'Smartphone'];
-const COLORS = ['#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#6d5dfc', '#0ea5e9', '#14b8a6', '#22c55e', '#f59e0b', '#64748b'];
 const BASE_XP = 20;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SCHEDULES: { type: HabitFrequency['type']; label: string }[] = [{ type: 'daily', label: 'Every day' }, { type: 'specificDays', label: 'Some days' }, { type: 'timesPerWeek', label: 'Times a week' }, { type: 'customInterval', label: 'Every few days' }];
@@ -114,14 +114,7 @@ export function HabitForm({ habit, categories, taken, monday, groups = groupName
                 <label>XP each day<input type="number" min="0" value={form.xpReward} onChange={(e) => set({ xpReward: Number(e.target.value) })} /></label>
               </>
             )}
-            <fieldset className="span-3 picker">
-              <legend>Icon</legend>
-              {ICONS.map((name) => <button type="button" key={name} className={form.icon === name ? 'on' : ''} aria-pressed={form.icon === name} aria-label={name} onClick={() => set({ icon: name })}><Icon name={name} size={18} /></button>)}
-            </fieldset>
-            <fieldset className="span-3 picker swatches">
-              <legend>Colour</legend>
-              {COLORS.map((color) => <button type="button" key={color} className={form.color === color ? 'on' : ''} aria-pressed={form.color === color} aria-label={`Colour ${color}`} style={{ background: color }} onClick={() => set({ color })} />)}
-            </fieldset>
+            <LookPick icons={ICONS} icon={form.icon} color={form.color} onPick={set} />
           </div>
         </details>
         <div className="form-actions">

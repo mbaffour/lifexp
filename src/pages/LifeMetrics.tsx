@@ -6,6 +6,9 @@ import { useLifeData } from '../hooks/useLifeData';
 import { useOnce } from '../hooks/useOnce';
 import { Icon } from '../components/Icon';
 import { LogButton } from '../components/LogTile';
+import { LookPick } from '../components/LookPick';
+import { METRIC_ICONS, METRIC_IDEAS } from '../data/ideas';
+import { freeColor } from '../utils/looks';
 import { LogSheet } from '../components/LogSheet';
 import { MetricOrder } from '../components/MetricOrder';
 import { SubjectCard } from '../components/SubjectCard';
@@ -16,19 +19,6 @@ import { byPlace, deleteMetric, hideMetric, sureToDelete } from '../utils/action
 import { beside, isStool, nameKey, showValue, subjectsOf } from '../utils/insights';
 import { prettyTime, todayKey } from '../utils/dates';
 
-/** Everyday things people like to count, ready to add in one tap. */
-const IDEAS: [name: string, unit: string, icon: string, color: string, more?: Partial<MetricDefinition>][] = [
-  ['Coffees', 'cups', 'Coffee', '#92400e'],
-  ['Pees', 'times', 'Toilet', '#ca8a04'],
-  ['Showers', 'showers', 'ShowerHead', '#0ea5e9'],
-  ['Teeth brushed', 'times', 'Sparkles', '#14b8a6'],
-  ['Headaches', 'times', 'Brain', '#e11d48'],
-  ['Naps', 'naps', 'BedDouble', '#6366f1'],
-  ['Alcohol', 'drinks', 'Wine', '#9f1239'],
-  ['Laundry', 'loads', 'WashingMachine', '#2563eb'],
-  ['Steps', 'steps', 'Footprints', '#16a34a', { logMode: 'dailySummary' }],
-  ['Bloating', '/10', 'CircleDot', '#c2410c', { type: 'scale' }],
-];
 
 export function LifeMetrics() {
   const data = useLifeData();
@@ -38,7 +28,7 @@ export function LifeMetrics() {
   const [editing, setEditing] = useState<MetricLog | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [arranging, setArranging] = useState(false);
-  const [definition, setDefinition] = useState({ name: '', type: 'number' as MetricType, unit: 'times', logMode: 'both' as MetricLogMode, categoryId: '', icon: 'Activity', color: '#14b8a6' });
+  const [definition, setDefinition] = useState({ name: '', type: 'number' as MetricType, unit: 'times', logMode: 'both' as MetricLogMode, categoryId: '', icon: 'Activity', color: '' });
   const subjects = useMemo(() => (data?.settings ? subjectsOf({ ...data, habits: [] }) : []), [data]);
   if (!data?.settings) return null;
 
@@ -52,7 +42,7 @@ export function LifeMetrics() {
     .sort((a, b) => byPlace(byId.get(a.id)!, byId.get(b.id)!) || (recent.get(b.id) ?? 0) - (recent.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   const used = cards.filter((subject) => subject.days.length), unused = cards.filter((subject) => !subject.days.length);
   const names = new Set(data.metricDefinitions.map((metric) => nameKey(metric.name)));
-  const ideas = IDEAS.filter(([name]) => !names.has(nameKey(name)));
+  const ideas = METRIC_IDEAS.filter(([name]) => !names.has(nameKey(name)));
   const show = async (metric: MetricDefinition) => { await hideMetric(metric, false); setShowNew(false); toast(`${metric.name} added. Tap its plus to log it.`); };
   // Links from the home screen icon and from calendar reminders open straight on a log sheet.
   const wanted = params.get('log')?.toLowerCase(), asked = wanted ? data.metricDefinitions.find((metric) => metric.id === wanted || nameKey(metric.name).startsWith(nameKey(wanted))) : undefined;
@@ -77,11 +67,12 @@ export function LifeMetrics() {
 
   // What the list shows is what is saved: the person's pick, or the category that fits the name so far.
   const categoryId = definition.categoryId || guessCategory(data.categories, definition.name);
+  const color = definition.color || freeColor(data.metricDefinitions.filter((metric) => !metric.archived).map((metric) => metric.color));
   const submit = (event: FormEvent) => { event.preventDefault(); void once(createMetric); };
   const createMetric = async () => {
     if (!definition.name.trim()) return toast('Give it a name first.', 'warning');
-    await add({ ...definition, name: definition.name.trim(), unit: definition.type === 'scale' ? '/10' : definition.type === 'rating' ? '/5' : definition.unit, categoryId });
-    setDefinition((current) => ({ ...current, name: '', categoryId: '' }));
+    await add({ ...definition, color, name: definition.name.trim(), unit: definition.type === 'scale' ? '/10' : definition.type === 'rating' ? '/5' : ['text', 'boolean', 'time'].includes(definition.type) ? '' : definition.unit, categoryId });
+    setDefinition((current) => ({ ...current, name: '', categoryId: '', color: '', icon: 'Activity' }));
   };
   const card = (subject: (typeof cards)[number]) => {
     const metric = byId.get(subject.id);
@@ -116,6 +107,7 @@ export function LifeMetrics() {
             <label>Unit<input value={['scale', 'rating', 'boolean', 'text', 'time'].includes(definition.type) ? '' : definition.unit} disabled={['scale', 'rating', 'boolean', 'text', 'time'].includes(definition.type)} onChange={(e) => setDefinition({ ...definition, unit: e.target.value })} /></label>
             <label>How you log it<select value={definition.logMode} onChange={(e) => setDefinition({ ...definition, logMode: e.target.value as MetricLogMode })}><option value="event">Each time it happens</option><option value="dailySummary">Once a day</option><option value="both">Both</option></select></label>
             <label className="span-3">Category<select value={categoryId} onChange={(e) => setDefinition({ ...definition, categoryId: e.target.value })}>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></label>
+            <details className="more-options span-3"><summary>Icon and colour</summary><div className="form-grid"><LookPick icons={METRIC_ICONS} icon={definition.icon} color={color} onPick={(look) => setDefinition({ ...definition, ...look })} /></div></details>
             <div className="form-actions span-3">
               <button type="button" className="btn ghost" onClick={() => setShowNew(false)}>Cancel</button>
               <button className="btn primary"><Plus size={16} /> Add metric</button>

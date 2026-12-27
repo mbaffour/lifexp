@@ -16,11 +16,11 @@ import { PlanWeek } from '../components/PlanWeek';
 import { useToast } from '../components/Toast';
 import type { BlockRule, TimetableBlock, TodoItem } from '../types';
 import { completeTodo, copyBlocks, deleteBlock, finishBlock, moveTodos, reopenBlock, reopenTodo, saveTodo } from '../utils/actions';
-import { blockEnd, byDayOrder, daysLabel, isNow, ruleFor, runsOver } from '../utils/blocks';
+import { blockEnd, byDayOrder, isNow, ruleFor, ruleLabel, runsOver } from '../utils/blocks';
 import { addDaysToKey, dateKey, prettyClock, todayKey, daySpan } from '../utils/dates';
 import { plural } from '../utils/format';
 import { weekStartOf } from '../utils/habits';
-import { dayWord, daysToCopy, dueOf, forDay, nextDue, parseQuick, plainCategory, readingOf, repeatLabel, sortTodos, unreadDate, whenWords, type QuickTodo } from '../utils/todos';
+import { blockColor, dayWord, daysToCopy, dueOf, forDay, nextDue, parseQuick, plainCategory, readingOf, repeatLabel, sortTodos, unreadDate, whenWords, type QuickTodo } from '../utils/todos';
 
 const TABS = [['today', 'Today'], ['later', 'Later'], ['done', 'Done']] as const;
 type Open = { kind: 'todo'; todo?: TodoItem; start?: QuickTodo } | { kind: 'block'; block?: TimetableBlock; rule?: BlockRule; date?: string } | { kind: 'delete'; block: TimetableBlock; rule: BlockRule } | null;
@@ -66,7 +66,9 @@ export function Planner() {
   };
   const blocks = [...carried, ...blocksOn(date)], todays = blocksOn(today).filter((block) => block.status !== 'skipped');
   const planned = now.today.length + now.doneToday.length + todays.length, done = now.doneToday.length + todays.filter((block) => block.status === 'completed').length;
-  const category = (id: string) => data.categories.find((item) => item.id === id);
+  // The catch-all category says nothing, so it is not printed.
+  const plain = plainCategory(data.categories), named = (id: string) => (id === plain ? undefined : data.categories.find((item) => item.id === id)?.name);
+  const dueThen = date === today ? [] : data.todoItems.filter((todo) => dueOf(todo) === date && todo.status !== 'archived' && (date > today || todo.status === 'completed'));
 
   const submit = (event: FormEvent) => { event.preventDefault(); void once(add); };
   const add = async () => {
@@ -106,7 +108,7 @@ export function Planner() {
           <strong>{todo.title}</strong>
           <small className="wrap">
             {todo.priority !== 'normal' ? <span className={`prio p-${todo.priority}`}>{todo.priority}</span> : null}
-            {[todo.dueTime && on ? prettyClock(todo.dueTime) : '', showDay && on ? (on < today && !isDone ? `From ${dayWord(on, today).replace('Yesterday', 'yesterday')}` : dayWord(on, today)) : '', category(todo.categoryId)?.name].filter(Boolean).join(' · ')}
+            {[todo.dueTime && on ? prettyClock(todo.dueTime) : '', showDay && on ? (on < today && !isDone ? `From ${dayWord(on, today).replace('Yesterday', 'yesterday')}` : dayWord(on, today)) : '', named(todo.categoryId)].filter(Boolean).join(' · ')}
             {todo.repeat ? <span className="repeats"><Repeat size={12} /> {repeatLabel(todo.repeat, todo.every)}</span> : null}
           </small>
           {todo.description ? <p className="row-note">{todo.description}</p> : null}
@@ -186,23 +188,23 @@ export function Planner() {
           <header className="card-head plan-head">
             <button className="icon-btn" aria-label={view === 'week' ? 'Week before' : 'Day before'} onClick={() => setDay(addDaysToKey(date, view === 'week' ? -7 : -1))}><ChevronLeft size={18} /></button>
             <h2>{view === 'day' ? dayWord(date, today) : week <= today && today <= weekEnd ? 'This week' : daySpan(week, weekEnd)}</h2>
-            <button className="icon-btn" aria-label={view === 'week' ? 'Week after' : 'Day after'} onClick={() => setDay(addDaysToKey(date, view === 'week' ? 7 : 1))}><ChevronRight size={18} /></button>
             {(view === 'day' ? date !== today : today < week || today > weekEnd) ? <button className="btn small ghost" onClick={() => setDay('')}>Today</button> : null}
+            <button className="icon-btn" aria-label={view === 'week' ? 'Week after' : 'Day after'} onClick={() => setDay(addDaysToKey(date, view === 'week' ? 7 : 1))}><ChevronRight size={18} /></button>
             <div className="seg" role="group" aria-label="Show the timetable by">{(['day', 'week'] as const).map((value) => <button key={value} aria-pressed={view === value} className={view === value ? 'on' : ''} onClick={() => setView(value)}>{value === 'day' ? 'Day' : 'Week'}</button>)}</div>
             <button className="btn small add-block" aria-label="Add block" title="Add block" onClick={() => setOpen({ kind: 'block' })}><CalendarPlus size={16} /> <span>Add block</span></button>
           </header>
-          {view === 'week' ? <PlanWeek start={week} today={today} clock={clock} blocks={data.timetableBlocks} categories={data.categories} onDay={(to) => { setDay(to === today ? '' : to); setView('day'); }} onOpen={editBlock} onAdd={(to) => setOpen({ kind: 'block', date: to })} /> : <>
+          {view === 'week' ? <PlanWeek start={week} today={today} clock={clock} blocks={data.timetableBlocks} todos={data.todoItems} categories={data.categories} onTodo={(todo) => setOpen({ kind: 'todo', todo })} onDay={(to) => { setDay(to === today ? '' : to); setView('day'); }} onOpen={editBlock} onAdd={(to) => setOpen({ kind: 'block', date: to })} /> : <>
           <Glide as="ol" className="timeline" still={date}>
             {blocks.map((block) => {
-              const kind = category(block.categoryId), isDone = block.status === 'completed';
+              const isDone = block.status === 'completed';
               const linked = block.todoIds.map((id) => data.todoItems.find((todo) => todo.id === id)?.title).filter(Boolean);
               const now = block.status === 'planned' && isNow(block, today, clock), since = block.date !== date, repeats = block.repeat !== 'none' && ruleFor(saved, block);
               return (
-                <li key={block.id} className={`tl ${block.status} ${now ? 'now' : ''}`} style={{ '--cat': kind?.color ?? 'var(--accent)' } as CSSProperties}>
+                <li key={block.id} className={`tl ${block.status} ${now ? 'now' : ''}`} style={{ '--cat': blockColor(block, data.categories) } as CSSProperties}>
                   <span className="tl-time">{prettyClock(block.startTime)}<small>{blockEnd(block)}</small></span>
                   <div className="tl-body">
                     <strong>{block.title}{now ? <em className="tag accent">Now</em> : null}</strong>
-                    <small>{[since ? 'From yesterday' : '', kind?.name, xpOn && date === today && block.status === 'planned' ? `+${block.xpReward} XP` : '', block.status === 'skipped' ? 'Skipped' : ''].filter(Boolean).join(' · ')}{repeats ? <span className="repeats"><Repeat size={12} /> {daysLabel(repeats.days)}</span> : null}</small>
+                    <small>{[since ? 'From yesterday' : '', named(block.categoryId), xpOn && date === today && block.status === 'planned' ? `+${block.xpReward} XP` : '', block.status === 'skipped' ? 'Skipped' : ''].filter(Boolean).join(' · ')}{repeats ? <span className="repeats"><Repeat size={12} /> {ruleLabel(repeats)}</span> : null}</small>
                     {block.description ? <p className="row-note">{block.description}</p> : null}
                     {linked.length ? <span className="linked-task"><Flag size={12} /> {linked.join(', ')}</span> : null}
                   </div>
@@ -222,6 +224,7 @@ export function Planner() {
               );
             })}
           </Glide>
+          {dueThen.length ? <div className="todo-group"><h3>To-dos</h3><Glide className="list">{dueThen.map((todo) => todoRow(todo))}</Glide></div> : null}
           {!blocks.length ? (
             <div className="empty">
               <p>No blocks. Give one hour a name and it tends to happen.</p>

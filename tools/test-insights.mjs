@@ -129,6 +129,9 @@ function life(seed, size, { sticky = 0, weekly = 0, plant } = {}) {
   const wander = (name) => { state[name] = sticky * (state[name] ?? normal()) + Math.sqrt(1 - sticky ** 2) * normal(); return state[name]; };
   const phase = Object.fromEntries([...scales, ...counted, ...habits, ...TAGS, ...WORDS, 'Sleep'].map((name) => [name, Math.floor(next() * 7)]));
   const level = (name, i) => (wander(name) + weekly * ((i + phase[name]) % 7 < 2 ? 1.2 : 0));
+  // Its own luck, so that the rest of these logs stays as it was before shapes were added.
+  const luck = seeded(seed * 6151 + 29), bell = () => Math.sqrt(-2 * Math.log(luck())) * Math.cos(2 * Math.PI * luck()); let held = bell();
+  const ownShape = (i) => { held = sticky * held + Math.sqrt(1 - sticky ** 2) * bell(); return held + weekly * ((i + seed) % 7 < 2 ? 1.2 : 0); };
   let before = {};
   for (let i = size; i >= 1; i -= 1) {
     const day = { tags: TAGS.filter((name) => level(name, i) > 0.55), words: WORDS.filter((name) => level(name, i) > 0.6), habits: habits.filter((name) => level(name, i) > 0), sleep: Math.round((7 + level('Sleep', i)) * 2) / 2 };
@@ -137,7 +140,8 @@ function life(seed, size, { sticky = 0, weekly = 0, plant } = {}) {
     if (next() > 0.05) metricLogs.push(log('Sleep hours', i, Math.max(3, Math.min(11, day.sleep)), 8, ['daily-summary']));
     if (next() > 0.05) metricLogs.push(log('Food', i, day.words.join(', ') || 'something else', 13, ['event', ...day.tags.map((name) => `tag:${name}`)]));
     scales.forEach((name) => { const value = Math.round(5.5 + 1.8 * level(name, i) + (push[name] ?? 0)); if (next() > 0.1) metricLogs.push(log(name, i, Math.max(1, Math.min(10, value)), 20)); });
-    counted.forEach((name) => { const value = Math.round(1.2 + level(name, i) + (push[name] ?? 0)); if (value > 0) metricLogs.push(log(name, i, value, 10)); });
+    const shape = Math.max(1, Math.min(7, Math.round(4 + ownShape(i) + (push.Shape ?? 0))));
+    counted.forEach((name) => { const value = Math.round(1.2 + level(name, i) + (push[name] ?? 0)); if (value > 0) metricLogs.push(log(name, i, value, 10, name === 'Poops' ? ['event', `type:${shape}`] : [])); });
     before = day;
   }
   return make({ habits: habits.map((name) => habit(name, size)), habitCompletions, metricLogs, metricDefinitions: [...scales.map((name) => metric(name, scale)), ...counted.map((name) => metric(name)), metric('Sleep hours', { unit: 'hours', logMode: 'dailySummary' }), metric('Food', { type: 'text', unit: '' })] });
@@ -158,6 +162,7 @@ test('real links are found, on the right day', () => {
     'a tag, the same day': [(day) => ({ Stress: day.tags.includes('work') ? 2.6 : 0 }), (p) => !p.next && p.cause.name === 'work' && p.effect === 'Stress' && p.high > p.low],
     'sleep, the day after': [(day, before) => ({ Mood: before.sleep >= 7.5 ? 2.4 : 0 }), (p) => p.next && p.cause.name === 'Sleep hours' && p.effect === 'Mood' && p.high > p.low],
     'a habit, the same day': [(day) => ({ Energy: day.habits.includes('Exercise') ? 2.2 : 0 }), (p) => !p.next && p.cause.name === 'Exercise' && p.effect === 'Energy' && p.high > p.low],
+    'a tag, on what poops are like': [(day, before) => ({ Shape: before.tags?.includes('dairy') ? 1.8 : 0 }), (p) => p.next && p.cause.name === 'dairy' && p.effect === 'Poops type' && /looser: type/.test(p.text)],
     'a word, the day after': [(day, before) => ({ Headaches: before.words?.includes('bread') ? 1.6 : 0 }), (p) => p.next && p.cause.how === 'word' && p.cause.name === 'bread' && p.effect === 'Headaches' && p.high > p.low],
   };
   for (const [name, [plant, right]] of Object.entries(plants)) {
@@ -188,6 +193,13 @@ test('two slow drifts are not a link', () => {
     any += I.patterns(make({ metricDefinitions: [metric('Pain', scale), metric('Stress', scale)], metricLogs }), today).length ? 1 : 0;
   }
   assert.ok(any <= 5, `${any} of 100`);
+});
+test('a tag shows how its days compare, early on and without a claim', () => {
+  const metricLogs = [];
+  for (let i = 14; i >= 1; i -= 1) { const dairy = i % 4 === 0, after = i % 4 === 3; metricLogs.push(log('Food', i, 'Lunch', 13, ['event', ...(dairy ? ['tag:dairy'] : [])]), log('Bloating', i, after ? 7 : 3, 20), log('Poops', i, 1, 9, ['event', `type:${after ? 6 : 4}`])); }
+  const { rows, days, others } = I.tagEffects(make({ metricDefinitions: [metric('Bloating', scale), metric('Food', { type: 'text', unit: '' }), metric('Poops')], metricLogs }), 'Dairy');
+  assert.deepEqual([days, others], [3, 6]);
+  assert.deepEqual(rows.map((row) => [row.name, row.same, row.next, row.other]), [['Bloating', 3, 7, 3], ['Poops, type 1 to 7', 4, 6, 4], ['Poops', 1, 1, 1]]);
 });
 test('three years of logs are looked through quickly', () => {
   const subjects = life(3, 1100, {}), start = performance.now(); I.patterns(subjects, today, 50); const took = performance.now() - start;

@@ -21,7 +21,7 @@ import type {
 } from '../types';
 import { FIRST_DAY, addDaysToKey, dateKey, dayRule, todayKey } from './dates';
 import { allMarks, contextOf, doneDays, isDue, isQuit, offDays } from './habits';
-import { num } from './format';
+import { num, plural } from './format';
 import { nameKey } from './insights';
 
 export interface ProgressInput {
@@ -613,7 +613,7 @@ export function nextUp(achievements: Achievement[], tracks: MasteryTrack[], ctx:
   });
   tracks.forEach((t) => {
     if (!t.next || t.value <= 0) return;
-    options.push({ name: `${TIERS[t.tier + 1]} ${t.name}`, icon: t.icon, value: t.value, target: t.next, pct: (t.value / t.next) * 100, detail: `${num(t.next - t.value)} more ${t.unit}` });
+    options.push({ name: `${TIERS[t.tier + 1]} ${t.name}`, icon: t.icon, value: t.value, target: t.next, pct: (t.value / t.next) * 100, detail: t.id === 'streak' ? `Best streak: ${plural(t.next - t.value, 'more day')}` : `${num(t.next - t.value)} more ${t.unit}` });
   });
   return options.sort((a, b) => b.pct - a.pct)[0] ?? null;
 }

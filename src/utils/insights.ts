@@ -74,6 +74,7 @@ export const nameKey = (name: string) => { const key = name.trim().toLowerCase()
 export const shownNames = <T extends { name: string }>(metrics: T[]): T[] =>
   metrics.some((metric) => metric.name.toLowerCase() === SHOWN_NAME.toLowerCase()) ? metrics : metrics.map((metric) => (metric.name === FIRST_NAME ? { ...metric, name: SHOWN_NAME } : metric));
 
+export const isFood = (name: string) => /\b(food|meals?|eat(en|ing)?|ate|diet)\b/i.test(name);
 export const isStool = (name: string) => /\b(poops?|stools?|bowels?)\b/i.test(name);
 
 export function wayOf(metric: MetricDefinition): Way {
@@ -204,7 +205,7 @@ export function showValue(log: MetricLog, metric?: MetricDefinition) {
 }
 
 /** What stands beside the value of an entry: the shape, the person's tags and the note. */
-export const beside = (log: MetricLog, stool: boolean) => { const type = stool ? stoolType(log) : undefined; return [type ? STOOL_TYPES[type - 1] : '', tagsOf(log).join(', '), log.note].filter(Boolean); };
+export const beside = (log: MetricLog, stool: boolean) => { const type = stool ? stoolType(log) : undefined; return [type ? STOOL_TYPES[type - 1] : '', tagsOf(log).join(', ') === log.value ? '' : tagsOf(log).join(', '), log.note].filter(Boolean); };
 
 /** Change per week from a straight line through the readings. Needs two weeks and six readings. */
 export function weeklyChange(days: DayPoint[]) {
@@ -477,6 +478,35 @@ function saidThings(subjects: Subject[], last: string, blank: () => Line, first:
  * logs without any link show nothing 19 times in 20 or better, however many pairs there are.
  * Weight is left out, because a slow drift lines up with almost anything.
  */
+/** The average shape of a day, from 1, hard, to 7, liquid. Only days with a shape picked count. */
+export function shapeDays(subject: Subject): DayPoint[] {
+  const days = new Map<string, number[]>();
+  subject.logs.forEach((log) => { const type = stoolType(log); if (type) days.set(log.date, [...(days.get(log.date) ?? []), type]); });
+  return [...days].map(([date, types]) => ({ date, value: mean(types) })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export interface TagEffect { id: string; name: string; same?: number; next?: number; other?: number; say: (value: number) => string }
+const ENOUGH_TO_SAY = 3;
+/**
+ * What the days with a tag, the days after them and the rest look like so far. Plain averages for
+ * somebody who asks, and no claim: that is what `patterns` is for.
+ */
+export function tagEffects(subjects: Subject[], tag: string): { rows: TagEffect[]; days: number; others: number } {
+  const metrics = subjects.filter((subject) => !subject.habit), using = metrics.filter((subject) => subject.logs.some((log) => tagsOf(log).some((name) => tagKey(name) === tagKey(tag))));
+  const on = new Set(using.flatMap((subject) => subject.logs.filter((log) => tagsOf(log).some((name) => tagKey(name) === tagKey(tag))).map((log) => log.date)));
+  const from = [...on].sort()[0] ?? '', after = new Set([...on].map((day) => addDaysToKey(day, 1)));
+  // A day only counts as one without it when that kind of entry was made.
+  const others = new Set(using.flatMap((subject) => subject.logs.map((log) => log.date)).filter((day) => day >= from && !on.has(day) && !after.has(day)));
+  const average = (days: DayPoint[], among: Set<string>) => { const list = days.filter((day) => among.has(day.date)); return list.length >= ENOUGH_TO_SAY ? mean(list.map((day) => day.value)) : undefined; };
+  const row = (id: string, name: string, days: DayPoint[], say: TagEffect['say']): TagEffect => ({ id, name, same: average(days, on), next: average(days, new Set([...after].filter((day) => !on.has(day)))), other: average(days, others), say });
+  const rows = metrics.filter((subject) => !subject.weight).flatMap((subject) => [
+    ...(subject.stool ? [row(`${subject.id}-shape`, `${subject.name}, type 1 to 7`, shapeDays(subject), (value) => num(value))] : []),
+    // More entries in a day mean more tags too, so how often something was logged says nothing about its own tags.
+    ...(subject.text || (using.includes(subject) && subject.way !== 'measure') ? [] : [row(subject.id, subject.name, subject.days.filter((day) => day.date < todayKey()), (value) => amount(value, subject.unit))]),
+  ]).filter((item) => item.other !== undefined && (item.same !== undefined || item.next !== undefined));
+  return { rows, days: on.size, others: others.size };
+}
+
 export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pattern[] {
   const past = subjects.filter((subject) => !subject.weight).map((subject) => ({ subject, days: subject.days.filter((day) => day.date < today) }));
   const pool = past.filter((item) => item.days.length >= MIN_SIDE * 2);
@@ -503,7 +533,15 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
     const value = blank();
     days.forEach((day) => { value[dayAt(day.date) - first] = day.value; });
     const level = levelled(value);
-    return { subject, value, level, bond: bondOf(level), names: words(subject.name) };
+    return { subject, value, level, bond: bondOf(level), names: words(subject.name), shape: false };
+  });
+  // What poops are like is its own question, beside how many there are.
+  past.filter(({ subject }) => subject.stool).forEach(({ subject }) => {
+    const days = shapeDays(subject).filter((day) => day.date < today), value = blank();
+    if (days.length < MIN_SIDE * 2) return;
+    days.forEach((day) => { value[dayAt(day.date) - first] = day.value; });
+    const level = levelled(value);
+    effects.push({ subject, value, level, bond: bondOf(level), names: words(subject.name), shape: true });
   });
 
   type Found = Pattern & { pair: string; chance: number; more: boolean; on: Set<number> };
@@ -511,12 +549,12 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
   for (const cause of causes) {
     const told = !cause.subject, names = words(cause.name);
     for (const effect of effects) {
-      const { subject } = effect;
+      const { subject, shape } = effect;
       if (cause.subject === subject) continue;
       // "Drink water" and "Water intake" are the same thing twice.
       if (names.some((word) => effect.names.includes(word))) continue;
       // More entries in a day mean more tags too, so a tag says nothing about how often its own metric was logged.
-      if (told && cause.ids.includes(subject.id) && subject.way !== 'measure') continue;
+      if (told && !shape && cause.ids.includes(subject.id) && subject.way !== 'measure') continue;
       for (const lag of [0, 1]) {
         const more = told || lag > 0, least = more ? MIN_MORE : MIN_SIDE, { level } = effect;
         const n = [0, 0], sum = [0, 0], squares = [0, 0], flat = [0, 0], flatSquares = [0, 0];
@@ -532,15 +570,16 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
         const both = cause.bond * effect.bond, steady = differ(n, flat, flatSquares);
         const strength = Math.min(plain.score, steady.score * Math.sqrt((1 - both) / (1 + both)));
         if (Math.sign(steady.a - steady.b) !== Math.sign(plain.a - plain.b) || !holds(cause.on, effect.value, lag, (n[0] + n[1]) / 2, plain.a > plain.b)) continue;
-        const { unit } = subject, high = amount(plain.a, unit), low = amount(plain.b, unit);
+        const unit = shape ? '' : subject.unit, high = amount(plain.a, unit), low = amount(plain.b, unit);
         if (high === low) continue;
         const on = new Set<number>();
         for (let i = lag; i < length; i += 1) if (cause.on[i - lag] === 1 && effect.value[i] === effect.value[i]) on.add(i);
         found.push({
-          ids: [cause.ids[0], subject.id, ...cause.ids.slice(1)], pair: [cause.key, subject.id].sort().join(), strength, chance: chanceOf(strength), more, on,
-          text: `${lag ? cause.next : cause.same}, ${subject.name} averages ${high}. ${lag ? 'After other days' : 'On other days'} it is ${low}.`,
+          ids: [cause.ids[0], subject.id, ...cause.ids.slice(1)], pair: [cause.key, shape ? `${subject.id}-shape` : subject.id].sort().join(), strength, chance: chanceOf(strength), more, on,
+          text: shape ? `${lag ? cause.next : cause.same}, ${subject.name.toLowerCase()} are ${plain.a > plain.b ? 'looser' : 'firmer'}: type ${high} on average. ${lag ? 'After other days' : 'On other days'} it is ${low}.`
+            : `${lag ? cause.next : cause.same}, ${subject.name} averages ${high}. ${lag ? 'After other days' : 'On other days'} it is ${low}.`,
           note: `${n[1]} days against ${n[0]}${cause.without}`,
-          cause: { name: cause.name, how: cause.how, at: cause.at }, effect: subject.name, unit, high: plain.a, low: plain.b, days: n[0] + n[1],
+          cause: { name: cause.name, how: cause.how, at: cause.at }, effect: shape ? `${subject.name} type` : subject.name, unit, high: plain.a, low: plain.b, days: n[0] + n[1],
           ...(lag ? { next: true } : {}), ...(told ? { private: true } : {}),
         });
       }

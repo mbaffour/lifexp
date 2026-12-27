@@ -5,9 +5,11 @@
 import type { Table } from 'dexie';
 import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
 import type { Category, Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
-import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries } from './blocks';
+import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries, type Turns } from './blocks';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { num, unitFor } from './format';
+import { freeColor } from './looks';
+import { METRIC_IDEAS } from '../data/ideas';
 import { marksOf } from './habits';
 import { WEIGHT_UNIT, amount, isTap, shownName, valueOf, wayOf } from './insights';
 import { hasTag, tagKey, tagsOf, withTags } from './tags';
@@ -171,21 +173,21 @@ export async function reopenBlock(block: TimetableBlock) {
 
 export type BlockDraft = Pick<TimetableBlock, 'title' | 'description' | 'categoryId' | 'date' | 'startTime' | 'endTime' | 'todoIds'>;
 /** Save a block. `days` are the weekdays it repeats on; `later` changes this and every later one of a series, and otherwise only this one. */
-export async function saveBlock(draft: BlockDraft, old?: TimetableBlock, { days = [], later = false }: { days?: number[]; later?: boolean } = {}) {
+export async function saveBlock(draft: BlockDraft, old?: TimetableBlock, { days = [], later = false, turns }: { days?: number[]; later?: boolean; turns?: Turns } = {}) {
   const now = new Date().toISOString(), today = todayKey(), { date, ...content } = draft;
   const fields = { ...content, xpReward: old && old.startTime === draft.startTime && old.endTime === draft.endTime ? old.xpReward : Math.max(15, Math.round(blockMinutes(draft) / 2)) };
   await db.transaction('rw', db.timetableBlocks, async () => {
     const rows = await db.timetableBlocks.toArray(), saved = old && (rows.find((row) => row.id === old.id) ?? old);
     if (saved && ruleFor(rows, saved)) {
       if (!later) { await db.timetableBlocks.put({ ...saved, ...fields, date, updatedAt: now }); return; }
-      const { put, remove } = changeFrom(rows, saved, { fields, days, date: date === saved.date ? undefined : date }, now);
+      const { put, remove } = changeFrom(rows, saved, { fields, days, date: date === saved.date ? undefined : date, turns }, now);
       await db.timetableBlocks.bulkDelete(remove);
       await db.timetableBlocks.bulkPut(put);
       return;
     }
     const block: TimetableBlock = { id: uuid('block_'), repeat: 'none', status: 'planned', notes: '', createdAt: now, ...saved, ...fields, date, updatedAt: now };
     // A series starts on one of its own days. A day that is over stays where it was.
-    await db.timetableBlocks.put(days.length ? startSeries({ ...block, date: date < today ? date : firstOn(date, days) }, days, today) : block);
+    await db.timetableBlocks.put(days.length ? startSeries({ ...block, date: date < today ? date : firstOn(date, days) }, days, today, turns) : block);
   });
 }
 /** Delete a block. One day taken out of a series leaves a note that it is gone, so it does not come back. */
@@ -380,7 +382,8 @@ export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' 
     const found = await db.metricDefinitions.filter((metric) => metric.name.trim().toLowerCase() === draft.name.trim().toLowerCase()).first(), now = new Date().toISOString();
     if (found) { if (found.archived) await db.metricDefinitions.update(found.id, { archived: false, updatedAt: now }); return { ...found, archived: false }; }
     const categories = await db.categories.toArray(), home = (categories.find((category) => category.name === 'Health') ?? categories[0])?.id;
-    const metric: MetricDefinition = { ...draft, id: uuid('metric_'), description: '', categoryId: home, icon: 'Activity', color: '#14b8a6', goalDirection: 'none', quickLogEnabled: true, logMode: 'both', createdAt: now, updatedAt: now, archived: false };
+    const [, , icon = 'Activity', color = freeColor((await db.metricDefinitions.toArray()).map((metric) => metric.color))] = METRIC_IDEAS.find(([name]) => name.toLowerCase() === draft.name.trim().toLowerCase()) ?? [];
+    const metric: MetricDefinition = { ...draft, id: uuid('metric_'), description: '', categoryId: home, icon, color, goalDirection: 'none', quickLogEnabled: true, logMode: 'both', createdAt: now, updatedAt: now, archived: false };
     await db.metricDefinitions.add(metric);
     return metric;
   });

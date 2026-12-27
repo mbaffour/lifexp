@@ -231,7 +231,12 @@ export interface TodoItem {
 /** A block that repeats: what each day of it looks like, and on which days (0 is Sunday) from when. */
 export interface BlockRule {
   from: string;
+  /** Where a later change cut it off. */
   until?: string;
+  /** The last day the person wants it on, such as the end of a term. */
+  ends?: string;
+  /** Every how many weeks. Counted from the week of `from`. */
+  every?: number;
   days: number[];
   title: string;
   description: string;

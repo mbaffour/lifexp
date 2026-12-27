@@ -14,6 +14,7 @@ import { Share } from './Share';
 import { isPrivateAward, type ShareAsk } from '../share/ask';
 import { Share2 } from 'lucide-react';
 import { num } from '../utils/format';
+import { useToast } from './Toast';
 
 const KEY = 'lifexp.seen.v1';
 /** `flame` is missing in records written before flame stages existed. */
@@ -50,10 +51,12 @@ function saveSeen(seen: Seen) {
 /**
  * Compares what the logs have earned with what was last shown, and shows one
  * card per moment: a level, new awards and new mastery tiers merge into one.
+ * Only what is rare stops the day with a card: a level, a flame of a week or more, gold and up.
+ * The rest is a message, so it never stands between somebody and their next log.
  * The first run records the current state silently.
  */
 export function Celebrations({ progress, achievements, settings }: { progress: Progress; achievements: Achievement[]; settings: Settings }) {
-  const [moment, setMoment] = useState<Moment | null>(null);
+  const [moment, setMoment] = useState<Moment | null>(null), toast = useToast();
   const level = progress.level.level;
   const flameIndex = progress.flame.index;
   const tierIds = useMemo(() => reachedTierIds(progress.tracks), [progress.tracks]);
@@ -90,6 +93,14 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     const awardLabels = newAwards.map((a) => a.name);
     const flameLabel = newFlame ? [`${newFlame.name}: ${newFlame.min}-day streak`] : [];
 
+    const rare = leveled || (newFlame && newFlame.min >= 7) || newTiers.some((id) => Number(id.split(':')[1]) >= 2);
+    if (!rare) {
+      const names = [...flameLabel, ...awardLabels, ...tierLabels], xp = newAwards.reduce((sum, award) => sum + award.xpReward, 0);
+      const words = `${newAwards.length && names.length === newAwards.length ? (names.length === 1 ? 'Award' : 'Awards') : 'New'}: ${names.slice(0, 2).join(' and ')}${names.length > 2 ? `, and ${names.length - 2} more` : ''}.`;
+      queueMicrotask(() => toast(xp ? `${words} +${xp} XP` : words, 'award'));
+      if (settings.soundEnabled) playChime('award');
+      return;
+    }
     let next: Moment;
     if (leveled) {
       const rankUp = rankIndexForLevel(level) > rankIndexForLevel(seen.level);
@@ -139,7 +150,7 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
     queueMicrotask(() => setMoment((current) => (current ? { ...current, also: Array.from(new Set([...current.also, next.title, ...next.also])) } : next)));
     if (settings.soundEnabled) playChime(next.kind === 'level' ? 'level' : 'award');
     buzz(next.kind === 'level' ? [18, 60, 18] : 14);
-  }, [level, flameIndex, tierIds, unlocked, progress, settings.soundEnabled, settings.xpEnabled]);
+  }, [level, flameIndex, tierIds, unlocked, progress, settings.soundEnabled, settings.xpEnabled, toast]);
 
   return (
     moment ? <CelebrationCard key={moment.title} moment={moment} confetti={settings.confettiEnabled} onClose={() => setMoment(null)} /> : null

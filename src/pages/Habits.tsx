@@ -99,9 +99,10 @@ export function Habits() {
 
       {visible.length || !quits.length ? <section className="card">
         <div className="toolbar">
-          <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search habits" aria-label="Search habits" /></label>
+          {visible.length > 8 || query || category !== 'all' ? <><label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search habits" aria-label="Search habits" /></label>
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="all">All categories</option>{data.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}</select>
           <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort"><option value="due">To do first</option><option value="name">Name</option><option value="strength">Strength</option><option value="completion">Done in 30 days</option><option value="category">Category</option></select>
+          </> : null}
           {active.length > 1 ? <button className="btn small" onClick={() => setArrange(true)}><ArrowUpDown size={15} /> Order</button> : null}
           <button className="btn small" onClick={() => setAway(true)}><Palmtree size={15} /> Time off</button>
         </div>
