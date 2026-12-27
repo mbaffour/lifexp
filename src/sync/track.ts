@@ -83,7 +83,7 @@ export const tracking: Middleware<DBCore> = {
             return keys.then((ids) => {
               if (!ids.length) return mutate(request);
               const names = ids.map((id) => keyOf(name, id));
-              return table.getMany({ trans, keys: ids, cache: 'immutable' }).then((before: (Row | undefined)[]) => outbox.getMany({ trans, keys: names }).then((waiting: (Waiting | undefined)[]) => {
+              return table.getMany({ trans, keys: ids }).then((before: (Row | undefined)[]) => outbox.getMany({ trans, keys: names }).then((waiting: (Waiting | undefined)[]) => {
                 const olds = before.map((row) => (row ? structuredClone(shared(name, row)) : null));
                 const news = request.type === 'add' || request.type === 'put' ? request.values.map((row) => shared(name, row as Row)) : ids.map(() => null);
                 const changed = ids.map((_, i) => i).filter((i) => !same(olds[i], news[i]));
