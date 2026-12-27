@@ -21,6 +21,7 @@ import type {
 } from '../types';
 import { FIRST_DAY, addDaysToKey, dateKey, todayKey } from './dates';
 import { contextOf, doneDays, isDue, isQuit, marksOf, offDays } from './habits';
+import { num } from './format';
 import { nameKey } from './insights';
 
 export interface ProgressInput {
