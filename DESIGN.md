@@ -46,7 +46,15 @@ Checked by `node tools/test-quick.mjs`.
 - One box does everything: log, tick, plan, time, note, or go to a page. It opens with the button, Ctrl or ⌘ K, `/`, or `#/app?quick`.
 - The row says exactly what Enter will do before it is pressed.
 - Whatever is typed can always become a to-do, so nothing is lost.
+- What is hidden or new can be started from here: "coffee" brings a hidden Caffeine back, "bloating 6" offers a new metric. A metric that takes words takes the words after its name.
 - A log can be taken back from its own message. Use the `logged` toast for those.
+
+## Import (`src/utils/importer.ts`)
+
+Checked by `node tools/test-importer.mjs`.
+
+- Daylio activities are things that happened, so they become metrics that count, never daily habits that then look missed.
+- A thing they already have under nearly the same name is offered, never merged unasked. The same file twice adds nothing.
 
 ## Sync (`src/sync`)
 
@@ -107,7 +115,10 @@ Checked by `node tools/test-todos.mjs`.
 
 - **Left over, not overdue.** To-dos from earlier days sit at the top of Today, in grey, with one button that moves them all. No red and no counting of late days.
 - **A repeat never comes back late.** The next date is always after today.
-- **Quick add reads only the end of the line,** and says what it understood before anything is saved.
+- **Quick add reads only the end of the line,** and says what it understood before anything is saved. A name is never damaged: what is not surely a day stays in it, and the row says so (`unreadDate`). A day that is over means its next time round. 9/20 follows the date format in Settings, unless only one reading is possible.
+- **A to-do can have a time** (`dueTime`) and repeat every so many (`every`). Both are optional.
+- **The timetable follows the person's day.** A block's date is the day it belongs to, so 1 AM sits after 11 PM and an end before the start is the next day. Sort with `byDayOrder`, count with `blockMinutes`, say it with `blockTimes`.
+- **A repeating block is one record with a rule** (`src/utils/blocks.ts`). Its other days are worked out when read (`expandBlocks` in `useLifeData`) and saved only once something happens to them, always under the same id, so two devices agree. Changing one asks "only this one" or "this and later ones". Days that are over, done or changed by hand never change.
 - **Timers live in local storage,** not in a page. `TimerBar` shows them everywhere and ends focus sessions when they should have ended, even if the app was closed.
 - **Say it, do not block it.** An overlap is a line of text in the sheet, not a dialog.
 - After four hours a timer asks when it really ended.
