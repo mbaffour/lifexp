@@ -237,10 +237,11 @@ function Weekdays({ subject, days, monday }: { subject: Subject; days: Subject['
   const values = byWeekday(fullDays(subject, days));
   const order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
   if (subject.weight) return null;
+  const few = subject.quit && days.reduce((sum, day) => sum + day.value, 0) < 5;
   return (
     <Panel title="By day of the week">
-      {values ? <Columns values={order.map((day) => values[day])} labels={order.map((day) => DAY_NAMES[day][0])} names={order.map((day) => DAY_NAMES[day])} color={subject.color} say={(value) => (subject.way === 'done' ? `${Math.round(value * 100)}% done` : amount(value, subject.unit))} />
-        : <p className="note">Shows up after 2 weeks of days in this range.</p>}
+      {values && !few ? <Columns values={order.map((day) => values[day])} labels={order.map((day) => DAY_NAMES[day][0])} names={order.map((day) => DAY_NAMES[day])} color={subject.color} say={(value) => (subject.way === 'done' ? `${Math.round(value * 100)}% done` : amount(value, subject.unit))} />
+        : <p className="note">{few && values ? 'Too few slips to see a day in them.' : 'Shows up after 2 weeks of days in this range.'}</p>}
     </Panel>
   );
 }

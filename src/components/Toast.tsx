@@ -1,12 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { undoLastAction } from '../db/lifexpDb';
-import { CheckCircle2, Info, TriangleAlert } from 'lucide-react';
+import { Award, CheckCircle2, Info, TriangleAlert } from 'lucide-react';
 import { EASE, calm } from '../utils/motion';
 import { Glide } from './Glide';
 
 /** `logged` is a success that can be taken back from the message itself. Anything else can too, by saying how with `undo`. */
-type ToastType = 'success' | 'logged' | 'info' | 'warning';
+type ToastType = 'success' | 'logged' | 'award' | 'info' | 'warning';
 type Toast = { id: string; message: string; type: ToastType; at: number; xp?: number; leaving?: boolean; undo?: () => Promise<unknown> };
 
 const ToastContext = createContext<(message: string, type?: ToastType, undo?: () => Promise<unknown>) => void>(() => undefined);
@@ -38,18 +38,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     push(result.message, result.undone ? 'info' : 'warning');
   };
 
+  // An award that comes with a log stands after it, and must not take its Undo away.
+  const top = toasts.findLastIndex((toast) => toast.type !== 'award'), back = toasts[top]?.undo || toasts[top]?.type === 'logged' ? top : -1;
+
   return (
     <ToastContext.Provider value={value}>
       {children}
       <div role="status" aria-live="polite"><Glide as="div" className="toast-stack" pinned>
           {toasts.map((toast, index) => {
-            const Icon = toast.type === 'warning' ? TriangleAlert : toast.type === 'info' ? Info : CheckCircle2;
+            const Icon = toast.type === 'warning' ? TriangleAlert : toast.type === 'info' ? Info : toast.type === 'award' ? Award : CheckCircle2;
             return (
-              <Swipe onGone={() => drop(toast.id)} className={`toast toast-${toast.type === 'logged' ? 'success' : toast.type} ${toast.leaving ? 'leaving' : ''}`} key={toast.id}>
+              <Swipe onGone={() => drop(toast.id)} className={`toast toast-${toast.type === 'logged' || toast.type === 'award' ? 'success' : toast.type} ${toast.leaving ? 'leaving' : ''}`} key={toast.id}>
                 <Icon size={18} />
                 <span>{toast.message}</span>
                 {toast.xp ? <b className="xp-chip">+{toast.xp} XP</b> : null}
-                {(toast.undo || toast.type === 'logged') && index === toasts.length - 1 && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>Undo</button> : null}
+                {index === back && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>Undo</button> : null}
               </Swipe>
             );
           })}

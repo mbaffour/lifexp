@@ -203,9 +203,14 @@ Checked by `node tools/test-share.mjs`.
 - Habits stand in the person's own order, under their own groups if they made any. A tick never moves the row under the thumb.
 - Yesterday's open habits are one quiet line, asked once a day. Days of a "3 times a week" habit are never asked about.
 - Somebody who only quits something sees their days without it, not an empty list. "Good day" counts the day and is never required. A slip is written down without blame, and the best run stays.
+- Somebody who only measures things gets Quick log first, a count of what was logged, and no empty Habits card.
+- Only what is rare stops the day with a card: a level, a flame of a week or more, gold and up. Other awards are a message, and never take the Undo of the log they came with.
+- No average before there is a full day to average. A list of 8 or fewer has no search or filters.
 
 ## Order, tags and links
 - Lists people arrange use `useArrange`: drag by the grip, or arrow keys on it. It scrolls near an edge, and saves when the row is let go.
 - Tags are optional and never in the way of saving. They are the person's own words, so they are always treated as private in shared pictures.
 - "What goes together" stays silent unless a link holds up. The tests in `tools/test-insights.mjs` use logs with no link in them and allow at most 1 in 20 to show anything. Wording says what happened together, never what causes what.
+- Tapping a tag shows plain averages with it, the day after and without it (`tagEffects`), from 3 days each. It answers early, so it always says how many days it rests on and never claims a link.
+- Stool shape is an effect of its own, beside how many there are.
 - Deleting offers Undo. Only a whole metric with its entries asks first.

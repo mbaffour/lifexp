@@ -105,11 +105,11 @@ export function BlockSheet({ block, rule, date, blocks, todos, categories, monda
           {repeats === 'days' ? <div className="day-picks" role="group" aria-label="Days">{order.map((day) => <button type="button" key={day} aria-pressed={picked.includes(day)} onClick={() => { setPicked(picked.includes(day) ? picked.filter((item) => item !== day) : [...picked, day].sort()); setAsking(false); }}>{DAY_LETTERS[day]}</button>)}</div> : null}
           {days.length ? (
             <div className="pair">
-              <label>How often<select value={every} onChange={(e) => { setEvery(Number(e.target.value)); setAsking(false); }}>{[1, 2, 3, 4].map((weeks) => <option key={weeks} value={weeks}>{weeks === 1 ? 'Every week' : `Every ${weeks} weeks`}</option>)}</select></label>
+              <label className="at-top">How often<select value={every} onChange={(e) => { setEvery(Number(e.target.value)); setAsking(false); }}>{[1, 2, 3, 4].map((weeks) => <option key={weeks} value={weeks}>{weeks === 1 ? 'Every week' : `Every ${weeks} weeks`}</option>)}</select></label>
               <label>Last day <input type="date" value={ends} min={form.date} aria-describedby="block-ends" onChange={(e) => { setEnds(e.target.value); setAsking(false); }} /><small className="hint" id="block-ends">Optional, such as the end of term</small></label>
             </div>
           ) : null}
-          {first !== form.date ? <p className="note">The first one is {dayWord(first, today)}.</p> : null}
+          {first !== form.date ? <p className="note">The first one is {dayWord(first, today).replace(/^(Today|Tomorrow)$/, (word) => word.toLowerCase())}.</p> : null}
           {newDays ? <p className="note">{days.length ? 'This counts for this and later ones.' : 'It stops repeating after this one.'} Earlier ones stay as they are.</p> : null}
         </div>
       )}

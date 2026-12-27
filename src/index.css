@@ -1636,7 +1636,15 @@ html:has(.arrange .held) { user-select: none; -webkit-user-select: none; cursor:
   .health-sheet .health-entries .when { color: var(--text-2); }
   .health-sheet .health-entries td:not(.when) { flex: 1 1 100%; }
   .health-sheet .health-entries td[data-name]::before { content: attr(data-name) ": "; color: var(--text-2); }
-  .health-sheet .health-days .words { min-width: 130px; }
+  /* With words in it, a day is a line of its own, and what was logged stands under it. */
+  .health-sheet .wordy, .health-sheet .wordy tbody { display: block; }
+  .health-sheet .wordy thead { display: none; }
+  .health-sheet .wordy tr { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .health-sheet .wordy :is(td, th) { min-width: 0; padding: 0; border: 0; }
+  .health-sheet .wordy tbody th { flex: 1 1 100%; font-weight: 600; }
+  .health-sheet .wordy .words { flex: 1 1 100%; }
+  .health-sheet .wordy td:empty { display: none; }
+  .health-sheet .wordy td[data-name]::before { content: attr(data-name) ": "; color: var(--text-2); }
 }
 .tag-effects { margin: 4px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
 .tag-effects table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
@@ -1645,3 +1653,4 @@ html:has(.arrange .held) { user-select: none; -webkit-user-select: none; cursor:
 .tag-effects thead :is(th, td) { border-top: 0; color: var(--text-2); font-size: 0.78rem; font-weight: 550; }
 .tag-effects :is(th, td):first-child { padding-left: 0; text-align: left; font-weight: 550; }
 .tag-effects .note { margin: 8px 0 0; }
+.at-top { align-self: start; }

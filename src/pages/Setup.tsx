@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
 import { initializeLifeXP } from '../db/lifexpDb';
@@ -45,6 +45,8 @@ export function Setup() {
     if (mode === 'fresh') void keepStorage();
     toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };
+  // Today starts at its top, however far down the choices were.
+  useLayoutEffect(() => () => window.scrollTo(0, 0), []);
   // The front page offers the sample directly.
   const wanted = useLocation().search.includes('sample'), navigate = useNavigate(), sampled = useRef(false);
   useEffect(() => {

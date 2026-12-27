@@ -21,7 +21,7 @@ import { DoneCheck } from '../components/DoneCheck';
 import { Glide } from '../components/Glide';
 import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
-import { dailySeries } from '../utils/analytics';
+import { dailySeries, firstRecord } from '../utils/analytics';
 import { byGroup, quitInfo, allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
 import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
 import { blockTimes, byDayOrder } from '../utils/blocks';
@@ -73,6 +73,9 @@ export function Dashboard() {
   const lately = data.timeEntries.filter((entry) => dateKey(entry.startTime) >= recent), focuses = !focus && lately.some((entry) => entry.timerMode === 'focus' || entry.timerMode === 'pomodoro');
   const logFirst = tapMetrics.length > 0 && (!planItems || logDays >= 3);
   const quits = breaking.map((habit) => ({ habit, info: quitInfo(habit, marks.get(habit.id)!) })).sort((a, b) => b.info.days - a.info.days), lead = totalItems || building.length ? undefined : quits[0];
+  // Somebody who only measures things has no habits to finish, so the day counts what was logged.
+  const measuring = !building.length && !breaking.length && tapMetrics.length > 0, logsToday = data.metricLogs.filter((log) => log.date === today), counting = measuring && !totalItems;
+  const loggedToday = new Set(logsToday.map((log) => log.metricId)).size;
   const slippedToday = Boolean(lead && markOf(lead.habit)?.slips);
   const { streak, quests, perfect, weekly, level, flame } = progress;
   const questsDone = quests.filter((q) => q.done).length;
@@ -133,6 +136,11 @@ export function Dashboard() {
                 <strong>{lead.info.days || (slippedToday ? 0 : 1)}</strong>
                 <span>{lead.info.days || slippedToday ? unitFor(lead.info.days, 'days') : 'day one'}</span>
               </ProgressRing>
+            ) : counting ? (
+              <ProgressRing value={Math.min(100, Math.round((loggedToday / tapMetrics.length) * 100))} size={108} stroke={10} label={`${plural(logsToday.length, 'log')} today`}>
+                <strong><Count value={logsToday.length} /></strong>
+                <span>logged</span>
+              </ProgressRing>
             ) : (
               <ProgressRing value={dayPct} size={108} stroke={10} label={`${dayPct}% of today done`}>
                 <strong><Count value={dayPct} />%</strong>
@@ -140,7 +148,7 @@ export function Dashboard() {
               </ProgressRing>
             )}
             <div className="day-copy">
-              <h2>{lead ? (slippedToday ? 'A new start tomorrow' : lead.info.days ? `Without ${lead.habit.name}` : `Day one without ${lead.habit.name}`) : dayOff && doneItems >= totalItems ? 'A day off' : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
+              <h2>{lead ? (slippedToday ? 'A new start tomorrow' : lead.info.days ? `Without ${lead.habit.name}` : `Day one without ${lead.habit.name}`) : dayOff && doneItems >= totalItems ? 'A day off' : counting ? (logsToday.length ? `${plural(loggedToday, 'thing')} logged today` : 'Nothing logged yet today') : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
               <p>{dayOff ? 'Nothing counts as missed today. Anything you log still counts.' : lead && !streak.activeToday ? (slippedToday ? `Your best is still ${plural(lead.info.best, 'day')}. That stays.` : 'Tick “Good day” to count today.') : streakLine}</p>
               <div className="day-facts">
                 {progress.xpEnabled ? <span><b><Count value={xpToday} /></b> XP today</span> : null}
@@ -154,7 +162,8 @@ export function Dashboard() {
             </div>
           </section>
 
-          {building.length || !breaking.length ? <section className="card">
+          {measuring ? quickLog : null}
+          {building.length || (!breaking.length && !measuring) ? <section className="card">
             <header className="card-head">
               <h2>Habits</h2>
               <span className="count">{habitsDone} of {due.length}</span>
@@ -176,7 +185,7 @@ export function Dashboard() {
             </section>
           ) : null}
 
-          {logFirst ? quickLog : null}
+          {logFirst && !measuring ? quickLog : null}
 
           <section className="card">
             <header className="card-head">
@@ -225,7 +234,7 @@ export function Dashboard() {
             )}
           </section>
 
-          {logFirst ? null : quickLog}
+          {logFirst || measuring ? null : quickLog}
 
           <section className="card">
             <header className="card-head"><h2>Note for today</h2><Link className="link" to={`/app/day/${addDaysToKey(today, -1)}`}>Yesterday <ChevronRight size={15} /></Link></header>
@@ -328,7 +337,7 @@ export function Dashboard() {
             <header className="card-head">
               <h2>{progress.xpEnabled ? 'XP' : 'Habits'} this week</h2>
             </header>
-            <TimeChart data={series.map((d) => ({ date: d.date, value: progress.xpEnabled ? d.xp : d.habits }))} kind="bars" unit={progress.xpEnabled ? 'XP' : 'done'} height={150} sum />
+            <TimeChart data={series.map((d) => ({ date: d.date, value: progress.xpEnabled ? d.xp : d.habits }))} kind="bars" unit={progress.xpEnabled ? 'XP' : 'done'} height={150} sum since={firstRecord(data.habitCompletions.map((row) => row.date), data.metricLogs.map((log) => log.date), data.xpTransactions.map((xp) => dateKey(xp.createdAt)))} />
           </section>
         </aside>
       </div>

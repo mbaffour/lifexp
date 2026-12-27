@@ -52,7 +52,8 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   const total = data.reduce((acc, point) => acc + point.value, 0);
   const began = data.filter((point) => point.date >= since), over = sum && !monthly ? began.filter((point) => point.date !== todayKey()) : began, counted = over.length ? over : data;
   const mean = counted.reduce((acc, point) => acc + point.value, 0) / counted.length;
-  const line = average && data.length > 2 && mean >= 0.05;
+  // A first day that is still going on has no average yet.
+  const young = sum && !monthly && !over.length, line = average && !young && data.length > 2 && mean >= 0.05;
   const smooth = data.some((point) => point.smooth !== undefined), bars = kind === 'bars';
 
   // Lines part at a long gap: the stretches take turns on `a` and `b`, and a thin line joins them.
@@ -71,7 +72,7 @@ export function TimeChart({ data, unit, color = 'var(--accent)', kind = 'line', 
   const latest = data[data.length - 1];
   const change = fit && data.length > 1 ? latest.value - data[0].value : 0;
   const resting = sum
-    ? { label: 'Total', value: withUnit(total, unit), note: mean && mean < 0.1 ? `Over ${plural(counted.length, 'day')}` : `${num(mean)} a ${monthly ? 'month' : 'day'}`, dashed: line && mean >= 0.1 }
+    ? { label: 'Total', value: withUnit(total, unit), note: young ? undefined : mean && mean < 0.1 ? `Over ${plural(counted.length, 'day')}` : `${num(mean)} a ${monthly ? 'month' : 'day'}`, dashed: line && mean >= 0.1 }
     : { label: `Latest, ${dayMonth(latest.date)}`, value: withUnit(latest.value, unit), note: Math.abs(change) >= 0.05 ? `${change > 0 ? 'up' : 'down'} ${num(Math.abs(change))} since ${dayMonth(data[0].date)}` : undefined };
   const pick = (state: { activeTooltipIndex?: number | string | null }) => {
     const index = Number(state.activeTooltipIndex ?? NaN);

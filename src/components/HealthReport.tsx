@@ -3,7 +3,7 @@ import { ChevronLeft, Printer } from 'lucide-react';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { MetricDefinition } from '../types';
 import { addDaysToKey, dayMonth, daySpan, lastNDays, longDay, prettyTime, shortDay, todayKey } from '../utils/dates';
-import { STOOL_TYPES, amount, averageOf, fullDays, lastDays, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
+import { STOOL_TYPES, amount, averageOf, fullDays, lastDays, shownName, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import { num, plural } from '../utils/format';
 import { hasTag, tagUse, tagsOf } from '../utils/tags';
 import { weekStartOf } from '../utils/habits';
@@ -49,14 +49,14 @@ function Overview({ columns, dates }: { columns: Column[]; dates: string[] }) {
     });
     return (
       <div className="table-scroll" key={part[0].subject.id}>
-        <table className="health-days">
+        <table className={`health-days ${part.some((column) => column.words) ? 'wordy' : ''}`}>
           {at ? <caption>Also each {weekly ? 'week' : 'day'}</caption> : null}
           <thead><tr><th scope="col">{weekly ? 'Week' : 'Day'}</th>{part.map((column) => <th scope="col" key={column.subject.id} className={column.words ? 'words' : ''}>{heading(column)}</th>)}</tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.from} className={row.cells ? '' : 'none'}>
                 <th scope="row">{row.from === row.to ? shortDay(row.from) : daySpan(row.from, row.to)}</th>
-                {row.cells ? row.cells.map((text, i) => <td key={part[i].subject.id} className={part[i].words ? 'words' : ''}>{text}</td>) : <td colSpan={part.length}>Nothing logged</td>}
+                {row.cells ? row.cells.map((text, i) => <td key={part[i].subject.id} data-name={shownName(part[i].subject.name)} className={part[i].words ? 'words' : ''}>{text}</td>) : <td colSpan={part.length}>Nothing logged</td>}
               </tr>
             ))}
           </tbody>
