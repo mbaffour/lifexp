@@ -1572,3 +1572,19 @@ a.privacy-chip { text-decoration: none; min-height: 32px; }
   .table-scroll { overflow: visible; }
   thead { display: table-header-group; }
 }
+
+/* Tags on entries, and the order of metrics. */
+.ideas.tags { gap: 6px; margin: 0; }
+.ideas.tags button { min-height: 34px; padding: 0 12px; font-size: 0.84rem; font-weight: 550; }
+.ideas.tags button small { color: var(--text-2); font-weight: 500; font-size: 0.78rem; }
+.ideas.tags .quiet { gap: 4px; border-style: dashed; background: transparent; color: var(--text-2); }
+.ideas.tags input { width: 150px; min-height: 34px; padding: 0 12px; border-radius: 99px; font-size: 0.84rem; }
+.card > .ideas.tags { margin: 2px 0 8px; }
+.metrics-bar { margin-bottom: 0; }
+.arrange { list-style: none; margin: 0; padding: 0; }
+.arrange .row { gap: 4px; padding: 5px 0; }
+.arrange .row:first-child { border-top: 0; }
+.arrange .row-main { margin-left: 8px; }
+.arrange .icon-btn:disabled { opacity: 0.3; }
+@media (pointer: coarse) { .ideas.tags :is(button, input) { min-height: 40px; } .ideas.tags input { font-size: 16px; } }
+@media (max-width: 480px) { .metrics-bar { gap: 8px; flex-wrap: nowrap; } .metrics-bar .search { flex: 1 1 0; min-width: 0; } .metrics-bar .btn { white-space: nowrap; } .metrics-bar .btn span { display: none; } }

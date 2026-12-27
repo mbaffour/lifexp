@@ -113,6 +113,8 @@ export interface MetricDefinition {
   defaultValue?: string | number | boolean;
   quickLogEnabled: boolean;
   logMode: MetricLogMode;
+  /** The person's own place for it, from 0. Not there until they move one. */
+  order?: number;
   createdAt: string;
   updatedAt: string;
   archived: boolean;
@@ -125,6 +127,7 @@ export interface MetricLog {
   date: string;
   value: string | number | boolean | string[];
   note: string;
+  /** What the app notes (event, daily-summary, type:4), and the person's own with `tag:` in front (utils/tags.ts). */
   tags: string[];
   createdAt: string;
   updatedAt: string;

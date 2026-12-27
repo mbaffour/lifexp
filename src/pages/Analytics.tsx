@@ -41,10 +41,10 @@ export function Analytics() {
     <main className="page analytics">
     <div className="page-grid">
       <section className="panel span-all">
-        <div className="panel-title"><div><h2>What goes together</h2><p>These happened on the same days. That does not mean one causes the other.</p></div></div>
+        <div className="panel-title"><div><h2>What goes together</h2><p>Things that happened on the same day, or one day apart. That does not mean one causes the other.</p></div></div>
         <div className="insight-grid wide">
-          {links.map((link) => <article key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? '#6d5dfc' })} /></article>)}
-          {!links.length ? <article><p>Nothing stands out yet. Log a few things most days, and links between them show here after about 3 weeks.</p></article> : null}
+          {links.map((link) => <article key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: link.private || subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? '#6d5dfc' })} /></article>)}
+          {!links.length ? <article><p>Nothing stands out yet. Log a few things most days, with tags if you like, and links between them show here after about 3 weeks.</p></article> : null}
           <article><p>{compareThisWeekLastWeek(data.timeEntries)}</p></article>
         </div>
       </section>

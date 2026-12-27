@@ -157,10 +157,11 @@ export function pictureOf(ask: ShareAsk, today = todayKey()): Picture {
   if (ask.kind === 'tier') return { kind: 'award', tone: ['#b0703a', '#7f8a99', '#d99a0b', '#3f9c95'][ask.tier], wash: accent(), icon: ask.icon, file: file('mastery', ask.name), title: `${TIERS[ask.tier]} ${ask.name}`, name: ask.name, words: `${num(ask.value)} ${ask.unit}`, tier: ask.tier, eyebrow: `${TIERS[ask.tier]} mastery`, switches: [], alt: `${TIERS[ask.tier]} mastery: ${ask.name}, ${num(ask.value)} ${ask.unit}.` };
   if (ask.kind === 'insight') {
     const { pattern } = ask, { cause, effect, unit, high, low, days } = pattern, more = high > low, say = (value: number) => joined(sized(value, unit === 'times' ? '' : unit));
-    const before = cause.how === 'done' ? 'On days I do' : cause.how === 'slip' ? 'On days I slip on' : 'On days when';
+    const { next } = pattern, said = cause.how === 'tag' || cause.how === 'word';
+    const before = next ? (cause.how === 'done' ? 'The day after I do' : cause.how === 'slip' ? 'The day after I slip on' : 'The day after') : cause.how === 'done' ? 'On days I do' : cause.how === 'slip' ? 'On days I slip on' : said ? 'On days with' : 'On days when';
     return {
       kind: 'insight', tone: ask.tone, file: file('what-goes-together'), title: 'What goes together', before, cause: cause.name, after: cause.how === 'above' ? `is above ${cause.at},` : '', effect, more,
-      high: { value: high, label: say(high) }, low: { value: low, label: say(low) }, when: cause.how === 'done' ? `Days with ${cause.name}` : cause.how === 'slip' ? 'Days with a slip' : `Above ${cause.at}`, other: 'Other days', days: `${plural(days, 'day')} compared`, switches: [['numbers', 'Numbers']], alt: pattern.text,
+      high: { value: high, label: say(high) }, low: { value: low, label: say(low) }, when: cause.how === 'done' || said ? `${next ? 'After days' : 'Days'} with ${cause.name}` : cause.how === 'slip' ? `${next ? 'After days' : 'Days'} with a slip` : `${next ? 'After days above' : 'Above'} ${cause.at}`, other: next ? 'After other days' : 'Other days', days: `${plural(days, 'day')} compared`, switches: [['numbers', 'Numbers']], alt: pattern.text,
       note: pattern.private ? 'This picture names something people often keep to themselves. Check who you send it to.' : undefined,
     };
   }

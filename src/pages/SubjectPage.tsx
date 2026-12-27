@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bell, Check, ChevronLeft, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import { TimeChart } from '../components/Charts';
 import { Icon } from '../components/Icon';
@@ -14,14 +14,16 @@ import { useOnce } from '../hooks/useOnce';
 import { HabitForm } from '../components/HabitForm';
 import { HabitCheck, SlipSheet } from '../components/HabitCheck';
 import { ReminderSheet } from '../components/ReminderSheet';
+import { TagSheet } from '../components/TagPick';
 import { ShareButton } from '../components/Share';
 import { canShare, isPrivate } from '../share/ask';
 import { YearGrid } from '../components/YearGrid';
-import { changeWeightUnit, clearHabitDay, logHabit } from '../utils/actions';
+import { changeWeightUnit, clearHabitDay, deleteMetric, hideMetric, logHabit, sureToDelete } from '../utils/actions';
 import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, shortDay, todayKey, weekdayName } from '../utils/dates';
-import { plural } from '../utils/format';
+import { num, plural } from '../utils/format';
+import { hasTag, tagKey, tagUse } from '../utils/tags';
 import { offDays, strengthOf, weekStartOf, type HabitDays } from '../utils/habits';
-import { STOOL_TYPES, amount, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
+import { STOOL_TYPES, amount, beside, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
 import { UnitPick } from '../components/UnitPick';
 import { readNumber } from '../utils/format';
@@ -42,7 +44,9 @@ export function SubjectPage() {
   const [shown, setShown] = useState(12);
   const [slip, setSlip] = useState(false);
   const [remind, setRemind] = useState(false);
-  const toast = useToast();
+  const [picked, setPicked] = useState(''), [renaming, setRenaming] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const toast = useToast(), navigate = useNavigate();
   const subjects = useMemo(() => (data?.settings ? subjectsOf(data) : []), [data]);
   const links = useMemo(() => patterns(subjects, todayKey(), 50), [subjects]);
   if (!data?.settings) return null;
@@ -50,13 +54,36 @@ export function SubjectPage() {
   const subject = subjects.find((item) => item.id === id);
   const metric = data.metricDefinitions.find((item) => item.id === id);
   const habit = data.habits.find((item) => item.id === id);
-  if (!subject) return <main className="page"><section className="card"><div className="empty"><p>This is hidden, archived or no longer here.</p><Link className="btn small" to="/app/metrics">All metrics</Link></div></section></main>;
+  // Hidden or deleted a moment ago, and the metrics page is on its way.
+  if (!subject && leaving) return <main className="page" />;
+  if (!subject) return (
+    <main className="page"><section className="card"><div className="empty">
+      <p>{metric ? `${metric.name} is hidden. Its entries are still there.` : habit ? `${habit.name} is archived.` : 'This is no longer here.'}</p>
+      <div className="row-actions">{metric ? <button className="btn small" onClick={() => void hideMetric(metric, false)}>Show it again</button> : null}<Link className="btn small" to={habit ? '/app/habits' : '/app/metrics'}>{habit ? 'All habits' : 'All metrics'}</Link></div>
+    </div></section></main>
+  );
 
   const quit = subject.quit, marks: HabitDays = subject.habit?.marks ?? new Map();
   const back = habit ? '/app/habits' : '/app/metrics';
   const days = lastDays(subject.days, range), stats = statsFor(subject, range);
   const start = range ? addDaysToKey(todayKey(), 1 - range) : '';
   const logs = subject.logs.filter((log) => log.date >= start);
+  const tags = metric ? tagUse(logs) : [], tag = picked && metric && subject.logs.some((log) => hasTag(log, picked)) ? picked : '';
+  if (tag && !tags.some((item) => item.key === tagKey(tag))) tags.push({ key: tagKey(tag), name: tag, count: 0 });
+  const listed = tag ? logs.filter((log) => hasTag(log, tag)) : logs;
+  const hide = async (target: MetricDefinition) => {
+    setLeaving(true);
+    navigate('/app/metrics');
+    await hideMetric(target);
+    toast(`${target.name} hidden.`, 'success', () => hideMetric(target, false));
+  };
+  const remove = async (target: MetricDefinition) => {
+    if (!window.confirm(sureToDelete(target.name, subject.logs.length))) return;
+    setLeaving(true);
+    navigate('/app/metrics');
+    const { undo } = await deleteMetric(target);
+    toast(`${target.name} deleted.`, 'success', undo);
+  };
   const own = links.filter((link) => link.ids.includes(subject.id)).slice(0, 4);
 
   return (
@@ -69,7 +96,8 @@ export function SubjectPage() {
         {metric ? <RowMenu items={[
           { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setSettings(true) },
           { label: 'Remind me', icon: <Bell size={16} />, onSelect: () => setRemind(true) },
-          { label: 'Hide', icon: <EyeOff size={16} />, onSelect: () => void db.metricDefinitions.update(metric.id, { archived: true }) },
+          { label: 'Hide', icon: <EyeOff size={16} />, onSelect: () => void hide(metric) },
+          { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onSelect: () => void remove(metric) },
         ]} /> : null}
         {habit ? <RowMenu items={[
           { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => setSettings(true) },
@@ -105,9 +133,9 @@ export function SubjectPage() {
         {quit ? <Runs runs={quit.runs} color={subject.color} /> : null}
         <section className="card">
           <header className="card-head"><h2>What goes with it</h2></header>
-          {own.length ? <ul className="patterns">{own.map((link) => <li key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? subject.color })} /></li>)}</ul>
-            : <p className="note">{subject.weight ? 'Weight drifts slowly, so it would seem to go with almost anything. It is left out here.' : 'Nothing stands out yet. It takes about 3 weeks of logging this and something else on the same days.'}</p>}
-          {own.length ? <p className="note">These happened together. That does not mean one causes the other.</p> : null}
+          {own.length ? <ul className="patterns">{own.map((link) => <li key={link.text}><p>{link.text}</p><small>{link.note}</small><ShareButton what="this finding" ask={() => ({ kind: 'insight', pattern: { ...link, private: link.private || subjects.some((item) => link.ids.includes(item.id) && isPrivate(item)) }, tone: subjects.find((item) => item.id === link.ids[1])?.color ?? subject.color })} /></li>)}</ul>
+            : <p className="note">{subject.weight ? 'Weight drifts slowly, so it would seem to go with almost anything. It is left out here.' : 'Nothing stands out yet. It takes about 3 weeks of logging this and something else, and tags count too.'}</p>}
+          {own.length ? <p className="note">These happened together or a day apart. That does not mean one causes the other.</p> : null}
         </section>
       </div>
 
@@ -119,7 +147,7 @@ export function SubjectPage() {
             {[...logs].reverse().slice(0, shown).map((log) => (
               <li key={log.id} className="row">
                 <span className="row-main"><strong>{stamp(log)}</strong>{log.note ? <small>{log.note}</small> : null}</span>
-                <button className="icon-btn" aria-label={`Remove the slip from ${stamp(log)}`} onClick={async () => { await db.habitCompletions.delete(log.id); toast('Slip removed.', 'info'); }}><Trash2 size={16} /></button>
+                <button className="icon-btn" aria-label={`Remove the slip from ${stamp(log)}`} onClick={async () => { const row = await db.habitCompletions.get(log.id); await db.habitCompletions.delete(log.id); if (row) toast('Slip removed.', 'info', () => db.habitCompletions.put(row)); }}><Trash2 size={16} /></button>
               </li>
             ))}
           </ul>
@@ -128,15 +156,16 @@ export function SubjectPage() {
 
       {metric ? (
         <section className="card">
-          <header className="card-head"><h2>Entries</h2><span className="count">{logs.length}</span></header>
+          <header className="card-head"><h2>Entries</h2><span className="count">{listed.length}</span>{tag ? <button className="btn small push" onClick={() => setRenaming(tag)}><Pencil size={14} /> Edit tag</button> : null}</header>
+          {tags.length ? <div className="ideas tags" role="group" aria-label="Show only entries tagged">{tags.map((item) => <button type="button" key={item.key} aria-pressed={tagKey(tag) === item.key} onClick={() => { setPicked(tagKey(tag) === item.key ? '' : item.name); setShown(12); }}>{item.name} <small>{num(item.count)}</small></button>)}</div> : null}
           <ul className="list">
-            {[...logs].reverse().slice(0, shown).map((log) => {
-              const type = subject.stool ? stoolType(log) : undefined;
+            {[...listed].reverse().slice(0, shown).map((log) => {
+              const type = subject.stool ? stoolType(log) : undefined, more = beside(log, subject.stool);
               return (
                 <li key={log.id} className="row">
                   <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name} from ${stamp(log)}`}>
                     {type ? <StoolShape type={type} size={36} /> : null}
-                    <span className="row-main"><strong>{stamp(log)}</strong>{type || log.note ? <small>{[type ? STOOL_TYPES[type - 1] : '', log.note].filter(Boolean).join(' · ')}</small> : null}</span>
+                    <span className="row-main"><strong>{stamp(log)}</strong>{more.length ? <small>{more.join(' · ')}</small> : null}</span>
                     <span className="row-num">{showValue(log, metric)}</span>
                     <Pencil size={15} className="faint" />
                   </button>
@@ -144,12 +173,13 @@ export function SubjectPage() {
               );
             })}
           </ul>
-          {logs.length > shown ? <button className="btn small" onClick={() => setShown((n) => n + 30)}>Show more</button> : null}
-          {!logs.length ? <div className="empty"><p>No entries in this range.</p></div> : null}
+          {listed.length > shown ? <button className="btn small" onClick={() => setShown((n) => n + 30)}>Show more</button> : null}
+          {!listed.length ? <div className="empty"><p>No entries in this range.</p></div> : null}
         </section>
       ) : null}
       {subject.stool ? <p className="note">Any steady pattern can be normal for you. If yours changes and stays changed, or you see blood, talk to a doctor.</p> : null}
       {editing && metric ? <LogSheet key={editing.id} metric={metric} log={editing} onClose={() => setEditing(null)} /> : null}
+      {renaming ? <TagSheet key={renaming} name={renaming} onDone={setPicked} onClose={() => setRenaming('')} /> : null}
       {slip && habit && quit ? <SlipSheet habit={habit} best={quit.best} onClose={() => setSlip(false)} /> : null}
       {remind ? <ReminderSheet id={subject.id} name={subject.name} path={habit ? '/app/habits' : `/app/metrics?log=${subject.id}`} frequency={habit?.frequency ?? { type: 'daily' }} time={habit?.remindAt} onSave={habit ? (remindAt) => db.habits.update(habit.id, { remindAt }) : undefined} onClose={() => setRemind(false)} /> : null}
     </main>
@@ -312,7 +342,7 @@ function MetricForm({ metric, weight, measure, onClose }: { metric: MetricDefini
             {form.kind === 'none' ? null : <label>{form.kind === 'limit' ? 'Limit' : 'Goal'}<input inputMode="decimal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} /></label>}
           </>
         )}
-        <label className="toggle span-3"><span><b>Show on Today</b><small>In Quick log, when it is one of the ones you use most.</small></span><input type="checkbox" role="switch" checked={form.today} onChange={(e) => setForm({ ...form, today: e.target.checked })} /></label>
+        <label className="toggle span-3"><span><b>Show on Today</b><small>In Quick log, when it is one of the first in your order, or one you log most.</small></span><input type="checkbox" role="switch" checked={form.today} onChange={(e) => setForm({ ...form, today: e.target.checked })} /></label>
         <div className="form-actions span-3"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary">Save</button></div>
       </form>
     </section>

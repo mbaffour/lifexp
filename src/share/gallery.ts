@@ -29,7 +29,7 @@ export function offersFor(data: ReviewData & { stats?: UserStats; settings?: Set
 
   const secret = new Set(subjects.filter(isPrivate).map((subject) => subject.id)), tone = (id: string) => subjects.find((subject) => subject.id === id)?.color ?? '#6d5dfc';
   patterns(subjects, today).forEach((pattern, i) => {
-    const hidden = pattern.ids.some((id) => secret.has(id)), row: Offer = { id: `pattern-${i}`, name: 'What goes together', note: hidden ? `This one names ${inWords(pattern.cause.name)} and ${inWords(pattern.effect)}.` : `${pattern.cause.name} and ${inWords(pattern.effect)}`, ask: { kind: 'insight', pattern: { ...pattern, private: hidden }, tone: tone(pattern.ids[1]) } };
+    const hidden = pattern.private || pattern.ids.some((id) => secret.has(id)), row: Offer = { id: `pattern-${i}`, name: 'What goes together', note: hidden ? `This one names ${inWords(pattern.cause.name)} and ${inWords(pattern.effect)}.` : `${pattern.cause.name} and ${inWords(pattern.effect)}`, ask: { kind: 'insight', pattern: { ...pattern, private: hidden }, tone: tone(pattern.ids[1]) } };
     if (hidden) personal.push(row); else if (!open.some((other) => other.id.startsWith('pattern'))) open.push(row);
   });
   const award = data.achievements.filter((item) => item.unlockedAt && !isPrivateAward(item)).sort((a, b) => b.xpReward - a.xpReward)[0];

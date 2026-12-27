@@ -79,6 +79,33 @@ await test('deleting travels, and the later of delete and edit wins', async () =
   await sync(A, B, A);
   assert.equal((await agree(A, B)).todoItems[two].title, 'Still wanted');
 });
+await test('an entry deleted and taken back is the very same one, once, with its XP, on every device', async () => {
+  await pair(B); await A.act.logMetric(await weight(A), { value: 180, own: ['at home'] }); await sync(A, B);
+  const before = clean(await agree(A, B)), [log] = await A.db.metricLogs.toArray(); assert.deepEqual(log.tags.slice(1), ['tag:at home']);
+  // Taken back before it was sent, and twice over.
+  let back = await A.act.deleteMetricLog(log); await Promise.all([back(), back()]); await sync(A, B);
+  let after = clean(await agree(A, B)); assert.deepEqual([after.metricLogs, after.xpTransactions, after.totals], [before.metricLogs, before.xpTransactions, before.totals]);
+  // And after the other device has already heard of it.
+  back = await A.act.deleteMetricLog(log); await A.act.deleteMetricLog(log); await sync(A, B); assert.equal(await B.db.metricLogs.count(), 0); assert.equal((await B.db.userStats.get('stats')).totalXP, before.totals.totalXP - 8);
+  await back(); await back(); await sync(A, B);
+  after = clean(await agree(A, B)); assert.deepEqual([after.metricLogs, after.xpTransactions, after.totals], [before.metricLogs, before.xpTransactions, before.totals]);
+});
+await test('a metric deleted with its entries goes everywhere, and can be taken back', async () => {
+  await pair(B); const metric = await weight(A); for (const value of [180, 181, 182]) await A.act.logMetric(metric, { value }); await sync(A, B);
+  const { count, undo } = await A.act.deleteMetric(metric); assert.equal(count, 3); await sync(A, B);
+  let all = await agree(A, B); assert.equal(Object.keys(all.metricLogs).length, 0); assert.equal(all.metricDefinitions[metric.id], undefined); assert.equal(all.totals.totalXP, 24);
+  await undo(); await undo(); await sync(A, B); all = await agree(A, B); assert.equal(Object.keys(all.metricLogs).length, 3); assert.ok(all.metricDefinitions[metric.id]);
+});
+await test('tags and the order of metrics travel, and tags added apart are both kept', async () => {
+  await pair(B); await A.act.logMetric(await weight(A), { value: 180, own: ['dairy'] }); await sync(A, B);
+  const [log] = await A.db.metricLogs.toArray(); await A.act.editMetricLog(log, { value: 180, own: ['dairy', 'at work'] }); await B.act.editMetricLog(log, { value: 180, own: ['dairy', 'late'] });
+  const ids = (await A.db.metricDefinitions.toArray()).map((row) => row.id).reverse(); await A.act.orderMetrics(ids); await sync(A, B, A);
+  const all = await agree(A, B); assert.deepEqual(all.metricLogs[log.id].tags.slice(1).sort(), ['tag:at work', 'tag:dairy', 'tag:late']); assert.deepEqual(ids.map((id) => all.metricDefinitions[id].order), ids.map((_, i) => i));
+  const { count, undo } = await A.act.renameTag('LATE', 'Dairy'); assert.equal(count, 1); assert.deepEqual((await A.db.metricLogs.get(log.id)).tags.slice(1).sort(), ['tag:at work', 'tag:dairy']);
+  await undo(); await sync(A, B); assert.deepEqual((await agree(A, B)).metricLogs[log.id].tags.slice(1).sort(), ['tag:at work', 'tag:dairy', 'tag:late']);
+  // An edit that does not speak of tags, as an older version makes, leaves them.
+  await B.act.editMetricLog(await B.db.metricLogs.get(log.id), { value: 179 }); assert.equal((await B.db.metricLogs.get(log.id)).tags.length, 4);
+});
 await test('changing pounds to kilos while the other device is away', async () => {
   await pair(B); const metric = await weight(A), start = metric.unit, other = start === 'kg' ? 'lbs' : 'kg', heavy = start === 'kg' ? 80 : 180, light = start === 'kg' ? 176.37 : 81.65;
   const old = await logWeight(A, heavy), edited = await logWeight(A, heavy); await sync(A, B);
