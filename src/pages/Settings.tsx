@@ -50,8 +50,6 @@ export function Settings() {
         </div>
       </section>
 
-      <SyncCard key={hash} demo={Boolean(data.settings.demo)} own={!data.settings.demo && [data.habitCompletions, data.metricLogs, data.timeEntries, data.todoItems, data.timetableBlocks, data.dayNotes, data.reports, data.rewards].some((rows) => rows.length)} />
-
       <section className="card">
         <header className="card-head"><h2>Appearance</h2></header>
         <p className="field-label">Theme</p>
@@ -89,6 +87,8 @@ export function Settings() {
           <Toggle label="Backup reminder" hint="A note on Today when your last backup is over two weeks old." checked={data.settings.backupReminderEnabled} onChange={(value) => updateSetting('backupReminderEnabled', value)} />
         </div>
       </section>
+
+      <SyncCard key={hash} demo={Boolean(data.settings.demo)} own={!data.settings.demo && [data.habitCompletions, data.metricLogs, data.timeEntries, data.todoItems, data.timetableBlocks, data.dayNotes, data.reports, data.rewards].some((rows) => rows.length)} />
 
       <section className="card">
         <header className="card-head"><h2>Units and time</h2></header>

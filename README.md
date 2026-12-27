@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.8.1:** every page works at double text size, clearer disabled arrows, settings in a better order, and sync copes with devices whose clocks differ.
 - **1.8:** sync between your devices, locked with a code only they have. No account, and it works offline.
 - **1.7.2:** opening the sample from the front page can no longer replace your own records.
 - **1.7.1:** quick double taps save once, today's quests stay put, date fields cope with a year being typed, merging an older backup keeps the newer entries, and better names for screen readers.

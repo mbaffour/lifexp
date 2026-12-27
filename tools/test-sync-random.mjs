@@ -8,6 +8,10 @@ let state = 1;
 const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 2 ** 32; };
 const pick = (list) => list[Math.floor(random() * list.length)], day = (dev, back) => { const date = new Date(Date.now() - back * 86400000); return date.toISOString().slice(0, 10); };
 const { makeCategories } = await A.server.ssrLoadModule('/src/data/seed.ts'), { makeHabit, HABIT_IDEAS } = await A.server.ssrLoadModule('/src/data/ideas.ts');
+// Clocks are never the same on two devices.
+const realNow = Date.now, AHEAD = { a: 0, b: 90_000, c: -45_000 };
+let ahead = 0;
+Date.now = () => realNow() + ahead;
 const written = new Set(), log = [];
 const some = async (dev, table) => pick(await dev.db.table(table).toArray());
 const iso = () => new Date().toISOString();
@@ -23,17 +27,19 @@ const ACTS = {
   edit: async (dev) => { const row = await some(dev, 'todoItems'); if (row) await dev.db.todoItems.update(row.id, pick([{ title: `t${state}` }, { tags: [...row.tags, `g${state % 9}`] }, { priority: pick(['low', 'high']) }])); },
   drop: async (dev) => { const row = await some(dev, 'todoItems'); if (row) await dev.db.todoItems.delete(row.id); },
   category: async (dev) => { const rows = await dev.db.categories.toArray(); if (random() < .5 && rows.length > 4) { const [one, two] = [pick(rows), pick(rows)]; if (one.id !== two.id) await dev.act.removeCategory(one, two.id); } else await dev.act.saveCategory({ name: `C${state % 50}`, color: '#123456' }); },
+  time: async (dev) => { const row = await some(dev, 'timeEntries'); if (row && random() < .6) await dev.act.editTime(row, { title: `e${state}`, durationMinutes: 5 + (state % 50) }); else await dev.act.saveTime({ title: 'Focus', categoryId: (await some(dev, 'categories')).id, startTime: iso(), endTime: iso(), durationMinutes: 25, mode: 'focus', tags: [], notes: '' }); },
   quest: (dev) => dev.app.claimQuest(`${day(dev, 0)}:habits3`, 40, 'Three habits'),
   award: async (dev) => { const row = await some(dev, 'achievements'); await dev.app.unlockAchievements([row.id]); },
   reward: async (dev) => { const row = await some(dev, 'rewards'); if (row && random() < .8) await dev.act.takeReward(row); else await dev.act.saveReward({ name: `R${state % 9}`, cost: 3, icon: 'Gift' }); },
   setting: (dev) => dev.db.settings.update('settings', { weekStartsOn: pick(['sunday', 'monday']), theme: pick(['dark', 'light']) }),
   sync: (dev) => dev.eng.syncNow(), sync2: (dev) => dev.eng.syncNow(),
 };
-const until = Date.now() + seconds * 1000;
+const until = realNow() + seconds * 1000;
 let runs = 0, acts = 0, seed = first;
-for (; Date.now() < until; seed += 1) {
-  state = seed * 7919; log.length = 0; written.clear(); net.fault = null;
-  for (const dev of devices) { await dev.db.transaction('rw', dev.db.tables, () => Promise.all(dev.db.tables.map((table) => table.clear()))); const categories = makeCategories(); await dev.app.initializeLifeXP('fresh', categories, { habits: HABIT_IDEAS.slice(0, 4).map((idea) => makeHabit(idea, categories)), metrics: ['Weight'] }); }
+for (; realNow() < until; seed += 1) {
+  state = seed * 7919; log.length = 0; written.clear(); net.fault = null; net.during = null; ahead = 0;
+  // Sync goes off first, or wiping the records would be noted and switch it on again.
+  for (const dev of devices) { await dev.eng.syncNow(); await dev.db.syncState.clear(); await dev.db.transaction('rw', dev.db.tables, () => Promise.all(dev.db.tables.map((table) => table.clear()))); const categories = makeCategories(); await dev.app.initializeLifeXP('fresh', categories, { habits: HABIT_IDEAS.slice(0, 4).map((idea) => makeHabit(idea, categories)), metrics: ['Weight'] }); }
   const steps = 25 + Math.floor(random() * 50), late = random() < .5;
   const code = await A.eng.turnOn(URL_);
   const join = async (dev) => { await A.eng.syncNow(); await dev.eng.join(URL_, code); };
@@ -41,10 +47,13 @@ for (; Date.now() < until; seed += 1) {
   try {
     for (let i = 0; i < steps; i += 1) {
       const bad = random() < .25; net.fault = bad ? () => { const x = random(); return x < .3 ? 'before' : x < .5 ? 'after' : null; } : null;
-      const dev = pick(devices), name = pick(Object.keys(ACTS)); log.push(`${dev.name}.${name}`); acts += 1;
+      const dev = pick(devices), name = pick(Object.keys(ACTS)); log.push(`${dev.name}.${name}`); acts += 1; ahead = AHEAD[dev.name] ?? 0;
+      // Sometimes the person goes on while the records are being sent.
+      let busy = false;
+      net.during = random() < .4 ? async (options) => { if (options.method !== 'POST' || busy) return; busy = true; const next = pick(['edit', 'time', 'note', 'todo']); log.push(`(${dev.name}.${next})`); await ACTS[next](dev); } : null;
       if (random() < .2) await Promise.all([ACTS[name](dev), pick(devices).eng.syncNow()]); else await ACTS[name](dev);
     }
-    net.fault = null;
+    net.fault = null; net.during = null;
     if (late) for (const dev of devices.slice(1)) await join(dev);
     for (let i = 0; i < 3; i += 1) for (const dev of devices) await dev.eng.syncNow();
     const all = await Promise.all(devices.map(contents));

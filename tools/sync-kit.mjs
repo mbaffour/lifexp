@@ -30,7 +30,7 @@ function d1() {
 }
 
 export const URL_ = 'https://sync.test';
-export const net = { env: { DB: d1(), ALLOWED_ORIGINS: '*' }, calls: 0, log: [], fault: null };
+export const net = { env: { DB: d1(), ALLOWED_ORIGINS: '*' }, calls: 0, log: [], fault: null, during: null };
 const store = new Map();
 globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => { store.set(key, String(value)); }, removeItem: (key) => { store.delete(key); }, clear: () => store.clear() };
 globalThis.window ??= globalThis;
@@ -41,6 +41,8 @@ globalThis.fetch = async (url, options = {}) => {
   const fault = net.fault?.(url, options);
   if (fault === 'before') throw new TypeError('offline');
   const answer = await worker.fetch(new Request(url, { method: options.method, headers: options.headers, body: options.body }), net.env);
+  // Something else happens on the device while the answer is on its way.
+  await net.during?.(options);
   if (fault === 'after') throw new TypeError('the answer got lost');
   return answer;
 };

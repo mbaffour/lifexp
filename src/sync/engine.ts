@@ -125,6 +125,9 @@ async function take(found: Map<string, { wire: Wire; stamp: string }>, latest: n
     ...back.flatMap((item) => (item ? [{ ...item, base: joined.get(item.key) ?? null, stamp: stampOf(Math.max(timeOf(item.stamp), latest + 1), state.device) }] : [])),
     ...missing.map(([key, theirs]): Waiting => { const { wire } = found.get(key)!; return { key, table: wire.t as SharedTable, id: wire.k, base: theirs, stamp: stampOf(Math.max(after?.clock ?? 0, latest) + 1, state.device) }; }),
   ]);
+  // The next change here must come after these, or it would pass for one that was already sent.
+  const last = await stateNow();
+  if (last && latest + 1 > last.clock) await db.syncState.put({ ...last, clock: latest + 1 });
   await settle(ticked);
   await addUp();
   markArrival();
