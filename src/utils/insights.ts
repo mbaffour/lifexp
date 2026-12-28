@@ -60,7 +60,7 @@ const READING_UNIT = /^(\/.*|%|bpm|mmhg|°.*|cm|in|inches)$/i;
 const AMOUNT_UNIT = /^(m?g|ml|l|oz|\$|dollars?|minutes?|mins?|hours?|h|km|miles?|steps?|words?|pages?|k?cal(ories)?)$/i;
 
 /** A unit that is an amount of money, such as EUR. */
-const isMoney = (unit: string) => CURRENCIES.includes(unit) || /^[$€£¥₹₩]$/.test(unit);
+export const isMoney = (unit: string) => CURRENCIES.includes(unit) || /^[$€£¥₹₩]$/.test(unit);
 
 /**
  * The first name of a built-in metric, and the one it is shown by. The record keeps the first one, so

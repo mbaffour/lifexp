@@ -43,7 +43,7 @@ import { tellLocal } from '../utils/timer';
 import { addUp, baseNow } from '../sync/tidy';
 import { tracking, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
 
-export const APP_VERSION = '1.12.0';
+export const APP_VERSION = '1.13.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {

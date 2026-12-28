@@ -14,12 +14,12 @@ import { saveReflection } from '../utils/actions';
 import { addDaysToKey, dateKey, daySpan, isRealDay, longDay, todayKey } from '../utils/dates';
 import { downloadBlob, entriesCsv } from '../utils/export';
 import { num, plural } from '../utils/format';
-import { amount } from '../utils/insights';
-import { datesPeriod, periodOf, reflectionId, reviewOf, stepPeriod, type HabitLine, type MetricLine, type Span } from '../utils/review';
+import { amount, isMoney } from '../utils/insights';
+import { SPAN_NAMES, datesPeriod, periodOf, reflectionId, reviewOf, stepPeriod, type HabitLine, type MetricLine, type Span } from '../utils/review';
 import { spell } from '../utils/timer';
 import { ENOUGH, type ShareAsk } from '../share/ask';
 
-const SPANS: [Span, string][] = [['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['dates', 'Dates']];
+const SPANS: [Span, string][] = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['half', 'Half year'], ['year', 'Year'], ['dates', 'Dates']];
 const EARLIEST = '2000-01-01';
 const isDay = (value: string | null) => isRealDay(value, EARLIEST);
 
@@ -50,7 +50,7 @@ function HabitRow({ line, monthly, few }: { line: HabitLine; monthly: boolean; f
 }
 
 function MetricRow({ line }: { line: MetricLine }) {
-  const { subject, average, before, values } = line, line_ = subject.way === 'measure';
+  const { subject, average, total = 0, before, values } = line, money = isMoney(subject.unit) && total > 0, line_ = subject.way === 'measure';
   const all = values.map((day) => day.value), high = Math.max(...all), low = line_ ? Math.min(...all) : 0, span = high - low || 1, wide = 100 / Math.max(1, values.length);
   return (
     <li className="review-metric" style={{ '--tone': subject.color } as CSSProperties}>
@@ -60,7 +60,7 @@ function MetricRow({ line }: { line: MetricLine }) {
           ? <polyline points={values.map((day, i) => `${i * wide + wide / 2},${27 - ((day.value - low) / span) * 24}`).join(' ')} fill="none" stroke="var(--tone)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
           : values.map((day, i) => <rect key={day.date} x={i * wide + wide * 0.15} width={Math.min(8, wide * 0.7)} y={29 - Math.max(1, (line_ ? 0.6 : day.value / span) * 27)} height={Math.max(1, (line_ ? 0.6 : day.value / span) * 27)} rx="1" fill="var(--tone)" />)}
       </svg>
-      <span className="review-rate"><b>{amount(average, subject.unit)}</b><small>{subject.way === 'measure' ? 'on average' : 'a day'}{before !== undefined && Math.abs(before - average) >= 0.05 ? `, was ${amount(before, '')}` : ''}</small></span>
+      <span className="review-rate"><b>{amount(money ? total : average, subject.unit)}</b><small>{money ? `${amount(average, subject.unit)} a day` : subject.way === 'measure' ? 'on average' : 'a day'}{before !== undefined && Math.abs(before - average) >= 0.05 ? `, was ${amount(before, money ? subject.unit : '')}` : ''}</small>{total && !money && values.length > 1 ? <small>{amount(total, subject.unit)} in all</small> : null}</span>
     </li>
   );
 }
@@ -94,7 +94,7 @@ export function Reports() {
   return (
     <main className="page review">
       <section className="review-bar no-print">
-        <div className="seg" role="group" aria-label="Look back on">{SPANS.map(([value, label]) => <button key={value} aria-pressed={span === value} className={span === value ? 'on' : ''} onClick={() => change(value)}>{label}</button>)}</div>
+        <div className="seg spans" role="group" aria-label="Look back on">{SPANS.map(([value, label]) => <button key={value} aria-pressed={span === value} className={span === value ? 'on' : ''} onClick={() => change(value)}>{label}</button>)}</div>
         {span === 'dates' ? (
           <div className="pair">
             <label>From<DayInput value={at} min={EARLIEST} max={today} onPick={(day) => setParams({ span, at: day, to })} /></label>
@@ -114,9 +114,9 @@ export function Reports() {
 
       <section className="card review-hero">
         <div className="review-when">
-          {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${span} before`} disabled={period.start <= first} onClick={() => go(-1)}><ChevronLeft size={20} /></button>}
+          {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${SPAN_NAMES[span]} before`} disabled={period.start <= first} onClick={() => go(-1)}><ChevronLeft size={20} /></button>}
           <p>{period.label}{period.label === 'This week' || period.label === 'Last week' ? <small> {daySpan(period.start, period.end)}</small> : null}</p>
-          {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${span} after`} disabled={!stepPeriod(period, 1, starts, today)} onClick={() => go(1)}><ChevronRight size={20} /></button>}
+          {span === 'dates' ? null : <button className="icon-btn no-print" aria-label={`The ${SPAN_NAMES[span]} after`} disabled={!stepPeriod(period, 1, starts, today)} onClick={() => go(1)}><ChevronRight size={20} /></button>}
         </div>
         <h2>{review.title}</h2>
         <p className="review-words">{review.words}</p>
@@ -138,8 +138,8 @@ export function Reports() {
           {habits.length ? (
             <section className="card wide">
               <header className="card-head"><h2>Habits</h2>{rate.asked ? <span className="count">{rate.done} of {rate.asked}, {Math.round((rate.done / rate.asked) * 100)}%</span> : null}</header>
-              {period.days > 7 && now.habits ? <TimeChart data={review.monthly && review.since ? review.series.filter((row) => row.date.slice(0, 7) >= review.since!.slice(0, 7)) : review.series} kind="bars" unit="done" monthly={review.monthly} height={150} sum average={false} /> : null}
-              <ul className="review-list">{habits.map((line) => <HabitRow key={line.habit.id} line={line} monthly={review.monthly} few={period.days <= 14} />)}</ul>
+              {period.days > 7 && now.habits ? <TimeChart data={review.monthly && review.since ? review.series.filter((row) => row.date.slice(0, 7) >= review.since!.slice(0, 7)) : review.series} kind="bars" unit="done" monthly={review.monthly} height={150} sum average={false} since={review.since} /> : null}
+              <ul className="review-list">{habits.map((line) => <HabitRow key={line.habit.id} line={line} monthly={review.cellMonths} few={period.days <= 14} />)}</ul>
               {review.quits.length ? <p className="note">{review.quits.map(({ habit, slips }) => `${habit.name}: ${slips ? plural(slips, 'slip') : 'no slips'}`).join('. ')}.</p> : null}
               {review.tight ? (
                 <p className="hint-box"><b>{review.tight.habit.name}</b> happened {review.tight.met} of {review.tight.asked} times. Fewer days or a smaller target might fit it better. <Link to={`/app/habits/${review.tight.habit.id}`}>Change it</Link></p>
@@ -180,7 +180,7 @@ export function Reports() {
 
       {span !== 'dates' && (now.active || written) ? (
         <section className="card">
-          <header className="card-head"><h2>Your words on this {span}</h2></header>
+          <header className="card-head"><h2>Your words on this {SPAN_NAMES[span]}</h2></header>
           <NoteBox key={reflectionId(period)} label="What went well? What would you change?" text={typeof written === 'string' ? written : ''} onSave={(text) => saveReflection(period, text)} />
         </section>
       ) : null}

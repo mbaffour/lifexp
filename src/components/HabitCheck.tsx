@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Check, Minus, Plus, Trash2 } from 'lucide-react';
 import type { Habit } from '../types';
 import { clearHabitDay, logHabit, logSlip } from '../utils/actions';
@@ -8,14 +8,27 @@ import { closeSheet } from '../utils/dom';
 import { unitFor } from '../utils/format';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
+import { buzz } from '../utils/sound';
 import { useToast } from './Toast';
 
 /** Up to this many, one tap adds one. Above it (30 minutes, 20 pages) a tap asks how many. */
 const TAPS = 12;
 
+/** Held this long, in milliseconds, a check fills up. The ring in the styles takes as long. */
+const HOLD = 650;
+/** Told once, on the first tap that shows there are more to come. */
+const hint = () => {
+  try {
+    if (localStorage.getItem('lifexp.holdHint.v1')) return '';
+    localStorage.setItem('lifexp.holdHint.v1', '1');
+    return ' Hold to fill it.';
+  } catch { return ''; }
+};
+
 /**
  * The check for one habit on one day. Tap to do it, tap again to take it back. With a target
- * such as 8 cups each tap adds one, and the ring fills until the day is done.
+ * such as 8 cups each tap adds one, and the ring fills until the day is done. Holding it fills
+ * the rest at once. Everything a hold does can also be done with taps or from the row's menu.
  */
 export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }: { habit: Habit; mark?: DayMark; date?: string; disabled?: boolean }) {
   const toast = useToast();
@@ -25,7 +38,36 @@ export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }:
   const now = mine && mine.mark === mark ? mine : { count: mark?.count ?? 0, done: Boolean(mark?.done) };
   const { count, done } = now, many = habit.targetCount > 1, part = many && !done;
 
+  // Holding: the ring fills under the finger, and only a full one counts. Moving away lets go of it.
+  const [holding, setHolding] = useState(false), timer = useRef(0), held = useRef(false), from = useRef({ x: 0, y: 0 });
+  const letGo = () => { window.clearTimeout(timer.current); setHolding(false); };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const fillUp = async () => {
+    letGo();
+    held.current = true;
+    buzz(14);
+    setMine({ mark, count: habit.targetCount, done: true });
+    try {
+      const result = await logHabit(habit, { date });
+      toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
+    } finally {
+      window.setTimeout(() => setMine((known) => (known?.done ? null : known)), 500);
+    }
+  };
+  const press = (event: PointerEvent) => {
+    held.current = false;
+    if (!many || done || disabled || event.button) return;
+    from.current = { x: event.clientX, y: event.clientY };
+    window.clearTimeout(timer.current);
+    setHolding(true);
+    timer.current = window.setTimeout(() => void fillUp(), HOLD);
+  };
+  const move = (event: PointerEvent) => { if (holding && Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) > 12) letGo(); };
+
   const tap = async () => {
+    letGo();
+    // The click that ends a hold is not another tap.
+    if (held.current) { held.current = false; return; }
     const at = performance.now(), quick = at - last.current < 350;
     last.current = at;
     // A double tap is one tick, not a tick and an untick.
@@ -40,15 +82,16 @@ export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }:
       }
       const result = await logHabit(habit, { date, count: many ? 1 : undefined });
       if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
-      else toast(`${habit.name}: ${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.`, 'logged');
+      else toast(`${habit.name}: ${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.${hint()}`, 'logged');
     } finally {
       window.setTimeout(() => setMine((known) => (known && known.count === next ? null : known)), 500);
     }
   };
-  const say = done ? `${habit.name}, done. ${many ? 'Change it' : 'Untick'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one'}` : `Complete ${habit.name}`;
+  const say = done ? `${habit.name}, done. ${many ? 'Change it' : 'Untick'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one, or hold to fill it'}` : `Complete ${habit.name}`;
   return (
     <>
-      <button className={`check ${done ? 'on' : ''} ${part ? 'part' : ''}`} style={part ? { background: `conic-gradient(var(--success) ${(count / habit.targetCount) * 360}deg, var(--border-strong) 0)` } : undefined} disabled={disabled} aria-pressed={done} aria-label={say} title={say} onClick={tap}>
+      <button className={`check ${done ? 'on' : ''} ${part ? 'part' : ''} ${holding ? 'holding' : ''}`} style={part ? { background: `conic-gradient(var(--success) ${(count / habit.targetCount) * 360}deg, var(--border-strong) 0)` } : undefined} disabled={disabled} aria-pressed={done} aria-label={say} title={say} onPointerDown={press} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo} onPointerLeave={letGo} onContextMenu={(event) => { if (many) event.preventDefault(); }} onClick={tap}>
+        {holding ? <svg className="hold-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="1" /></svg> : null}
         {part ? <span>{count || <Plus size={16} strokeWidth={2.5} />}</span> : <Check size={18} strokeWidth={3} />}
       </button>
       {open ? <AmountSheet habit={habit} count={count} date={date} onClose={() => setOpen(false)} /> : null}

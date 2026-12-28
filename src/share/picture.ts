@@ -171,7 +171,7 @@ export function pictureOf(ask: ShareAsk, today = todayKey()): Picture {
   const facts: Fact[] = [['Active days', `${now.active} of ${review.days}`], ...(now.minutes ? [['Time tracked', spell(now.minutes)] as Fact] : []), ...(now.todos ? [['To-dos done', num(now.todos)] as Fact] : []), ...(ask.xp && now.xp ? [['XP earned', num(now.xp)] as Fact] : [])];
   const lead = now.habits ? { hero: { value: num(now.habits), unit: `${now.habits === 1 ? 'habit' : 'habits'} done` }, heroNote: '' } : { hero: { value: num(now.active), unit: `active ${unitFor(now.active, 'days')}` }, heroNote: '' };
   return {
-    kind: 'review', tone: accent(), file: file(`review-${period.span}`), title: 'Your review', heading: near ? 'My week' : period.span === 'month' ? `My ${format(parseISO(period.start), 'MMMM')}` : period.span === 'year' ? `My ${period.label}` : period.span === 'week' ? 'My week' : `My ${plural(period.days, 'day')}`,
+    kind: 'review', tone: accent(), file: file(`review-${period.span}`), title: 'Your review', heading: near ? 'My week' : period.span === 'month' ? `My ${format(parseISO(period.start), 'MMMM')}` : period.span === 'year' ? `My ${period.label}` : period.span === 'quarter' || period.span === 'half' ? `My ${period.label.replace(/ \d{4}$/, '')}` : period.span === 'week' ? 'My week' : `My ${plural(period.days, 'day')}`,
     when: rangeWords(period.start, period.through, today), ...lead, series: review.series, monthly: review.monthly, facts: now.habits ? facts : facts.slice(1), rows,
     switches: [['numbers', 'Numbers'], ...(rows.length ? [['name', 'Habit names'] as [Switch, string]] : [])], alt: `A review of ${rangeWords(period.start, period.through, today)}: ${plural(now.habits, 'habit')} done on ${plural(now.active, 'day')}.`,
   };

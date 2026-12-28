@@ -66,7 +66,7 @@ const sections = [
     title: 'How analytics and reviews work',
     body: [
       'Analytics are where the checkmarks turn into insight. Tap any metric or habit to see its averages, how it changed, its usual time and day, and what tends to go with it. The Analytics page puts everything you track side by side, with time by category, XP over time and an activity heatmap.',
-      'The Review page looks back at a week, a month, a year or any dates you pick. It shows what you did, how that compares with the time before, what stood out, and has room for your own words. You can print it, or share a picture. The picture never shows metrics, notes or habits to break.',
+      'The Review page looks back at a week, a month, a quarter, a half year, a year or any dates you pick. It shows what you did, how that compares with the time before, what stood out, and has room for your own words. You can print it, or share a picture. The picture never shows metrics, notes or habits to break.',
       'The Calendar can show all habits, one habit or one metric, by month or by year. Darker days had more.',
       'The app is careful about wording. It should say a pattern appears associated with something, not that one thing magically caused another. Personal data is useful, but it should stay humble.',
       'Seeing a doctor? The health log, in the menu on the Review page, puts the metrics you choose on a plain page, with dates and times, to print or save as a PDF. It says what you logged and draws no conclusions.',
