@@ -125,6 +125,7 @@ Checked by `node tools/test-habits.mjs`.
 - **Today's quests stay put** (`questPicks.ts`). What you do during the day never swaps one for another.
 - **The day starts at the hour in Settings** (4 AM at first), so a log at 1 AM belongs to the evening before.
 - Sheets put the focus on the field marked `data-focus`, so typing and Enter is enough.
+- Holding a check for 650 ms fills a counted habit. Moving the finger away lets go. It is a shortcut only: taps and the row's menu do the same.
 
 ## Planner and time (`src/utils/todos.ts`, `src/utils/timer.ts`)
 
@@ -168,6 +169,9 @@ Checked by `node tools/test-review.mjs`.
 - **The person sets the price.** Coins only buy what they wrote down themselves. Nothing is for sale and nothing expires.
 - With XP off, coins, levels, crests and rewards are not shown.
 - `Icon` holds a fixed list. Add a name there before saving it in a record.
+- Quarters and half years are named by their months. Up to 100 days are drawn by day, longer by month. The marks beside a habit are months once the whole period is over 62 days.
+- Money leads with its total, everything else with its average.
+- Today mentions one finished period at a time, the longest first.
 
 ## Sharing (`src/share`)
 

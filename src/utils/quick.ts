@@ -7,7 +7,7 @@ import { num } from './format';
 
 export interface Place { to: string; label: string }
 /** Pages without a place in the menu. */
-export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Share a picture' }, { to: '/app/reports?span=health', label: 'Health log for a doctor' }];
+export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Share a picture' }, { to: '/app/reports?span=quarter', label: 'Quarter review' }, { to: '/app/reports?span=half', label: 'Half year review' }, { to: '/app/reports?span=health', label: 'Health log for a doctor' }];
 export type Quick = { id: string; title: string; hint: string; icon: string; color?: string } & (
   | { kind: 'habit'; habit: Habit; count?: number }
   | { kind: 'slip'; habit: Habit }

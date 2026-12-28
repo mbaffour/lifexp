@@ -67,6 +67,22 @@ test('a year is read by month', () => {
   // Someone who began in May is not told they missed January to April.
   assert.equal(r.days, 37); assert.equal(r.since, '2026-05-12'); assert.equal(r.title, 'Your 2026 so far');
 });
+test('a quarter and a half year begin and end where people expect', () => {
+  const q = R.periodOf('quarter', today, 'sunday', today), h = R.periodOf('half', '2025-11-02', 'sunday', today);
+  assert.deepEqual([q.start, q.end, q.through, q.days, q.open, q.label], ['2026-04-01', '2026-06-30', today, 78, true, 'April to June']);
+  assert.deepEqual([h.start, h.end, h.days, h.open, h.label], ['2025-07-01', '2025-12-31', 184, false, 'July to December 2025']);
+  assert.equal(R.stepPeriod(q, 1, 'sunday', today), undefined); assert.equal(R.stepPeriod(q, -1, 'sunday', today).start, '2026-01-01');
+  assert.equal(R.stepPeriod(h, 1, 'sunday', today).start, '2026-01-01');
+  assert.deepEqual(R.periodBefore(q), { start: '2026-01-01', end: '2026-03-19', name: 'this point last quarter' });
+  assert.deepEqual(R.periodBefore(h), { start: '2025-01-01', end: '2025-06-30', name: 'January to June' });
+});
+test('a quarter is drawn by day with a mark a month, and a year that has just begun has no marks for days to come', () => {
+  const all = data({ habits: [habit('a')], habitCompletions: [did('a', '2026-05-12'), did('a', '2026-06-12')] });
+  const q = R.reviewOf(all, R.periodOf('quarter', today, 'sunday', today), today), y = R.reviewOf(all, R.periodOf('year', '2027-01-05', 'sunday', '2027-01-05'), '2027-01-05');
+  assert.equal(q.series.length, 78); assert.equal(q.monthly, false); assert.equal(q.cellMonths, true); assert.equal(q.habits[0].cells.length, 3);
+  assert.equal(q.title, 'Your April to June so far'); assert.equal(y.habits[0].cells.length, 1);
+  assert.equal(R.reviewOf(all, R.periodOf('half', today, 'sunday', today), today).series.length, 6);
+});
 test('metrics compare averages, with today left out of counts still going', () => {
   const metric = { id: 'm', name: 'Coffee', type: 'number', unit: 'times', logMode: 'both', archived: false };
   const log = (date, value) => ({ id: `${date}${value}`, metricId: 'm', date, value, timestamp: at(date), tags: [] });

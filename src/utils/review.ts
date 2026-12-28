@@ -2,7 +2,7 @@
  * A week, a month, a year or any dates, looked back on, next to the same stretch before it.
  * Pure functions, checked by tools/test-review.mjs.
  */
-import { addDays, addMonths, addYears, differenceInCalendarDays, endOfMonth, format, parseISO } from 'date-fns';
+import { addDays, addMonths, differenceInCalendarDays, endOfMonth, format, parseISO } from 'date-fns';
 import type { Achievement, Category, DayNote, Habit, TimeEntry, TimetableBlock, TodoItem, XPTransaction } from '../types';
 import { sumTimeByCategory } from './analytics';
 import { addDaysToKey, dateKey, todayKey } from './dates';
@@ -12,7 +12,10 @@ import { averageOf, fullDays, subjectsOf, type InsightData, type Subject } from 
 import { spell } from './timer';
 import { dayMonth, daySpan } from './dates';
 
-export type Span = 'week' | 'month' | 'year' | 'dates';
+export type Span = 'week' | 'month' | 'quarter' | 'half' | 'year' | 'dates';
+export const SPAN_NAMES: Record<Span, string> = { week: 'week', month: 'month', quarter: 'quarter', half: 'half year', year: 'year', dates: 'stretch' };
+/** How many months one of these lasts. A week has none. */
+const MONTHS: Partial<Record<Span, number>> = { month: 1, quarter: 3, half: 6, year: 12 };
 export interface Period {
   span: Span;
   start: string;
@@ -39,7 +42,7 @@ const make = (span: Span, start: string, end: string, label: string, today: stri
   return { span, start, end, through, open: end >= today && start <= today, days: Math.max(0, count(start, through)), label };
 };
 
-/** The week, month or year a day falls in. */
+/** The week, month, quarter, half year or year a day falls in. */
 export function periodOf(span: Exclude<Span, 'dates'>, day: string, weekStartsOn: WeekStart = 'sunday', today = todayKey()): Period {
   if (span === 'week') {
     const start = weekStartOf(day, weekStartsOn), end = addDaysToKey(start, 6), now = weekStartOf(today, weekStartsOn);
@@ -49,6 +52,10 @@ export function periodOf(span: Exclude<Span, 'dates'>, day: string, weekStartsOn
   if (span === 'month') {
     const start = `${day.slice(0, 7)}-01`;
     return make(span, start, key(endOfMonth(at)), format(at, day.slice(0, 4) === today.slice(0, 4) ? 'MMMM' : 'MMMM yyyy'), today);
+  }
+  if (span === 'quarter' || span === 'half') {
+    const long = MONTHS[span]!, first = new Date(at.getFullYear(), Math.floor(at.getMonth() / long) * long, 1), last = endOfMonth(addMonths(first, long - 1));
+    return make(span, key(first), key(last), `${format(first, 'MMMM')} to ${format(last, day.slice(0, 4) === today.slice(0, 4) ? 'MMMM' : 'MMMM yyyy')}`, today);
   }
   return make(span, `${day.slice(0, 4)}-01-01`, `${day.slice(0, 4)}-12-31`, day.slice(0, 4), today);
 }
@@ -63,7 +70,7 @@ export function datesPeriod(a: string, b: string, today = todayKey()): Period {
 export function stepPeriod(period: Period, step: 1 | -1, weekStartsOn: WeekStart = 'sunday', today = todayKey()): Period | undefined {
   if (period.span === 'dates') return undefined;
   const at = parseISO(period.start);
-  const day = key(period.span === 'week' ? addDays(at, 7 * step) : period.span === 'month' ? addMonths(at, step) : addYears(at, step));
+  const day = key(period.span === 'week' ? addDays(at, 7 * step) : addMonths(at, MONTHS[period.span]! * step));
   return day > today ? undefined : periodOf(period.span, day, weekStartsOn, today);
 }
 
@@ -71,10 +78,11 @@ export function stepPeriod(period: Period, step: 1 | -1, weekStartsOn: WeekStart
 export function periodBefore(period: Period): { start: string; end: string; name: string } {
   const at = parseISO(period.start), last = addDaysToKey(period.start, -1);
   if (period.span === 'dates') return { start: addDaysToKey(period.start, -period.days), end: last, name: `the ${plural(period.days, 'day')} before` };
-  const start = key(period.span === 'week' ? addDays(at, -7) : period.span === 'month' ? addMonths(at, -1) : addYears(at, -1));
-  const names = { week: 'the week before', month: format(parseISO(start), 'MMMM'), year: start.slice(0, 4) };
+  const start = key(period.span === 'week' ? addDays(at, -7) : addMonths(at, -MONTHS[period.span]!));
+  const months = `${format(parseISO(start), 'MMMM')} to ${format(parseISO(last), 'MMMM')}`;
+  const names = { week: 'the week before', month: format(parseISO(start), 'MMMM'), quarter: months, half: months, year: start.slice(0, 4) };
   return period.open
-    ? { start, end: least(addDaysToKey(start, period.days - 1), last), name: period.span === 'week' ? 'this point last week' : `this point in ${names[period.span]}` }
+    ? { start, end: least(addDaysToKey(start, period.days - 1), last), name: period.span === 'month' || period.span === 'year' ? `this point in ${names[period.span]}` : `this point last ${SPAN_NAMES[period.span]}` }
     : { start, end: last, name: names[period.span] };
 }
 
@@ -90,7 +98,7 @@ export interface ReviewData extends InsightData {
 
 export interface Totals { habits: number; minutes: number; todos: number; plans: number; xp: number; active: number }
 export interface HabitLine { habit: Habit; done: number; met?: number; asked?: number; pct?: number; before?: number; cells: { date: string; share: number | null }[] }
-export interface MetricLine { subject: Subject; average: number; before?: number; values: { date: string; value: number }[] }
+export interface MetricLine { subject: Subject; average: number; total?: number; before?: number; values: { date: string; value: number }[] }
 export interface Review {
   period: Period;
   /** Days that count: from the first record ever, if that falls inside. */
@@ -103,6 +111,8 @@ export interface Review {
   /** Habits done a day, or a month once there are too many days to read. */
   series: { date: string; value: number }[];
   monthly: boolean;
+  /** The small marks beside each habit stand for months, not days. */
+  cellMonths: boolean;
   habits: HabitLine[];
   quits: { habit: Habit; slips: number }[];
   metrics: MetricLine[];
@@ -145,8 +155,10 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
   for (let day = start; day <= end; day = addDaysToKey(day, 1)) dates.push(day);
   const early = [...days.keys()].reduce((least, day) => (day < least ? day : least), today), since = early > start && early <= end ? early : undefined, lived = since ? count(since, end) : period.days;
   const cellDays: string[] = [...dates];
-  if (period.days <= 62) for (let day = addDaysToKey(end, 1); day <= period.end; day = addDaysToKey(day, 1)) cellDays.push(day);
-  const monthly = period.days > 62, months = [...new Set(dates.map((day) => day.slice(0, 7)))];
+  // Decided by the whole of it, so a year does not begin as 365 little marks.
+  const cellMonths = count(start, period.end) > 62;
+  if (!cellMonths) for (let day = addDaysToKey(end, 1); day <= period.end; day = addDaysToKey(day, 1)) cellDays.push(day);
+  const monthly = period.days > 100, months = [...new Set(dates.map((day) => day.slice(0, 7)))];
   const series = monthly
     ? months.map((month) => ({ date: `${month}-01`, value: dates.reduce((sum, day) => sum + (day.startsWith(month) ? days.get(day)?.habits ?? 0 : 0), 0) }))
     : dates.map((date) => ({ date, value: days.get(date)?.habits ?? 0 }));
@@ -159,7 +171,7 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
     if (!done && !rate) return [];
     const earlier = habit.status === 'active' && !period.open ? rateOf(habit, own, ctx, count(was.start, was.end), was.end) : undefined;
     const born = dateKey(habit.createdAt);
-    const cells = monthly
+    const cells = cellMonths
       ? months.map((month) => { const inside = dates.filter((day) => day.startsWith(month)), last = inside[inside.length - 1], part = rateOf(habit, own, ctx, inside.length, last); return { date: `${month}-01`, share: part ? part.pct / 100 : null }; })
       : cellDays.map((date) => ({ date, share: own.get(date)?.done ? 1 : date > end || date < born || (habit.frequency.type === 'specificDays' && habit.frequency.days?.length && !habit.frequency.days.includes(parseISO(date).getDay())) || own.get(date)?.skipped || ctx.off.has(date) ? null : 0 }));
     return [{ habit, done, met: rate?.done, asked: rate?.asked, pct: rate?.pct, before: earlier && earlier.asked >= 3 ? earlier.pct : undefined, cells }];
@@ -173,7 +185,7 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
     const own = inside(start, end), average = averageOf(own);
     if (average === undefined || !subject.logs.some((log) => log.date >= start && log.date <= end)) return [];
     const earlier = inside(was.start, was.end);
-    return [{ subject, average, before: earlier.length >= Math.min(3, period.days) ? averageOf(earlier) : undefined, values: own }];
+    return [{ subject, average, total: subject.way === 'measure' ? undefined : own.reduce((sum, day) => sum + day.value, 0), before: earlier.length >= Math.min(3, period.days) ? averageOf(earlier) : undefined, values: own }];
   }).sort((a, b) => b.values.length - a.values.length || a.subject.name.localeCompare(b.subject.name));
 
   const entries = data.timeEntries.filter((row) => { const day = dateKey(row.startTime); return day >= start && day <= end; });
@@ -187,17 +199,17 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
   const best = period.days > 1 && top && top.score >= 2 && now.active > 1 ? { date: top.date, words: list(parts(top.row)) } : undefined;
 
   const tight = habits.filter((line) => (line.asked ?? 0) >= (period.days <= 7 ? 3 : 5) && (line.pct ?? 100) < 40).sort((a, b) => a.pct! - b.pct!)[0];
-  const noun = period.span === 'dates' ? 'stretch' : period.span;
+  const noun = SPAN_NAMES[period.span];
   // "Effort" only orders periods against each other. It is never shown as a number.
   const effort = (row: Totals) => row.habits + row.todos + row.plans + row.minutes / 60, change = before && effort(before) ? effort(now) / effort(before) : undefined;
   const title = !now.active ? (period.open ? `Nothing yet this ${noun}` : `A quiet ${noun}`)
-    : change === undefined ? (period.span === 'year' || period.span === 'month' ? `Your ${period.label}${period.open ? ' so far' : ''}` : period.open && period.span === 'week' ? 'Off to a start' : `Your first ${noun} on record`)
+    : change === undefined ? (period.span !== 'week' && period.span !== 'dates' ? `Your ${period.label}${period.open ? ' so far' : ''}` : period.open && period.span === 'week' ? 'Off to a start' : `Your first ${noun} on record`)
       : change >= 1.1 ? (period.open ? `More logged than by this point last ${noun}` : `More logged than the ${noun} before`)
         : change <= 0.9 ? (period.open ? `Less logged than by this point last ${noun}` : `Less logged than the ${noun} before`)
           : period.open ? `About the same as last ${noun} so far` : `About the same as the ${noun} before`;
   const facts = list(parts(now));
   return {
-    period, days: lived, since, now, before, beforeName: was.name, series, monthly, habits, quits, metrics,
+    period, days: lived, since, now, before, beforeName: was.name, series, monthly, cellMonths, habits, quits, metrics,
     time: sumTimeByCategory(entries, data.categories), activities: [...byTitle.values()].sort((a, b) => b.minutes - a.minutes).slice(0, 5), best,
     notes: data.dayNotes.filter((note) => note.date >= start && note.date <= end && note.text.trim()).sort((a, b) => a.date.localeCompare(b.date)),
     awards: data.achievements.filter((row) => row.unlockedAt && dateKey(row.unlockedAt) >= start && dateKey(row.unlockedAt) <= end),
