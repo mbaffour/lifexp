@@ -95,8 +95,8 @@ export function Celebrations({ progress, achievements, settings }: { progress: P
 
     const rare = leveled || (newFlame && newFlame.min >= 7) || newTiers.some((id) => Number(id.split(':')[1]) >= 2);
     if (!rare) {
-      const names = [...flameLabel, ...awardLabels, ...tierLabels], xp = newAwards.reduce((sum, award) => sum + award.xpReward, 0);
-      const words = `${newAwards.length && names.length === newAwards.length ? (names.length === 1 ? 'Award' : 'Awards') : 'New'}: ${names.slice(0, 2).join(' and ')}${names.length > 2 ? `, and ${names.length - 2} more` : ''}.`;
+      const names = [...flameLabel, ...awardLabels, ...tierLabels.map((label) => label.replace(': ', ', '))], xp = newAwards.reduce((sum, award) => sum + award.xpReward, 0);
+      const words = `${newAwards.length && names.length === newAwards.length ? (names.length === 1 ? 'Award' : 'Awards') : names.length === newTiers.length ? 'Mastery' : 'New'}: ${names.slice(0, 2).join(' and ')}${names.length > 2 ? `, and ${names.length - 2} more` : ''}.`;
       queueMicrotask(() => toast(xp ? `${words} +${xp} XP` : words, 'award'));
       if (settings.soundEnabled) playChime('award');
       return;
