@@ -16,7 +16,7 @@ import { useToast } from './Toast';
 const SEEN = 'lifexp.backSeen.v1', REVIEWED = 'lifexp.reviewSeen.v1';
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
-/** At most one message at the top of Today: welcome back after a gap, a review that is ready, or time for a backup. */
+/** At most one message at the top of Today: welcome back after a gap, a review that is ready, or time for a backup, in that order. */
 export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<typeof useLifeData>>; activeDays: number }) {
   const toast = useToast(), today = todayKey(), synced = Boolean(useSyncState());
   const [seen, setSeen] = useState(() => localStorage.getItem(SEEN)), [reviewed, setReviewed] = useState(() => localStorage.getItem(REVIEWED) ?? '');
@@ -51,20 +51,6 @@ export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<
     );
   }
 
-  const since = settings.lastBackupAt ? daysBetween(dateKey(settings.lastBackupAt), today) : undefined;
-  if (settings.backupReminderEnabled && activeDays >= 7 && (since === undefined || since > 14) && (settings.backupSnoozedUntil ?? '') <= today) {
-    return (
-      <section className="card nudge">
-        <span className="row-icon"><DatabaseBackup size={18} /></span>
-        <div><h2>Keep a copy</h2><p>{since === undefined ? `You have ${plural(activeDays, 'day')} of records and no backup yet.` : `Your last backup was ${since} days ago.`}{synced ? ' Sync keeps your devices the same, but only a backup lets you go back.' : ' They live only in this browser, so a copy keeps them safe.'}</p></div>
-        <div className="nudge-actions">
-          <button className="btn small" onClick={async () => { await backUpNow(); toast('Backup downloaded.'); }}>Download a backup</button>
-          <button className="btn small ghost" onClick={() => db.settings.update('settings', { backupSnoozedUntil: addDaysToKey(today, 7) })}>Later</button>
-        </div>
-      </section>
-    );
-  }
-
   // The year from December 28 to January 14, then the longest stretch that has just ended, then the last week in the first three days of a new one.
   const monthDay = today.slice(5), year = monthDay >= '12-28' ? today.slice(0, 4) : monthDay <= '01-14' ? String(Number(today.slice(0, 4)) - 1) : '';
   const week = weekStartOf(today, settings.weekStartsOn), before = addDaysToKey(week, -7);
@@ -85,6 +71,20 @@ export function TodayNudge({ data, activeDays }: { data: NonNullable<ReturnType<
         <span className="row-icon"><NotebookText size={18} /></span>
         <div><h2>{ready.title}</h2><p>{ready.words}</p></div>
         <div className="nudge-actions"><Link className="btn small" to={ready.to} onClick={done}>Look back</Link><button className="btn small ghost" onClick={done}>Not now</button></div>
+      </section>
+    );
+  }
+  // Kept for after the reviews: they pass within days, and this asks until it is answered.
+  const since = settings.lastBackupAt ? daysBetween(dateKey(settings.lastBackupAt), today) : undefined;
+  if (settings.backupReminderEnabled && activeDays >= 7 && (since === undefined || since > 14) && (settings.backupSnoozedUntil ?? '') <= today) {
+    return (
+      <section className="card nudge">
+        <span className="row-icon"><DatabaseBackup size={18} /></span>
+        <div><h2>Keep a copy</h2><p>{since === undefined ? `You have ${plural(activeDays, 'day')} of records and no backup yet.` : `Your last backup was ${since} days ago.`}{synced ? ' Sync keeps your devices the same, but only a backup lets you go back.' : ' They live only in this browser, so a copy keeps them safe.'}</p></div>
+        <div className="nudge-actions">
+          <button className="btn small" onClick={async () => { await backUpNow(); toast('Backup downloaded.'); }}>Download a backup</button>
+          <button className="btn small ghost" onClick={() => db.settings.update('settings', { backupSnoozedUntil: addDaysToKey(today, 7) })}>Later</button>
+        </div>
       </section>
     );
   }

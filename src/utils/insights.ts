@@ -589,12 +589,15 @@ export function patterns(subjects: Subject[], today = todayKey(), limit = 4): Pa
   found.filter((item) => item.chance * (item.more ? compared.more : compared.one) <= (item.more ? LUCK_MORE : LUCK)).sort((a, b) => b.strength - a.strength).forEach((item) => {
     // One finding for two things, whichever way round and whichever day it is clearest on.
     if (shown.length >= limit || seen.has(item.pair)) return;
-    // "Milk" and "cereal" on the very same days are one finding.
-    if (shown.some((other) => other.ids[1] === item.ids[1] && overlap(other.on, item.on) > 0.7)) return;
+    // "Milk" and "cereal" on the very same days are one finding. So are "dairy" and "rice" when it is always one or the other.
+    if (shown.some((other) => other.ids[1] === item.ids[1] && (overlap(other.on, item.on) > 0.7 || mirrors(other, item)))) return;
     seen.add(item.pair); shown.push(item);
   });
   return shown.map((item) => { const own: Pattern & Partial<Found> = { ...item }; delete own.pair; delete own.chance; delete own.more; delete own.on; return own; });
 }
+/** One happens on the days the other does not, and they point opposite ways. */
+type Side = Pattern & { on: Set<number> };
+const mirrors = (a: Side, b: Side) => a.next === b.next && a.high > a.low !== b.high > b.low && overlap(a.on, b.on) < 0.1 && a.on.size + b.on.size > 0.85 * Math.max(a.days, b.days);
 const overlap = (a: Set<number>, b: Set<number>) => { let both = 0; a.forEach((day) => { if (b.has(day)) both += 1; }); return both / (a.size + b.size - both); };
 /** Does it point the same way in the first half of the days and in the second? */
 function holds(on: Line, value: Line, lag: number, half: number, up: boolean) {

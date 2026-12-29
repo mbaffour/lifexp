@@ -194,6 +194,13 @@ test('two slow drifts are not a link', () => {
   }
   assert.ok(any <= 5, `${any} of 100`);
 });
+test('two tags that take turns are one finding', () => {
+  const next = seeded(4711), turns = Array.from({ length: 130 }, next);
+  const metricLogs = [];
+  for (let i = 120; i >= 1; i -= 1) { const dairy = (n) => turns[n] < 0.4; metricLogs.push(log('Food', i, 'Lunch', 13, ['event', dairy(i) ? 'tag:dairy' : 'tag:rice']), log('Bloating', i, (dairy(i + 1) ? 7 : 3) + (i % 3) * 0.5, 20)); }
+  const found = I.patterns(make({ metricDefinitions: [metric('Bloating', scale), metric('Food', { type: 'text', unit: '' })], metricLogs }), today, 9).filter((p) => p.effect === 'Bloating');
+  assert.equal(found.length, 1); assert.match(found[0].text, /dairy|rice/);
+});
 test('a tag shows how its days compare, early on and without a claim', () => {
   const metricLogs = [];
   for (let i = 14; i >= 1; i -= 1) { const dairy = i % 4 === 0, after = i % 4 === 3; metricLogs.push(log('Food', i, 'Lunch', 13, ['event', ...(dairy ? ['tag:dairy'] : [])]), log('Bloating', i, after ? 7 : 3, 20), log('Poops', i, 1, 9, ['event', `type:${after ? 6 : 4}`])); }
