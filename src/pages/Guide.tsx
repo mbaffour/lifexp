@@ -20,7 +20,7 @@ const sections = [
     body: [
       'You can track habits, to-do quests, daily timetable blocks, stopwatch sessions, Pomodoro sessions, focus sessions, routines, achievements, reviews, and flexible metrics. You choose what to start with, and two or three things is plenty. Everything else waits as an idea until you want it.',
       'The metric system is intentionally broad. Weight, poop frequency, sleep hours, bedtime, wake time, water intake, mood, energy, stress, focus, caffeine, alcohol, symptoms, medication, money spent, pages read, words written, coding hours, meditation, and custom metrics can all live side by side.',
-      'In a hurry? Press Quick add, or Ctrl K on a keyboard, and type what happened: weight 181, 2 cups of water, call the bank friday, focus 25. The box shows what it will do before you press Enter, and Undo is on the message that follows.',
+      'In a hurry? Press Quick add, or Ctrl K on a keyboard, and type what happened, the way you would say it: weight 181, slept 7h30, had pizza for lunch, poop type 4 yesterday at 9pm, call mum tomorrow at 5, focus 25. The box shows what it will do before you press Enter, and Undo is on the message that follows.',
       'Everything belongs to a category. Settings lets you rename them, change their colours, add your own, or remove one and move what was in it.',
     ],
   },

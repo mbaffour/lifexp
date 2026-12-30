@@ -26,7 +26,7 @@ export interface Doubt { text: string; meant?: number; value: string }
  * yes or no, a shape for poops, and otherwise a number that starts at the last one.
  * `doubt` is a number typed elsewhere that looks like a slip of the finger, asked about here.
  */
-export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: MetricDefinition; last?: MetricLog; log?: MetricLog; date?: string; doubt?: Doubt; onClose: () => void }) {
+export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { metric: MetricDefinition; last?: MetricLog; log?: MetricLog; date?: string; moment?: Date; doubt?: Doubt; onClose: () => void }) {
   const toast = useToast();
   const { ref, close, sheet, grip } = useSheet(), once = useOnce();
   const way = wayOf(metric), stool = isStool(metric.name);
@@ -40,7 +40,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
   const [note, setNote] = useState(log?.note ?? '');
   const [type, setType] = useState(log ? stoolType(log) : undefined);
   const tags = useTags(metric.id, log ? tagsOf(log) : []);
-  const [at, setAt] = useState(local(log ? new Date(log.timestamp) : date ? momentOn(date) : new Date()));
+  const [at, setAt] = useState(local(log ? new Date(log.timestamp) : moment ?? (date ? momentOn(date) : new Date())));
   const [opened] = useState(at);
   const [error, setError] = useState('');
   // Picking the other unit changes nothing until it is saved. Then every past weight is converted too.
@@ -65,7 +65,7 @@ export function LogSheet({ metric, last, log, date, doubt, onClose }: { metric: 
     // Tags alone say what it was, such as only “dairy” for a meal.
     const parsed = typed === '' && metric.type === 'text' ? own.join(', ') : typed;
     if ((value.trim() === '' && !parsed) || (typeof parsed === 'number' && !Number.isFinite(parsed))) return setError(picks ? 'Pick one first.' : text ? 'Write something first.' : 'Enter a number first.');
-    const when = at === opened && !log && !date ? new Date() : new Date(at || opened);
+    const when = at === opened && !log && !date && !moment ? new Date() : new Date(at || opened);
     if (!isRealDay(dayOf(when))) return setError('Check the date.');
     if (when.getTime() > Date.now() + 60000) return setError('That is in the future. Pick now or earlier.');
     // Asked once for each number, and never refused: people do lose weight, and scales differ.
