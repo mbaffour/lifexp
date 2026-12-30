@@ -5,11 +5,11 @@ import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
 import { logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTodo, trackMetric } from '../utils/actions';
-import { todayKey } from '../utils/dates';
+import { momentOn, todayKey } from '../utils/dates';
 import { unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import { amount } from '../utils/insights';
-import { MORE_PLACES, quickList, type Place, type Quick } from '../utils/quick';
+import { MORE_PLACES, quickList, type Moment, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
 import { leave } from '../utils/motion';
 import { forDay, plainCategory, readingOf } from '../utils/todos';
@@ -18,7 +18,8 @@ import { Icon } from './Icon';
 import { LogSheet, type Doubt } from './LogSheet';
 import { useToast } from './Toast';
 
-type Next = { kind: 'slip'; habit: Habit } | { kind: 'open'; metric: MetricDefinition; doubt?: Doubt };
+type Next = { kind: 'slip'; habit: Habit } | { kind: 'open'; metric: MetricDefinition; when?: Moment; doubt?: Doubt };
+const momentOf = (when?: Moment) => (when ? (when.time ? new Date(`${when.date}T${when.time}`) : momentOn(when.date)) : undefined);
 
 /** One box for everything: log, tick, plan, time, write or go somewhere, by typing it. */
 export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<ReturnType<typeof useLifeData>>; places: Place[]; onUndo: () => void; onClose: () => void }) {
@@ -41,20 +42,21 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, ['habit', 'log', 'track', 'new'].includes(item.kind) ? 'logged' : 'success');
     const category = (title: string) => data.timeEntries.find((entry) => entry.title.toLowerCase() === title.toLowerCase())?.categoryId ?? plainCategory(data.categories);
     const said = (value: number | boolean | string, metric: MetricDefinition) => (typeof value === 'number' ? amount(value, metric.unit) : typeof value === 'string' ? value : value ? 'yes' : 'no');
+    const at = momentOf(item.when), back = item.when && item.when.date !== today, on = back ? ' for yesterday' : '';
     if (item.kind === 'go') navigate(item.to);
     else if (item.kind === 'habit') {
-      const result = await logHabit(item.habit, { count: item.count });
-      say(result.done ? `${item.habit.name} done.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}.`, result.xp);
+      const result = await logHabit(item.habit, { count: item.count, ...(back ? { date: item.when!.date } : {}) });
+      say(result.done ? `${item.habit.name} done${on}.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}${on}.`, result.xp);
     } else if (item.kind === 'log') {
-      const odd = await oddReading(item.metric, item.value);
-      if (odd) return setNext({ kind: 'open', metric: item.metric, doubt: { ...odd, value: String(item.value) } });
-      const xp = await logMetric(item.metric, { value: item.value });
-      say(`${item.metric.name} logged: ${said(item.value, item.metric)}.`, xp);
+      const odd = await oddReading(item.metric, item.value, { at });
+      if (odd) return setNext({ kind: 'open', metric: item.metric, when: item.when, doubt: { ...odd, value: String(item.value) } });
+      const xp = await logMetric(item.metric, { value: item.value, at, tags: item.tags });
+      say(`${item.metric.name} logged${on}: ${said(item.value, item.metric)}.`, xp);
     } else if (item.kind === 'track' || item.kind === 'new') {
       const metric = await trackMetric(item.kind === 'new' ? item.draft : item.metric);
-      if (item.value === undefined) return setNext({ kind: 'open', metric });
-      const xp = await logMetric(metric, { value: item.value });
-      say(`${metric.name} is on your metrics now. Logged ${said(item.value, metric)}.`, xp);
+      if (item.value === undefined) return setNext({ kind: 'open', metric, when: item.when });
+      const xp = await logMetric(metric, { value: item.value, at, tags: item.kind === 'track' ? item.tags : undefined });
+      say(`${metric.name} is on your metrics now. Logged ${said(item.value, metric)}${on}.`, xp);
     } else if (item.kind === 'note') {
       const old = data.dayNotes.find((note) => note.date === today)?.text;
       await saveDayNote(today, { text: old ? `${old}\n${item.text}` : item.text });
@@ -80,7 +82,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     setAt((here + step + list.length) % list.length);
   };
 
-  if (next?.kind === 'open') return <LogSheet metric={next.metric} last={data.metricLogs.find((log) => log.metricId === next.metric.id)} doubt={next.doubt} onClose={onClose} />;
+  if (next?.kind === 'open') return <LogSheet metric={next.metric} moment={momentOf(next.when)} last={data.metricLogs.find((log) => log.metricId === next.metric.id)} doubt={next.doubt} onClose={onClose} />;
   if (next?.kind === 'slip') return <SlipSheet habit={next.habit} best={quitInfo(next.habit, marks.get(next.habit.id) ?? new Map(), today).best} onClose={onClose} />;
   return (
     <dialog ref={ref} className="quick-box" aria-label="Quick add" onClose={onClose} onCancel={(event) => { event.preventDefault(); leave(ref.current); }} onClick={(event) => event.target === ref.current && leave(ref.current)}>
@@ -102,7 +104,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         {text ? null : (
           <footer>
             <button type="button" className="btn small ghost" onClick={() => { leave(ref.current); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
-            <small>Try “2 cups of water”, “focus 25” or “note slept badly”.</small>
+            <small>Say it your way: “slept 7h30”, “eggs for breakfast yesterday”, “call mum tomorrow at 5”.</small>
           </footer>
         )}
       </form>

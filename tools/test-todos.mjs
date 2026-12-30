@@ -52,6 +52,7 @@ test('and times', () => {
   at('call mum at 6pm', 'call mum', today, '18:00'); at('call mum at 6pm', 'call mum', today, '18:00', { now: '12:00' }); at('call mum at 6pm', 'call mum', '2026-06-18', '18:00', { now: '19:00' });
   at('take pill at 1am', 'take pill', today, '01:00', { now: '22:00' });
   at('train 18:30', 'train', today, '18:30'); at('lunch with Jo noon', 'lunch with Jo', today, '12:00'); at('call at 5:30', 'call', today, '17:30'); at('call at 5:30', 'call', today, '05:30', { clock24: true }); at('call mum at 8 tonight', 'call mum', today, '20:00'); at('call mum tonight at 8', 'call mum', today, '20:00');
+  at('call mum tomorrow at 5', 'call mum', '2026-06-18', '17:00'); at('call mum at 5 tomorrow', 'call mum', '2026-06-18', '17:00'); at('dentist friday at 9', 'dentist', '2026-06-19', '09:00'); at('dinner with Jo friday at 8', 'dinner with Jo', '2026-06-19', '20:00'); at('call mum tomorrow at 5', 'call mum', '2026-06-18', '05:00', { clock24: true }); at('remind me to call mum tomorrow at 12', 'call mum', '2026-06-18', '12:00');
   at('Sprint review sep 18 14:00', 'Sprint review', '2026-09-18', '14:00'); at('brunch sat 11am', 'brunch', '2026-06-20', '11:00');
 });
 test('and repeats', () => {

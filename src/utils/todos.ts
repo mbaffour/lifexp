@@ -48,6 +48,7 @@ const BY = String.raw`(?:(?:due )?(?:on|by|for) |due )?`, MONTH = 'jan(?:uary)?|
 const WEEKDAY = 'sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?', TH = '(?:st|nd|rd|th)', COUNT = String.raw`\d{1,2}|an?|two|three|four|five|six|seven|eight|nine|ten`;
 const end = (pattern: string) => new RegExp(String.raw`\s${pattern}$`, 'i');
 /** After these words a day is part of the sentence: "before friday", "Black Friday", "move it to monday". */
+const NEAR_DAY = new RegExp(String.raw`\s(?:today|tomorrow|tmrw?|${WEEKDAY})$`, 'i'), AT_NIGHT = /\b(dinner|supper|drinks|party|movie|cinema|concert|show|gig|game night|date night|bar|theat(?:er|re))\b/i;
 const HOLDS = /(?:^|\s)(?:before|after|until|till?|since|from|past|than|to|and|or|vs\.?|about|the|a|an|last|every|each|not|no|between|black|good|super|ash|cyber|easter|palm|holy|happy|casual|week|of|not|[-–—+&/])$/i;
 const TWO_DAYS = new RegExp(String.raw`(?:^|\s)(?:${WEEKDAY})s?,?$`, 'i');
 /** 9/10 after one of these is a score or a page, not September 10. */
@@ -83,7 +84,7 @@ const clockOf = (hour: number, minute: number) => (hour < 24 && minute < 60 ? `$
  * the words alone, and `unreadDate` then finds them.
  */
 export function parseQuick(text: string, today: string, { now, dateFormat = '', weekStartsOn = 'monday', clock24 = false }: QuickContext = {}): QuickTodo {
-  const out: QuickTodo = { title: text.trim().replace(/\s+/g, ' ') };
+  const out: QuickTodo = { title: text.trim().replace(/\s+/g, ' ').replace(/^(?:remind me to|remember to|don['’]?t forget to|i (?:need|have) to|todo:?|to-do:?) (?=\S)/i, '') };
   let part = '', partWord = '', tonight = false;
   // Each rule says what is left of the title, or false when it does not apply.
   type Rule = [RegExp, (match: RegExpMatchArray, before: string) => string | false];
@@ -136,7 +137,14 @@ export function parseQuick(text: string, today: string, { now, dateFormat = '', 
     }],
     [end('(?:(?:due )?(?:at|by) )?noon'), (match, before) => (/\s(at|by) /i.test(match[0]) || !/\shigh$/i.test(before) ? setTime('12:00', before) : false)],
     [end('(?:due )?(?:at|by) midnight'), (_, before) => setTime('00:00', before)],
-    [end(String.raw`(?:at|by) (\d{1,2})`), ([, hour], before) => ((tonight || /\stonight$/i.test(before)) && +hour >= 1 && +hour <= 11 ? setTime(clockOf(+hour + 12, 0), before) : false)],
+    [end(String.raw`(?:at|by) (\d{1,2})`), ([, hour], before) => {
+      const dark = tonight || /\stonight$/i.test(before), h = +hour;
+      if (h < 1 || h > 12 || (dark && h > 11)) return false;
+      if (dark) return setTime(clockOf(h + 12, 0), before);
+      // Next to a day, "at 5" is a time: 1 to 6 in the afternoon, and 7 to 11 in the evening for what people do then.
+      if (!out.due && !NEAR_DAY.test(before)) return false;
+      return setTime(clockOf(!clock24 && (h <= 6 || (h <= 11 && AT_NIGHT.test(before))) ? h + 12 : h, 0), before);
+    }],
 
     [end(`${BY}(?:the )?day after tomorrow`), (_, before) => setDue(addDaysToKey(today, 2), before)],
     [end(`${BY}(today|tonight|tomorrow|tmrw?)`), ([, word], before) => { const low = word.toLowerCase(), rest = setDue(/^t(?:omorrow|mr)/.test(low) ? addDaysToKey(today, 1) : today, before); if (rest !== false && low === 'tonight') tonight = true; return rest; }],
