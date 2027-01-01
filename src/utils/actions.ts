@@ -3,13 +3,15 @@
  * screen writes the same records and pays the same XP.
  */
 import type { Table } from 'dexie';
-import { db, addXP, updateStats, uuid } from '../db/lifexpDb';
-import type { Category, Habit, MetricDefinition, MetricLog, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
+import { db, addXP, claimQuest, updateStats, uuid } from '../db/lifexpDb';
+import type { Category, Habit, MetricDefinition, MetricLog, Quest, Reward, TimeEntry, TimetableBlock, TodoItem, TodoRepeat, WeightUnit, XPTransaction } from '../types';
 import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries, type Turns } from './blocks';
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { num, unitFor } from './format';
 import { freeColor } from './looks';
 import { METRIC_IDEAS } from '../data/ideas';
+import type { ChallengeIdea } from '../data/challenges';
+import { DARE_XP, MOST, otherDare, worth, type Dare } from './challenges';
 import { marksOf } from './habits';
 import { WEIGHT_UNIT, amount, isTap, shownName, valueOf, wayOf } from './insights';
 import { hasTag, tagKey, tagsOf, withTags } from './tags';
@@ -469,6 +471,61 @@ export async function returnReward(reward: Reward, at: string) {
 }
 /** A reward that was enjoyed stays in the history, hidden. One never taken just goes. */
 export const removeReward = (reward: Reward) => (reward.taken.length ? db.rewards.update(reward.id, { archived: true, updatedAt: new Date().toISOString() }) : db.rewards.delete(reward.id));
+
+/* ---------- Challenges ---------- */
+const stamp = () => new Date().toISOString();
+/** Take one on. Returns what is in the way, or the new record. */
+export async function startChallenge(idea: ChallengeIdea): Promise<Quest | string> {
+  return db.transaction('rw', db.quests, async () => {
+    const open = await db.quests.filter((row) => row.type === 'challenge' && row.status === 'open').toArray();
+    if (open.some((row) => row.key === idea.key)) return 'You are already on this one.';
+    if (open.length >= MOST) return `${MOST} at once is plenty. Finish or drop one first.`;
+    const today = todayKey(), at = stamp(), again = await db.quests.get(`ch_${idea.key}_${today}`);
+    const row: Quest = { id: again ? `ch_${idea.key}_${today}_${uuid()}` : `ch_${idea.key}_${today}`, type: 'challenge', key: idea.key, title: idea.title, description: '', xpReward: worth(idea), coinReward: 0, status: 'open', date: today, marks: [], createdAt: at, updatedAt: at };
+    await db.quests.put(row);
+    return row;
+  });
+}
+/** Tick a mark, or take it back. */
+export async function markChallenge(id: string, mark: string, on: boolean) {
+  await db.transaction('rw', db.quests, async () => {
+    const row = await db.quests.get(id);
+    if (!row || row.status !== 'open') return;
+    const square = mark.includes('@') ? mark.slice(0, mark.indexOf('@') + 1) : '', rest = (row.marks ?? []).filter((item) => (square ? !item.startsWith(square) : item !== mark));
+    await db.quests.put({ ...row, marks: on ? [...rest, mark].sort() : rest, updatedAt: stamp() });
+  });
+}
+/** Finish one and pay for it, once. */
+export async function finishChallenge(row: Quest) {
+  const now = await db.transaction('rw', db.quests, async () => {
+    const own = await db.quests.get(row.id);
+    if (!own || own.status !== 'open') return false;
+    await db.quests.put({ ...own, status: 'completed', doneAt: stamp(), updatedAt: stamp() });
+    return true;
+  });
+  if (!now) return { claimed: false, message: 'Already finished.' };
+  const paid = await claimQuest(row.id, row.xpReward, row.title);
+  return { claimed: paid.claimed, message: paid.claimed ? paid.message : `${row.title}. Done.` };
+}
+/** Drop one. Nothing is lost but the ticks, and those come back with the undo this returns. */
+export async function dropChallenge(row: Quest) {
+  const own = await db.quests.get(row.id);
+  await db.quests.delete(row.id);
+  return async () => { if (own) await db.quests.put({ ...own, updatedAt: stamp() }); };
+}
+const dareRow = (dare: Dare, more: Partial<Quest>): Quest => ({ id: dare.id, type: 'dare', title: dare.title, description: '', xpReward: DARE_XP, coinReward: 0, status: 'open', date: dare.date, createdAt: stamp(), ...dare.row, updatedAt: stamp(), ...more });
+export async function doDare(dare: Dare) {
+  const now = await db.transaction('rw', db.quests, async () => {
+    const own = await db.quests.get(dare.id);
+    if (own?.status === 'completed') return false;
+    await db.quests.put(dareRow({ ...dare, row: own ?? dare.row }, { status: 'completed', doneAt: stamp() }));
+    return true;
+  });
+  if (!now) return { claimed: false, message: 'Already done.' };
+  const paid = await claimQuest(dare.id, DARE_XP, 'Dare of the day');
+  return { claimed: paid.claimed, message: paid.claimed ? paid.message : 'Dare done.' };
+}
+export const swapDare = (dare: Dare) => db.quests.put(dareRow(dare, { title: otherDare(dare.date), swapped: true }));
 
 /* Categories */
 const FILED = [db.habits, db.metricDefinitions, db.routines, db.timeEntries, db.todoItems, db.timetableBlocks] as Table<{ categoryId: string }, string>[];

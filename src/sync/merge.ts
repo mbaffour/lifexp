@@ -6,7 +6,7 @@
 import { same, type Row } from './track';
 
 /** Lists where adding on one side and removing on the other should both count. */
-const LISTS = ['taken', 'checklist', 'completedChecklist', 'tags', 'todoIds', 'dashboardWidgets', 'items', 'completedItems'];
+const LISTS = ['taken', 'checklist', 'completedChecklist', 'tags', 'todoIds', 'dashboardWidgets', 'items', 'completedItems', 'marks'];
 
 /** Items both kept, less what either took out, plus what either added. */
 function mergeList(base: unknown[], mine: unknown[], theirs: unknown[]) {
@@ -44,6 +44,11 @@ export function mergeRow(table: string, base: Row | null, mine: Row | null, thei
     const done = [mine, theirs].find((row) => row.status === 'completed') ?? (mineIsNewer ? mine : theirs);
     out.status = done.status;
     if (done.completedAt === undefined) delete out.completedAt; else out.completedAt = done.completedAt;
+  }
+  // A challenge finished on either device is finished.
+  if (table === 'quests' && !same(mine.status, theirs.status)) {
+    const done = [mine, theirs].find((row) => row.status === 'completed');
+    if (done) { out.status = done.status; out.title = done.title; if (done.doneAt !== undefined) out.doneAt = done.doneAt; }
   }
   if (table === 'rewards' && Array.isArray(out.taken)) out.taken = [...(out.taken as { at: string }[])].sort((a, b) => a.at.localeCompare(b.at));
   if (typeof mine.updatedAt === 'string' && typeof theirs.updatedAt === 'string') out.updatedAt = mine.updatedAt > theirs.updatedAt ? mine.updatedAt : theirs.updatedAt;

@@ -13,6 +13,7 @@ import type {
   HabitCompletion,
   MetricDefinition,
   MetricLog,
+  Quest,
   Settings,
   TimeEntry,
   TimetableBlock,
@@ -23,6 +24,7 @@ import { FIRST_DAY, addDaysToKey, dateKey, dayRule, todayKey } from './dates';
 import { allMarks, contextOf, doneDays, isDue, isQuit, offDays } from './habits';
 import { num, plural } from './format';
 import { nameKey } from './insights';
+import { challengeDays } from './challenges';
 
 export interface ProgressInput {
   habits: Habit[];
@@ -36,6 +38,7 @@ export interface ProgressInput {
   categories: Category[];
   settings?: Settings;
   dayNotes?: DayNote[];
+  quests?: Quest[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -62,6 +65,7 @@ export function activityDates(input: ProgressInput) {
     ...input.todoItems.flatMap((t) => (t.completedAt ? [dateKey(t.completedAt)] : [])),
     ...input.timetableBlocks.filter((b) => b.status === 'completed').map((b) => b.date),
     ...(input.dayNotes ?? []).filter((n) => n.text.trim()).map((n) => n.date),
+    ...challengeDays(input.quests),
   ].filter(Boolean));
 }
 
@@ -584,6 +588,7 @@ export function masteryTracks(ctx: ConditionContext): MasteryTrack[] {
     { id: 'planner', name: 'Planner', icon: 'ListChecks', unit: 'plans finished', value: plannerDone, thresholds: [5, 25, 100, 250] },
     { id: 'focus', name: 'Deep focus', icon: 'Brain', unit: 'focus sessions', value: focusSessions, thresholds: [1, 10, 50, 150] },
     { id: 'streak', name: 'Consistency', icon: 'CalendarCheck', unit: 'day best streak', value: streak.best, thresholds: [3, 7, 30, 100] },
+    { id: 'challenges', name: 'Challenger', icon: 'Flag', unit: 'challenges finished', value: (input.quests ?? []).filter((row) => row.type === 'challenge' && row.status === 'completed').length, thresholds: [1, 5, 15, 40] },
   ];
   return rows.map((row) => {
     let tier = -1;

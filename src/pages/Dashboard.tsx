@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Brain, Check, ChevronRight, Gift, Plus, Snowflake, Timer } from 'lucide-react';
+import { TodayChallenges } from '../components/Challenges';
 import { claimQuest } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useHeld } from '../hooks/useHeld';
@@ -252,6 +253,8 @@ export function Dashboard() {
             <XPBar totalXP={data.stats.totalXP} />
             {progress.nextUp ? <NextUpRow next={progress.nextUp} /> : null}
           </Link> : null}
+
+          <TodayChallenges progress={progress} sound={Boolean(data.settings?.soundEnabled)} />
 
           {progress.xpEnabled ? <section className="card">
             <header className="card-head">

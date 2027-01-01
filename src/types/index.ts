@@ -185,15 +185,24 @@ export interface XPTransaction {
   createdAt: string;
 }
 
+/** `challenge` is one the person took on, `dare` the small thing of one day. The other two are from the first version and unused. */
 export interface Quest {
   id: string;
-  type: 'daily' | 'weekly';
+  type: 'daily' | 'weekly' | 'challenge' | 'dare';
   title: string;
   description: string;
   xpReward: number;
   coinReward: number;
   status: 'open' | 'completed' | 'claimed';
+  /** For a challenge, the day it began. */
   date: string;
+  /** Which challenge it is (data/challenges.ts), what was ticked, and when it was finished (utils/challenges.ts). */
+  key?: string;
+  marks?: string[];
+  doneAt?: string;
+  /** The dare of the day was changed for another one. */
+  swapped?: boolean;
+  updatedAt?: string;
   createdAt: string;
 }
 

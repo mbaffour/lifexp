@@ -268,6 +268,7 @@ const LOGGED = ['habitCompletions', 'metricLogs', 'timeEntries', 'todoItems', 't
 export async function hasOwnData() {
   const settings = await db.settings.get('settings');
   if (!settings?.setupComplete || settings.demo) return false;
+  if (await db.quests.where('type').anyOf('challenge', 'dare').count()) return true;
   return (await Promise.all(LOGGED.map((name) => db.table(name).count()))).some(Boolean);
 }
 

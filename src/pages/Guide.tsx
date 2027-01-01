@@ -59,6 +59,7 @@ const sections = [
     body: [
       'LifeXP uses XP, levels, ranks, coins, quests, streaks, and achievements to make tracking more motivating. Completing habits, logging focused time, recording metrics, finishing planner quests, reviewing your day, writing down how a week went, and backing up your data can all become small wins.',
       'Every 10 XP also earns a coin. On the Progress page you decide what coins buy: a film night, a takeaway, a day out. You set the price, take the reward when you can afford it, and enjoy it.',
+      'The Challenges page has dozens to take on. Some you tick once a day, some your logs tick by themselves, and bingo cards need four in a row. Up to five can go on at once. Missing a day costs nothing, and there is one small dare each day.',
       'The gamification is adjustable. You can turn off XP, sounds, confetti, or coins if you want a quieter analytics tool. The game layer is there to help momentum, not to boss you around.',
     ],
   },
