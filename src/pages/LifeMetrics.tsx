@@ -7,7 +7,7 @@ import { useOnce } from '../hooks/useOnce';
 import { Icon } from '../components/Icon';
 import { LogButton } from '../components/LogTile';
 import { LookPick } from '../components/LookPick';
-import { METRIC_ICONS, METRIC_IDEAS } from '../data/ideas';
+import { COUNT_IDEAS, METRIC_ICONS, METRIC_IDEAS } from '../data/ideas';
 import { freeColor } from '../utils/looks';
 import { LogSheet } from '../components/LogSheet';
 import { MetricOrder } from '../components/MetricOrder';
@@ -42,7 +42,7 @@ export function LifeMetrics() {
     .sort((a, b) => byPlace(byId.get(a.id)!, byId.get(b.id)!) || (recent.get(b.id) ?? 0) - (recent.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   const used = cards.filter((subject) => subject.days.length), unused = cards.filter((subject) => !subject.days.length);
   const names = new Set(data.metricDefinitions.map((metric) => nameKey(metric.name)));
-  const ideas = METRIC_IDEAS.filter(([name]) => !names.has(nameKey(name)));
+  const ideas = [...METRIC_IDEAS, ...COUNT_IDEAS.slice(0, 2).flatMap(([, own]) => own)].filter(([name]) => !names.has(nameKey(name)));
   const show = async (metric: MetricDefinition) => { await hideMetric(metric, false); setShowNew(false); toast(`${metric.name} added. Tap its plus to log it.`); };
   // Links from the home screen icon and from calendar reminders open straight on a log sheet.
   const wanted = params.get('log')?.toLowerCase(), asked = wanted ? data.metricDefinitions.find((metric) => metric.id === wanted || nameKey(metric.name).startsWith(nameKey(wanted))) : undefined;

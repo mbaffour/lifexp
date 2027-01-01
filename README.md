@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.23:** No limits on counting. Forty ready things to count and any name of your own, hold a button to add several at once, and habits such as 8 cups keep counting past the goal.
 - **1.22:** Tap to count, on Today: a button for anything that happens, such as bathroom trips, coffees or sex. One tap adds one, with today's count and the last 7 days on it. Choose them in setup or with Add or remove, or write your own.
 - **1.21.2:** Undo after bringing in a file never takes along something you wrote since.
 - **1.21.1:** the old sync through a server is gone from the app and the project. Devices pass a file.

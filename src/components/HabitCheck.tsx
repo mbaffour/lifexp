@@ -56,11 +56,12 @@ export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }:
   };
   const press = (event: PointerEvent) => {
     held.current = false;
-    if (!many || done || disabled || event.button) return;
+    if (!many || disabled || event.button) return;
     from.current = { x: event.clientX, y: event.clientY };
     window.clearTimeout(timer.current);
     setHolding(true);
-    timer.current = window.setTimeout(() => void fillUp(), HOLD);
+    // Once the goal is met there is nothing to fill, so a hold opens the amounts: add more, or clear the day.
+    timer.current = window.setTimeout(() => { if (!done) return void fillUp(); letGo(); held.current = true; setOpen(true); }, HOLD);
   };
   const move = (event: PointerEvent) => { if (holding && Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) > 12) letGo(); };
 
@@ -71,28 +72,30 @@ export function HabitCheck({ habit, mark, date = todayKey(), disabled = false }:
     const at = performance.now(), quick = at - last.current < 350;
     last.current = at;
     // A double tap is one tick, not a tick and an untick.
-    if (quick && (!many || done)) return;
-    if (many && (done || habit.targetCount > TAPS)) return setOpen(true);
-    const next = done ? 0 : count + 1;
-    setMine({ mark, count: next, done: !done && next >= habit.targetCount });
+    if (quick && done && (!many || count <= habit.targetCount)) return;
+    if (many && habit.targetCount > TAPS) return setOpen(true);
+    // A goal is not a limit: the ninth cup of eight counts too.
+    const next = done && !many ? 0 : count + 1;
+    setMine({ mark, count: next, done: next > 0 && (done || next >= habit.targetCount) });
     try {
-      if (done) {
+      if (done && !many) {
         await clearHabitDay(habit, date);
         return toast(`${habit.name} unticked.`, 'info');
       }
       const result = await logHabit(habit, { date, count: many ? 1 : undefined });
-      if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
+      if (done) toast(`${habit.name}: ${result.count} ${unitFor(result.count, habit.unit)}, past your goal of ${habit.targetCount}.`, 'logged');
+      else if (result.done) toast(result.xp ? `${habit.name} done. +${result.xp} XP` : `${habit.name} done.`, 'logged');
       else toast(`${habit.name}: ${result.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}.${hint()}`, 'logged');
     } finally {
       window.setTimeout(() => setMine((known) => (known && known.count === next ? null : known)), 500);
     }
   };
-  const say = done ? `${habit.name}, done. ${many ? 'Change it' : 'Untick'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one, or hold to fill it'}` : `Complete ${habit.name}`;
+  const say = done ? `${habit.name}, done${many ? `, ${count} ${unitFor(count, habit.unit)}` : ''}. ${!many ? 'Untick' : habit.targetCount > TAPS ? 'Change it' : 'Add one more, or hold to change it'}` : many ? `${habit.name}, ${count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}. ${habit.targetCount > TAPS ? 'Log some' : 'Add one, or hold to fill it'}` : `Complete ${habit.name}`;
   return (
     <>
       <button className={`check ${done ? 'on' : ''} ${part ? 'part' : ''} ${holding ? 'holding' : ''}`} style={part ? { background: `conic-gradient(var(--success) ${(count / habit.targetCount) * 360}deg, var(--border-strong) 0)` } : undefined} disabled={disabled} aria-pressed={done} aria-label={say} title={say} onPointerDown={press} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo} onPointerLeave={letGo} onContextMenu={(event) => { if (many) event.preventDefault(); }} onClick={tap}>
         {holding ? <svg className="hold-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="1" /></svg> : null}
-        {part ? <span>{count || <Plus size={16} strokeWidth={2.5} />}</span> : <Check size={18} strokeWidth={3} />}
+        {part ? <span>{count || <Plus size={16} strokeWidth={2.5} />}</span> : many && done && count > habit.targetCount ? <span className="over">{count}</span> : <Check size={18} strokeWidth={3} />}
       </button>
       {open ? <AmountSheet habit={habit} count={count} date={date} onClose={() => setOpen(false)} /> : null}
     </>

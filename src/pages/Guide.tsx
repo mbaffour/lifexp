@@ -50,7 +50,7 @@ const sections = [
   {
     title: 'How life metrics work',
     body: [
-      'The quickest way to keep a tally is “Tap to count” on Today. Press “Add or remove”, pick what you want to count, such as bathroom trips, coffees or sex, or write your own. Each gets a button, and one tap adds one. “Add details” puts a time, a note or tags on the last one.',
+      'The quickest way to keep a tally is “Tap to count” on Today. Press “Add or remove”, pick what you want to count, such as bathroom trips, coffees or sex, or write your own. Each gets a button, and one tap adds one, as often as it happens. Hold a button to add several at once or pick another time. “Add details” puts a time, a note or tags on the last one.',
       'Life metrics are flexible by design. Some metrics make sense once per day, like weight or sleep hours. Others make sense multiple times per day, like mood, symptoms, caffeine, water, or bathroom frequency. LifeXP supports event-style logs, daily summaries, or both.',
       'That means a poop can be logged each time, with its shape if you like, or entered as a daily total. Water can be logged cup by cup. Weight starts at your last weigh-in, so you only nudge it. If you forget, pick an earlier time and it goes on the right day. Mood can be checked throughout the day. Sleep can be compared with energy. The wording stays normal because this is private health and lifestyle data, not something to be weird about.',
     ],
