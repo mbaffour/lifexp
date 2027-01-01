@@ -1,6 +1,8 @@
 const SINGULAR: Record<string, string> = {
   times: 'time', pages: 'page', entries: 'entry', minutes: 'minute', hours: 'hour', dollars: 'dollar',
   cups: 'cup', glasses: 'glass', bottles: 'bottle', sessions: 'session', words: 'word', days: 'day', steps: 'step', lbs: 'lb', poops: 'poop', slips: 'slip', weeks: 'week', drinks: 'drink', showers: 'shower', loads: 'load', naps: 'nap',
+  meals: 'meal', calls: 'call', feeds: 'feed', trips: 'trip', visits: 'visit', walks: 'walk', runs: 'run', meetings: 'meeting', emails: 'email', papers: 'paper', classes: 'class', exams: 'exam', applications: 'application', interviews: 'interview', dates: 'date',
+  hugs: 'hug', kisses: 'kiss', drives: 'drive', rides: 'ride', flights: 'flight', movies: 'movie', episodes: 'episode', games: 'game', books: 'book', cigarettes: 'cigarette', pills: 'pill', portions: 'portion', 'push-ups': 'push-up', 'sit-ups': 'sit-up', 'pull-ups': 'pull-up', squats: 'squat',
 };
 
 /** The unit to print after a number: "1 page", "2 pages". Units people made up are left as typed. */

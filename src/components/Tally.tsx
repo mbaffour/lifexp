@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ChevronRight, PencilLine, Plus } from 'lucide-react';
 import { db, uuid } from '../db/lifexpDb';
@@ -7,7 +7,7 @@ import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
 import { deleteMetricLog, hideMetric, logHabit, logMetric, startCounting } from '../utils/actions';
 import { addDaysToKey, lastNDays, prettyTime, todayKey } from '../utils/dates';
-import { isCounter, nameKey, shownName, valueOf, type Subject } from '../utils/insights';
+import { ago, isCounter, nameKey, shownName, valueOf, type Subject } from '../utils/insights';
 import { num, unitFor } from '../utils/format';
 import { asksAmount, tallied, type HabitDays } from '../utils/habits';
 import { buzz } from '../utils/sound';
@@ -18,10 +18,29 @@ import { Sheet } from './Sheet';
 import { useToast } from './Toast';
 
 /** Things that happen and are worth a tally. The whole top of a button adds one, and its foot opens the history. */
+/** How many buttons are always there, and the days that say which. */
+const FEW = 8, MONTH = 21;
+/** "5 in 7 days", and for what is rare when it last was: that is the question with laundry or a haircut. */
+const when = ({ week, latest }: { week: number; latest: string }) => (week ? `${num(week)} in 7 days` : latest ? ago(latest, todayKey()) : 'Not yet');
+
 export function TallyCard({ data, habits, marks, counters, subjects }: { data: NonNullable<ReturnType<typeof useLifeData>>; habits: Habit[]; marks: Map<string, HabitDays>; counters: MetricDefinition[]; subjects: Map<string, Subject> }) {
-  const toast = useToast(), today = todayKey(), week = addDaysToKey(today, -6);
-  const [choosing, setChoosing] = useState(false), [lastId, setLastId] = useState(''), [editing, setEditing] = useState<MetricLog | null>(null), [several, setSeveral] = useState<MetricDefinition | null>(null), [amount, setAmount] = useState<Habit | null>(null);
-  const sum = (metric: MetricDefinition, from: string) => data.metricLogs.reduce((total, log) => (log.metricId === metric.id && log.date >= from && log.date <= today ? total + (valueOf(log, metric) ?? 0) : total), 0);
+  const toast = useToast(), today = todayKey();
+  const [all, setAll] = useState(false), [choosing, setChoosing] = useState(false), [lastId, setLastId] = useState(''), [editing, setEditing] = useState<MetricLog | null>(null), [several, setSeveral] = useState<MetricDefinition | null>(null), [amount, setAmount] = useState<Habit | null>(null);
+  // One walk through the records, however many buttons there are. How many days it was logged on lately
+  // leaves today out, so the buttons stay where they are while they are used.
+  const tallies = useMemo(() => {
+    const by = new Map(counters.map((metric) => [metric.id, { metric, today: 0, week: 0, latest: '', days: new Set<string>() }])), from = addDaysToKey(today, -6), since = addDaysToKey(today, -MONTH);
+    for (const log of data.metricLogs) {
+      const own = by.get(log.metricId);
+      if (!own || log.date > today) continue;
+      if (log.date > own.latest) own.latest = log.date;
+      if (log.date < since) continue;
+      if (log.date < today) own.days.add(log.date);
+      if (log.date >= from) own.week += valueOf(log, own.metric) ?? 0;
+      if (log.date === today) own.today += valueOf(log, own.metric) ?? 0;
+    }
+    return by;
+  }, [data.metricLogs, counters, today]);
   const last = data.metricLogs.find((log) => log.id === lastId), lastMetric = last && counters.find((metric) => metric.id === last.metricId);
 
   const tap = async (metric: MetricDefinition) => {
@@ -40,9 +59,11 @@ export function TallyCard({ data, habits, marks, counters, subjects }: { data: N
     toast(tallied(habit, await logHabit(habit, { count: 1 }), today), 'logged');
   };
   const items = [
-    ...habits.map((habit) => { const own = marks.get(habit.id), count = own?.get(today)?.count ?? 0; return { id: habit.id, name: habit.name, icon: habit.icon, color: habit.color, unit: habit.unit === 'times' ? '' : unitFor(count, habit.unit), count, goal: undefined, week: lastNDays(7).reduce((total, day) => total + (own?.get(day)?.count ?? 0), 0), to: `/app/habits/${habit.id}`, tap: () => void tapHabit(habit), hold: () => setAmount(habit) }; }),
-    ...counters.map((metric) => ({ id: metric.id, name: metric.name, icon: metric.icon, color: metric.color, unit: '', count: sum(metric, today), goal: subjects.get(metric.id)?.goal, week: sum(metric, week), to: `/app/metrics/${metric.id}`, tap: () => void tap(metric), hold: () => setSeveral(metric) })),
+    ...habits.map((habit) => { const own = marks.get(habit.id), count = own?.get(today)?.count ?? 0; return { id: habit.id, name: habit.name, icon: habit.icon, color: habit.color, unit: habit.unit === 'times' ? '' : unitFor(count, habit.unit), count, goal: undefined, latest: [...(own ?? [])].reduce((best, [day, mark]) => (mark.count && day <= today && day > best ? day : best), ''), month: MONTH + 1, week: lastNDays(7).reduce((total, day) => total + (own?.get(day)?.count ?? 0), 0), to: `/app/habits/${habit.id}`, tap: () => void tapHabit(habit), hold: () => setAmount(habit) }; }),
+    ...counters.map((metric) => { const own = tallies.get(metric.id)!; return { id: metric.id, name: metric.name, icon: metric.icon, color: metric.color, unit: '', count: own.today, goal: subjects.get(metric.id)?.goal, latest: own.latest, month: own.days.size, week: own.week, to: `/app/metrics/${metric.id}`, tap: () => void tap(metric), hold: () => setSeveral(metric) }; }),
   ];
+  // Someone who counts thirty things uses a few of them every day. Those are here, after their habits, and the rest is one tap away.
+  const many = items.length > FEW + 2, top = new Set([...items].sort((a, b) => b.month - a.month).slice(0, FEW).map((item) => item.id)), shown = !many || all ? items : items.filter((item) => top.has(item.id));
 
   return (
     <section className="card tally-card">
@@ -52,20 +73,21 @@ export function TallyCard({ data, habits, marks, counters, subjects }: { data: N
       </header>
       {items.length ? (
         <div className="tally">
-          {items.map((item) => (
+          {shown.map((item) => (
             <div key={item.id} className={`tally-one ${item.count ? 'is-on' : ''}`}>
               <TallyButton name={item.name} onTap={item.tap} onHold={item.hold}>
                 <span className="tap-icon" style={{ color: item.color }}><Icon name={item.icon} size={18} /></span>
                 <b>{num(item.count)}{item.goal ? <small> of {num(item.goal)}</small> : null}</b>
                 <strong>{item.name}{item.unit ? <small>{item.unit}</small> : null}</strong>
               </TallyButton>
-              <Link className="tally-week" to={item.to} aria-label={`${item.name}, ${num(item.week)} in 7 days. Open history`}>{num(item.week)} in 7 days <ChevronRight size={14} /></Link>
+              <Link className="tally-week" to={item.to} aria-label={`${item.name}, ${when(item)}. Open history`}>{when(item)} <ChevronRight size={14} /></Link>
             </div>
           ))}
         </div>
       ) : (
         <div className="empty"><p>Bathroom trips, coffees, headaches, sex: pick what you want a tally of, then one tap adds one.</p><button className="btn small" onClick={() => setChoosing(true)}><Plus size={15} /> Choose what to count</button></div>
       )}
+      {shown.length < items.length || all ? <button className="btn small tally-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button> : null}
       {last && lastMetric ? <p className="tally-last"><span>{lastMetric.name}, {prettyTime(last.timestamp)}</span><button className="btn small" onClick={() => setEditing(last)}><PencilLine size={14} /> Add details</button></p> : items.length ? <p className="note tally-hint">Tap to add one. Hold to add several or pick another time.</p> : null}
       {several ? <LogSheet metric={several} last={subjects.get(several.id)?.logs.at(-1)} onClose={() => setSeveral(null)} /> : null}
       {amount ? <AmountSheet habit={amount} count={marks.get(amount.id)?.get(today)?.count ?? 0} onClose={() => setAmount(null)} /> : null}
@@ -106,6 +128,8 @@ function CountSheet({ metrics, onClose }: { metrics: MetricDefinition[]; onClose
     ...(own.length ? [['Yours', own.map((metric) => ({ name: metric.name, icon: metric.icon, color: metric.color, metric }))] as [string, Row[]]] : []),
     ...COUNT_IDEAS.map(([group, ideas]): [string, Row[]] => [group, ideas.map(([idea, , icon, color]) => { const metric = known.get(nameKey(idea)); return { name: metric?.name ?? idea, icon: metric?.icon ?? icon, color: metric?.color ?? color, metric }; })]),
   ];
+  // Typing looks through the ideas as well, so "dog" finds dog walks.
+  const asked = name.trim().toLowerCase(), found = groups.map(([group, rows]): [string, Row[]] => [group, rows.filter((row) => row.name.toLowerCase().includes(asked))]).filter(([, rows]) => rows.length);
   const start = async (what: string) => {
     if (await startCounting(what)) return true;
     setError(`You already keep ${what} in another way, so it has no tally.`);
@@ -126,7 +150,7 @@ function CountSheet({ metrics, onClose }: { metrics: MetricDefinition[]; onClose
       <p className="note">Everything you pick gets a button on Today. One tap adds one. Only you see it.</p>
       <label>Anything you like<input value={name} maxLength={40} onChange={(event) => { setName(event.target.value); setError(''); }} placeholder="Type a name, such as Hiccups" /></label>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <div className="count-groups">{groups.map(([group, rows]) => <div key={group}><h3>{group}</h3><div className="ideas" role="group" aria-label={group}>
+      <div className="count-groups">{found.map(([group, rows]) => <div key={group}><h3>{group}</h3><div className="ideas" role="group" aria-label={group}>
         {rows.map((row) => { const on = Boolean(row.metric && isCounter(row.metric)); return <button type="button" key={row.metric?.id ?? row.name} aria-pressed={on} onClick={() => void flip(row)}>{on ? <Check size={16} strokeWidth={3} /> : <Icon name={row.icon} size={16} style={{ color: row.color }} />}{row.name}</button>; })}
       </div></div>)}</div>
       <div className="sheet-actions sticky"><button className="btn primary lg">{name.trim() ? `Add ${name.trim()}` : 'Done'}</button></div>

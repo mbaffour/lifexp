@@ -1,10 +1,11 @@
-import { COUNT_IDEAS } from '../data/ideas';
+import { COUNT_IDEAS, ideaFor } from '../data/ideas';
 import type { Habit, MetricDefinition } from '../types';
 import { answer, type Library } from './answers';
 import { plural, unitFor } from './format';
 import { asksAmount, isDue, isQuit, isTally, type HabitContext, type HabitDays } from './habits';
 import { addDaysToKey, prettyClock } from './dates';
-import { isFood, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
+import { everyday, isFamily } from './everyday';
+import { isCounter, isFood, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
 import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
 import { num } from './format';
 
@@ -17,9 +18,9 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
 
   | { kind: 'habit'; habit: Habit; count?: number }
   | { kind: 'slip'; habit: Habit }
-  | { kind: 'log'; metric: MetricDefinition; value: number | boolean | string; tags?: string[] }
-  | { kind: 'track'; metric: MetricDefinition; value?: number | boolean | string; tags?: string[] }
-  | { kind: 'new'; draft: NewMetric; value?: number | string }
+  | { kind: 'log'; metric: MetricDefinition; value: number | boolean | string; tags?: string[]; note?: string }
+  | { kind: 'track'; metric: MetricDefinition; value?: number | boolean | string; tags?: string[]; note?: string }
+  | { kind: 'new'; draft: NewMetric; value?: number | string; note?: string }
   | { kind: 'open'; metric: MetricDefinition }
   | { kind: 'todo'; todo: QuickTodo }
   | { kind: 'timer'; name: string }
@@ -30,7 +31,7 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'many'; parts: Part[]; left: string }
 );
 /** What can be one of several things said in one line. */
-export type Part = Extract<Quick, { kind: 'habit' | 'log' | 'track' | 'open' }>;
+export type Part = Extract<Quick, { kind: 'habit' | 'log' | 'track' | 'new' | 'open' }>;
 export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext; library?: () => Library }
 export interface NewMetric { name: string; type: 'number' | 'scale' | 'text'; unit: string }
 
@@ -137,7 +138,7 @@ function span(text: string) {
   return minutes ? `${at[1]} ${Math.round(minutes / 60 * 100) / 100} h` : text;
 }
 /** Told as done, not planned: "walked the dog", "woke up at 6". */
-const DONE = /^(?:i )?(?:(?:just|already|finally) )?(?!(?:shred|embed|hundred)\b)(?:[a-z]{2,}[^\Wae]ed|ate|did|didn['’]?t|couldn['’]?t|drank|fell|felt|forgot|got|had|lost|made|met|ran|saw|skipped|slept|spoke|swam|took|went|woke|wrote)\s/i;
+const DONE = /^(?:i )?(?:(?:just|already|finally) )?(?!(?:shred|embed|hundred)\b)(?:[a-z]{2,}[^\Wae]ed|ate|bought|broke|brought|built|caught|drove|fed|gave|hung|paid|sang|sent|sold|stood|taught|threw|won|wore|did|didn['’]?t|couldn['’]?t|drank|fell|felt|forgot|got|had|lost|made|met|ran|saw|skipped|slept|spoke|swam|took|went|woke|wrote)(?:\s|$)/i;
 /** How it was, in a word and not a number: "slept badly", "energy low". */
 const HOW = /\s(?:(?:is|was|were|very|really|so|pretty|quite|a bit|too|super|kind of)\s)*(?:good|great|well|fine|ok|okay|amazing|bad|badly|poor|poorly|terrible|terribly|awful|horrible|low|high|better|worse)$/i;
 const HOURS = { morning: '09:00', afternoon: '15:00', evening: '20:00', night: '21:00' };
@@ -168,6 +169,7 @@ export function happened(typed: string, today: string, now = '') {
     .replace(/(\d+)(?: and a half| 1\/2) (?=\p{L})/iu, '$1.5 ').replace(/\b(?:worked|working|work) out\b/i, 'workout')
     .replace(new RegExp(String.raw`\b(${Object.keys(COUNT).join('|')})(?= \p{L})`, 'iu'), (word) => String(COUNT[word.toLowerCase()])).replace(/\s(once|twice)$/i, (_, word) => (/once/i.test(word) ? ' 1 times' : ' 2 times'))
     .replace(/\sx ?(\d+)$/i, ' $1 times').replace(/^(glass|cup) of /i, '1 $1 of ').replace(/^(?:so|very|really|pretty|a bit|too|super) (?=\p{L}+$)/iu, '')
+    .replace(/^(ran|jogged|walked|cycled|biked|swam) (\d+(?:\.\d+)?) ?k$/i, '$1 $2 km').replace(/^wrote (\d+) words$/i, 'words written $1').replace(/^read (\d+) pages?$/i, 'pages read $1')
     .replace(/^(spent|spend) [$€£]?(\d+(?:[.,]\d+)?)[$€£]?(?: (?:dollars|bucks|euros?|pounds))?(?: (?:on|at|for) .+)?$/i, '$1 $2')
     .replace(/^(weigh(?:ed|t)?)(?: myself)?(?: (?:is|was|now|up|down|at|to))* (?=\d)/i, '$1 ');
   return { text, bare: span(bare || text), when, told, feel: /^feel|^felt/i.test(lead[1] ?? '') };
@@ -178,9 +180,10 @@ const FELT = /^(bloating|pain|headaches?|migraines?|cramps?|nausea|anxiety|stres
 /** First words that ask for something to be done, so what follows is no measurement. */
 const DO = /^(add|ask|bake|book|bring|buy|call|cancel|change|chapter|check|clean|collect|cook|do|down|gained|lost|up|draft|email|feed|find|finish|fix|get|give|go|grab|make|mail|meet|meeting|move|order|pack|pay|pick|plan|post|prepare|print|read|renew|rent|reply|return|review|room|save|see|sell|send|submit|take|talk|text|update|visit|wash|watch|water|win|write)$/i;
 /** "bloating 6" as something new to keep track of, unless it reads like a thing to do. */
-const DOING: Record<string, string> = { ran: 'Running', jogged: 'Running', walked: 'Walking', swam: 'Swimming', cycled: 'Cycling', biked: 'Cycling', meditated: 'Meditation', studied: 'Studying', napped: 'Nap', stretched: 'Stretching' };
+const DOING: Record<string, string> = { ran: 'Running', jogged: 'Running', walked: 'Walking', swam: 'Swimming', cycled: 'Cycling', biked: 'Cycling', meditated: 'Meditation', studied: 'Studying', napped: 'Nap', stretched: 'Stretching', drove: 'Driving', wrote: 'Writing' };
 function newMetric(said: Said, typed: string): { draft: NewMetric; value?: number; sure: boolean } | undefined {
-  const own = said.name.split(/\s+/);
+  const own = said.name.split(/\s+/), practised = said.name.match(/^practi[cs]ed (.+)$/i)?.[1];
+  if (practised) said = { ...said, name: `${practised} practice` };
   const counted = said.value === undefined || said.unit ? undefined : { steps: ['Steps', 'steps'], temp: ['Temperature', said.value! > 50 ? '°F' : '°C'], temperature: ['Temperature', said.value! > 50 ? '°F' : '°C'], miles: ['Distance', 'miles'], km: ['Distance', 'km'] }[said.name.toLowerCase()];
   if (counted) return { draft: { name: counted[0], type: 'number', unit: counted[1] }, value: said.value, sure: true };
   // "bloating" or "food" alone: nothing else it could sensibly be.
@@ -190,8 +193,8 @@ function newMetric(said: Said, typed: string): { draft: NewMetric; value?: numbe
   return { draft: { name: DOING[said.name.toLowerCase()] ?? said.name[0].toUpperCase() + said.name.slice(1), type: scale ? 'scale' : 'number', unit: scale ? '/10' : unit }, value: said.value, sure: scale || (Boolean(said.unit) && unit !== 'times') };
 }
 
-const isPart = (item?: Quick): item is Part => Boolean(item) && ['habit', 'log', 'track', 'open'].includes(item!.kind);
-const partWords = (part: Part) => (part.kind === 'habit' ? `${part.title}${part.count === undefined ? '' : ` ${show(part.count)} ${unitFor(part.count, part.habit.unit)}`}` : part.kind === 'open' || part.value === undefined || typeof part.value === 'boolean' ? part.title : `${part.title.replace(new RegExp(String.raw`\s${part.metric.unit}$`, 'i'), '')} ${typeof part.value === 'string' ? part.value : part.metric.unit.startsWith('/') ? `${show(part.value)}${part.metric.unit}` : `${show(part.value)} ${unitFor(part.value, part.metric.unit)}`}`);
+const isPart = (item?: Quick): item is Part => Boolean(item) && ['habit', 'log', 'track', 'new', 'open'].includes(item!.kind);
+const partWords = (part: Part) => (part.kind === 'new' ? `${part.draft.name}${part.value === undefined ? '' : ` ${typeof part.value === 'number' && !part.draft.unit.startsWith('/') ? `${show(part.value)} ${unitFor(part.value, part.draft.unit)}` : part.value}`}` : part.kind === 'habit' ? `${part.title}${part.count === undefined ? '' : ` ${show(part.count)} ${unitFor(part.count, part.habit.unit)}`}` : part.kind === 'open' || part.value === undefined || typeof part.value === 'boolean' ? part.title : `${part.title.replace(new RegExp(String.raw`\s${part.metric.unit}$`, 'i'), '')} ${typeof part.value === 'string' ? part.value : part.metric.unit.startsWith('/') ? `${show(part.value)}${part.metric.unit}` : `${show(part.value)} ${unitFor(part.value, part.metric.unit)}`}`);
 /** "weight 181, slept 7 and mood 6" in its parts. Without commas each has to end in a number. */
 function piecesOf(typed: string) {
   const marked = typed.split(/\s*(?:[;\n]|,(?!\d)|\s(?:and|&|\+|then)\s)\s*/i).map((piece) => piece.replace(/^(?:and|then)\s+/i, '').trim()).filter(Boolean);
@@ -261,7 +264,7 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   const kept = (of: (metric: MetricDefinition) => boolean) => data.metrics.filter(of).sort((a, b) => Number(a.archived) - Number(b.archived))[0];
   // Words for what was eaten: said outright, or with the meal beside it.
   const about = new RegExp(String.raw`^\S.*\s(?:for|as) (?:a |my )?(?:${MEAL})$`, 'i'), first = past.bare.split(' ')[0];
-  const eaten = past.text.match(/^(?:i(?:['’]?ve)? )?(?:just )?(?:ate|eaten|eating)\s+(.+)$/i)?.[1].trim() ?? past.text.match(new RegExp(String.raw`^((?:${MEAL})(?::| was) ?\S.*)$`, 'i'))?.[1] ?? (about.test(past.bare) && (told || !DO.test(first)) ? past.bare : undefined);
+  const eaten = past.text.match(/^(?:i(?:['’]?ve)? )?(?:just )?(?:ate|eaten|eating)\s+(?!(?:once|twice|out|\d+ times|(?:my |a )?(?:breakfast|brunch|lunch|dinner|supper|snack))\b(?:\s(?:and|today)\b|[,;]|$))(.+)$/i)?.[1].trim() ?? past.text.match(new RegExp(String.raw`^((?:${MEAL})(?::| was) ?\S.*)$`, 'i'))?.[1] ?? (about.test(past.bare) && (told || !DO.test(first)) ? past.bare : undefined);
   const maybe = eaten ? undefined : !found.length && /^(?:i )?(?:just )?had\s/i.test(past.text) && !/\d/.test(past.bare) ? past.bare : new RegExp(String.raw`^(?:${MEAL}) \S`, 'i').test(past.text) ? past.text : undefined;
   const food = kept((metric) => metric.type === 'text' && isFood(metric.name)), meal = (value: string): Quick => ({ id: 'ate', title: food?.name ?? 'Food', icon: food?.icon ?? 'UtensilsCrossed', color: food?.color, ...(food && !food.archived ? { kind: 'log' as const, metric: food, value, hint: `Log “${value}”` } : { ...(food ? { kind: 'track' as const, metric: food } : { kind: 'new' as const, draft: { name: 'Food', type: 'text' as const, unit: '' } }), value, hint: `Start tracking it and log “${value}”` }) });
   if (eaten) add(6, meal(eaten));
@@ -279,6 +282,18 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   }
   const mood = (past.feel || /^(?:good|great|bad|rough|hard|awful|terrible|lovely|amazing) (?:day|morning|night|evening)$/i.test(past.bare)) && value === undefined && !found.length ? metrics.find((metric) => /\bmood\b/i.test(metric.name)) : undefined;
   if (mood) add(1, forMetric(mood));
+  // "Did two loads of laundry", "gave a presentation at lab meeting": one more of something that happens.
+  // Someone who keeps caffeine in mg means that by a coffee.
+  const meant = stool ? undefined : everyday(past.text), event = meant?.name === 'Coffees' && (meant.count > 12 || metrics.some((metric) => /caffeine/i.test(metric.name))) ? undefined : meant;
+  if (event) {
+    const { count, note } = event, called = (name: string) => event.kept.test(name) || nameKey(name) === nameKey(event.name), log = (unit: string) => `${show(count)} ${unitFor(count, unit)}${note ? `, “${note}”` : ''}`;
+    const own = habits.find((habit) => !asksAmount(habit) && (called(habit.name) || (event.name === 'Calls' && isFamily(note) && /call/i.test(habit.name) && isFamily(habit.name))));
+    const counter = data.metrics.filter((metric) => isCounter({ ...metric, archived: false, quickLogEnabled: true }) && called(metric.name)).sort((a, b) => Number(a.archived) - Number(b.archived))[0];
+    if (counter && !counter.archived) add(9, { id: `m-${counter.id}`, title: counter.name, icon: counter.icon, color: counter.color, kind: 'log', metric: counter, value: count, note, hint: `Log ${log(counter.unit)}` });
+    else if (own) add(9, forHabit(own, data, own.targetCount > 1 || isTally(own) ? { value: count } : {}, day));
+    else if (counter) add(9, { id: `m-${counter.id}`, title: counter.name, icon: counter.icon, color: counter.color, kind: 'track', metric: counter, value: count, note, hint: `Start counting it. ${log(counter.unit)}` });
+    else add(9, { id: 'new', title: event.name, icon: ideaFor(event.name)?.[2] ?? 'Activity', color: ideaFor(event.name)?.[3], kind: 'new', draft: { name: event.name, type: 'number', unit: event.unit }, value: count, note, hint: `Start counting it. ${log(event.unit)}` });
+  }
   const known = found.length > 0;
 
   const verb = typed.match(/^(start|timer|track|focus)(?:\s+(.*))?$/i);
