@@ -1,6 +1,6 @@
 /**
  * What happens when a record changed on two devices before they met. Pure functions, checked by
- * tools/test-sync.mjs. Each field is judged by itself against the copy both started from, so a
+ * tools/test-carry.mjs. Each field is judged by itself against the copy both started from, so a
  * new title here and a tick there both survive.
  */
 import { same, type Row } from './track';

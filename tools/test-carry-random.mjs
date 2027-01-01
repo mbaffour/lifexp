@@ -1,9 +1,9 @@
-// Three devices doing random things with a bad connection, then checked for agreement.
-// Run: node tools/test-sync-random.mjs [seconds] [seed]
+// Three devices doing random things and passing files around, some lost, some late, then checked for agreement.
+// Run: node tools/test-carry-random.mjs [seconds] [seed]
 import assert from 'node:assert/strict';
-import { URL_, clean, contents, device, net } from './sync-kit.mjs';
-const [seconds, first] = [Number(process.argv[2] ?? 40), Number(process.argv[3] ?? 1)];
-const devices = [await device('a'), await device('b'), await device('c')], [A] = devices;
+import { clean, contents, device, net } from './device-kit.mjs';
+const [seconds, first] = [Number(process.argv[2] ?? 25), Number(process.argv[3] ?? 1)];
+const devices = [await device('ra'), await device('rb'), await device('rc')], [A] = devices;
 let state = 1;
 const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 2 ** 32; };
 const pick = (list) => list[Math.floor(random() * list.length)], day = (dev, back) => { const date = new Date(Date.now() - back * 86400000); return date.toISOString().slice(0, 10); };
@@ -15,6 +15,9 @@ Date.now = () => realNow() + ahead;
 const written = new Set(), log = [];
 const some = async (dev, table) => pick(await dev.db.table(table).toArray());
 const iso = () => new Date().toISOString();
+const drawer = [];
+const make = async (dev) => { const { file, sent } = await dev.carry.pack(); await sent(); return file.text(); };
+const pass = async (from, to) => { const text = await make(from); ahead = AHEAD[to.name.slice(-1)]; await to.carry.takeIn(text); };
 const ACTS = {
   habit: async (dev) => { const row = await some(dev, 'habits'); if (row) await dev.act.logHabit(row, { count: random() < .4 ? 1 : undefined, skipped: random() < .1, date: random() < .3 ? day(dev, 1) : undefined }); },
   clear: async (dev) => { const row = await some(dev, 'habits'); if (row) await dev.act.clearHabitDay(row); },
@@ -32,33 +35,27 @@ const ACTS = {
   award: async (dev) => { const row = await some(dev, 'achievements'); await dev.app.unlockAchievements([row.id]); },
   reward: async (dev) => { const row = await some(dev, 'rewards'); if (row && random() < .8) await dev.act.takeReward(row); else await dev.act.saveReward({ name: `R${state % 9}`, cost: 3, icon: 'Gift' }); },
   setting: (dev) => dev.db.settings.update('settings', { weekStartsOn: pick(['sunday', 'monday']), theme: pick(['dark', 'light']) }),
-  sync: (dev) => dev.eng.syncNow(), sync2: (dev) => dev.eng.syncNow(),
+  pass: (dev) => pass(dev, pick(devices.filter((other) => other !== dev))), pass2: (dev) => pass(dev, pick(devices.filter((other) => other !== dev))),
+  lost: (dev) => make(dev), keep: async (dev) => { drawer.push({ from: dev, text: await make(dev) }); },
+  late: async (dev) => { const old = pick(drawer.filter((item) => item.from !== dev)); if (old) await dev.carry.takeIn(old.text); },
 };
 const until = realNow() + seconds * 1000;
 let runs = 0, acts = 0, seed = first;
 for (; realNow() < until; seed += 1) {
-  state = seed * 7919; log.length = 0; written.clear(); net.fault = null; net.during = null; ahead = 0;
-  // Sync goes off first, or wiping the records would be noted and switch it on again.
-  for (const dev of devices) { await dev.eng.syncNow(); await dev.db.syncState.clear(); await dev.db.transaction('rw', dev.db.tables, () => Promise.all(dev.db.tables.map((table) => table.clear()))); const categories = makeCategories(); await dev.app.initializeLifeXP('fresh', categories, { habits: HABIT_IDEAS.slice(0, 4).map((idea) => makeHabit(idea, categories)), metrics: ['Weight'] }); }
+  state = seed * 7919; log.length = 0; written.clear(); drawer.length = 0; ahead = 0;
+  for (const dev of devices) { await dev.db.transaction('rw', dev.db.tables, () => Promise.all(dev.db.tables.map((table) => table.clear()))); const categories = makeCategories(); await dev.app.initializeLifeXP('fresh', categories, { habits: HABIT_IDEAS.slice(0, 4).map((idea) => makeHabit(idea, categories)), metrics: ['Weight'] }); }
   const steps = 25 + Math.floor(random() * 50), late = random() < .5;
-  const code = await A.eng.turnOn(URL_);
-  const join = async (dev) => { await A.eng.syncNow(); await dev.eng.join(URL_, code); };
-  if (!late) for (const dev of devices.slice(1)) await join(dev);
   try {
+    if (!late) for (const dev of devices.slice(1)) await pass(A, dev);
     for (let i = 0; i < steps; i += 1) {
-      const bad = random() < .25; net.fault = bad ? () => { const x = random(); return x < .3 ? 'before' : x < .5 ? 'after' : null; } : null;
-      const dev = pick(devices), name = pick(Object.keys(ACTS)); log.push(`${dev.name}.${name}`); acts += 1; ahead = AHEAD[dev.name] ?? 0;
-      // Sometimes the person goes on while the records are being sent.
-      let busy = false;
-      net.during = random() < .4 ? async (options) => { if (options.method !== 'POST' || busy) return; busy = true; const next = pick(['edit', 'time', 'note', 'todo']); log.push(`(${dev.name}.${next})`); await ACTS[next](dev); } : null;
-      if (random() < .2) await Promise.all([ACTS[name](dev), pick(devices).eng.syncNow()]); else await ACTS[name](dev);
+      const dev = pick(devices), name = pick(Object.keys(ACTS).filter((act) => !late || !['pass', 'pass2', 'lost', 'keep', 'late'].includes(act))); log.push(`${dev.name}.${name}`); acts += 1; ahead = AHEAD[dev.name.slice(-1)];
+      await ACTS[name](dev);
     }
-    net.fault = null; net.during = null;
-    if (late) for (const dev of devices.slice(1)) await join(dev);
-    for (let i = 0; i < 3; i += 1) for (const dev of devices) await dev.eng.syncNow();
+    if (late) for (const dev of devices.slice(1)) await pass(A, dev);
+    for (let i = 0; i < 3; i += 1) for (const [from, to] of [[1, 0], [2, 0], [0, 1], [0, 2]]) await pass(devices[from], devices[to]);
     const all = await Promise.all(devices.map(contents));
     for (const other of all.slice(1)) assert.deepEqual(clean(other), clean(all[0]));
-    for (const dev of devices) { const now = await dev.eng.stateNow(); assert.equal(now.problem, undefined); assert.equal(await dev.db.outbox.count(), 0); }
+    assert.equal(net.calls, 0);
     const [end] = all, words = Object.values(end.dayNotes).map((row) => row.text).join(' ');
     for (const word of written) assert.ok(words.includes(word), `lost a note: ${word}`);
     for (const row of Object.values(end.metricLogs)) { const unit = end.metricDefinitions[row.metricId]?.unit; assert.ok(Math.abs(Number(row.value) - (unit === 'kg' ? 80 : 176.37)) < .1, `${row.value} ${unit}`); }

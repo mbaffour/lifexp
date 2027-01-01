@@ -59,17 +59,16 @@ Checked by `node tools/test-importer.mjs`.
 - Daylio activities are things that happened, so they become metrics that count, never daily habits that then look missed.
 - A thing they already have under nearly the same name is offered, never merged unasked. The same file twice adds nothing.
 
-## Sync (`src/sync`)
+## Several devices (`src/sync`)
 
-Checked by `node tools/test-sync.mjs` and `node tools/test-sync-random.mjs`, which run several devices against the real server code.
+Checked by `node tools/test-carry.mjs`, which runs three devices in one process.
 
-- Never needed: the app works fully without it, and offline with it.
-- Nothing readable leaves the device. Anything new that is sent goes through `lock`.
-- Every write to a shared table is noted by `track.ts` in the same transaction, so writing code does not think about sync. A new table goes into `SHARED`; a new setting that belongs to the person goes into `SETTINGS`.
-- Read and check inside one transaction. Records can change under you at any moment.
+- No server, ever. One device makes a file, the person passes it on, the other joins it (`carry.ts`).
+- A new shared table goes into `SHARED`; a new setting that belongs to the person goes into `SETTINGS` (`track.ts`).
+- Joining happens inside one transaction, so a file is taken in whole or not at all, and Undo puts everything back.
 - Two devices, one record: joined field by field (`merge.ts`). Words are never thrown away.
-- Totals are added up from the records after every arrival (`tidy.ts`), never sent. XP that is paid once must be in `ONCE`.
-- Say plainly who can read what, and that the code is a password.
+- Totals are added up from the records afterwards (`tidy.ts`), never copied. XP that is paid once must be in `ONCE`.
+- Say plainly that the file is not locked.
 
 ## Motion
 

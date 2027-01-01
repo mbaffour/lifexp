@@ -6,8 +6,6 @@ import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeMetricDefinitions, makeStartCategories } from '../data/seed';
 import { Icon } from '../components/Icon';
 import { BringIn } from '../components/Devices';
-import { JoinForm } from '../components/JoinForm';
-import { broughtCode } from '../sync/server';
 import { useToast } from '../components/Toast';
 import { keepStorage } from '../utils/backup';
 import { scheduleLabel } from '../utils/habits';
@@ -20,7 +18,7 @@ const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', '
 
 export function Setup() {
   const toast = useToast();
-  const [step, setStep] = useState<'hello' | 'pick' | 'join'>(() => (broughtCode() ? 'join' : 'hello'));
+  const [step, setStep] = useState<'hello' | 'pick' | 'join'>('hello');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [seeds] = useState(() => { const categories = makeStartCategories(); return { categories, habits: [...HABIT_IDEAS, ...QUIT_IDEAS].map((idea) => makeHabit(idea, categories)), metrics: makeMetricDefinitions(categories).filter((metric) => EVERYDAY.includes(metric.name)).sort((a, b) => EVERYDAY.indexOf(a.name) - EVERYDAY.indexOf(b.name)) }; });
@@ -66,9 +64,9 @@ export function Setup() {
     return (
       <main className="setup-screen">
         <section className="setup-card">
-          <h1>{broughtCode() ? 'Connect to your other device' : 'Bring your records here'}</h1>
-          <p>{broughtCode() ? 'The code came with the link. Press Connect and you are done.' : 'On your other device, open LifeXP, go to Settings and press Send to a device. Get that file here, then pick it.'}</p>
-          {broughtCode() ? <JoinForm own={false} onCancel={() => setStep('hello')} /> : <div className="row-actions start"><BringIn primary /><button type="button" className="btn ghost" onClick={() => setStep('hello')}>Back</button></div>}
+          <h1>Bring your records here</h1>
+          <p>On your other device, open LifeXP, go to Settings and press Send to a device. Get that file here, then pick it.</p>
+          <div className="row-actions start"><BringIn primary /><button type="button" className="btn ghost" onClick={() => setStep('hello')}>Back</button></div>
         </section>
       </main>
     );
