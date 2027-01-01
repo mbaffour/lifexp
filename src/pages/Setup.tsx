@@ -5,6 +5,7 @@ import { initializeLifeXP } from '../db/lifexpDb';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeMetricDefinitions, makeStartCategories } from '../data/seed';
 import { Icon } from '../components/Icon';
+import { BringIn } from '../components/Devices';
 import { JoinForm } from '../components/JoinForm';
 import { broughtCode } from '../sync/server';
 import { useToast } from '../components/Toast';
@@ -65,9 +66,9 @@ export function Setup() {
     return (
       <main className="setup-screen">
         <section className="setup-card">
-          <h1>Connect to your other device</h1>
-          <p>{broughtCode() ? 'The code came with the link. Press Connect and you are done.' : 'There, open Settings, then Sync between devices, then Add a device. It shows a code.'}</p>
-          <JoinForm own={false} onCancel={() => setStep('hello')} />
+          <h1>{broughtCode() ? 'Connect to your other device' : 'Bring your records here'}</h1>
+          <p>{broughtCode() ? 'The code came with the link. Press Connect and you are done.' : 'On your other device, open LifeXP, go to Settings and press Send to a device. Get that file here, then pick it.'}</p>
+          {broughtCode() ? <JoinForm own={false} onCancel={() => setStep('hello')} /> : <div className="row-actions start"><BringIn primary /><button type="button" className="btn ghost" onClick={() => setStep('hello')}>Back</button></div>}
         </section>
       </main>
     );

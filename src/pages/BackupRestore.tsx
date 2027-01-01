@@ -110,7 +110,7 @@ export function BackupRestore() {
         <label className="file-drop">
           <Upload size={24} />
           <span>Choose a LifeXP backup</span>
-          <input type="file" accept="application/json,.json" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <input type="file" accept="application/json,.json,.txt,text/plain" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
         {preview && payload ? (
           <div className="import-preview">

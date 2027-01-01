@@ -20,7 +20,7 @@ export class SyncError extends Error {
   constructor(problem: Problem) { super(problem); this.problem = problem; }
 }
 
-const TABLES = [...SHARED.map((name) => db.table(name)), db.userStats, db.routineLogs, db.syncState, db.outbox] as Table[];
+const TABLES = [...SHARED.map((name) => db.table(name)), db.userStats, db.routineLogs, db.syncState, db.outbox, db.carried] as Table[];
 const all = () => [...new Set(TABLES)];
 export const stateNow = async () => (await db.syncState.get('sync')) as SyncState | undefined;
 
@@ -66,7 +66,7 @@ async function read(state: Pick<SyncState, 'server' | 'cursor'>, keys: Keys) {
 const KG = 0.45359237, isWeight = (unit?: string) => /^(lbs?|kgs?)$/i.test(unit ?? ''), isKg = (unit: string) => /^k/i.test(unit);
 const convert = (value: unknown, from: string, to: string) => (Number.isFinite(Number(value)) && value !== '' && isKg(from) !== isKg(to) ? Math.round((isKg(to) ? Number(value) * KG : Number(value) / KG) * 100) / 100 : value);
 /** A weight as it arrived, in the unit this device keeps that metric in. */
-const inUnit = (row: Row, from: string | undefined, to: string | undefined): Row => (from && to && isWeight(from) && isWeight(to) && isKg(from) !== isKg(to) ? { ...row, value: convert(row.value, from, to) } : row);
+export const inUnit = (row: Row, from: string | undefined, to: string | undefined): Row => (from && to && isWeight(from) && isWeight(to) && isKg(from) !== isKg(to) ? { ...row, value: convert(row.value, from, to) } : row);
 const unitsNow = async () => new Map((await db.metricDefinitions.toArray()).map((metric) => [metric.id, metric.unit]));
 
 /** Someone changed pounds to kilos on another device: the weights here follow, sent or not. */
@@ -190,7 +190,7 @@ async function send(state: SyncState, keys: Keys) {
   return long;
 }
 
-const deviceName = () => {
+export const deviceName = () => {
   const agent = navigator.userAgent, browser = /Edg\//.test(agent) ? 'Edge' : /Firefox|FxiOS/.test(agent) ? 'Firefox' : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : 'Browser';
   const kind = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /CrOS/.test(agent) ? 'Chromebook' : /Linux/.test(agent) ? 'Linux' : 'Device';
   return `${kind}, ${browser}`;

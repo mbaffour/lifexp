@@ -54,7 +54,7 @@ export async function device(name) {
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error', cacheDir: `node_modules/.tmp/sync-${name}` });
   const load = (path) => server.ssrLoadModule(path), app = await load('/src/db/lifexpDb.ts');
   await app.db.open();
-  return { name, server, app, db: app.db, act: await load('/src/utils/actions.ts'), eng: await load('/src/sync/engine.ts'), track: await load('/src/sync/track.ts'), code: await load('/src/sync/code.ts'), tidy: await load('/src/sync/tidy.ts'), close: () => server.close() };
+  return { name, server, app, db: app.db, act: await load('/src/utils/actions.ts'), eng: await load('/src/sync/engine.ts'), track: await load('/src/sync/track.ts'), code: await load('/src/sync/code.ts'), carry: await load('/src/sync/carry.ts'), tidy: await load('/src/sync/tidy.ts'), close: () => server.close() };
 }
 /** Everything the devices should agree on. */
 export async function contents(dev) {
