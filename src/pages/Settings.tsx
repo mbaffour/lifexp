@@ -2,9 +2,6 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Download, Plus } from 'lucide-react';
 import { Devices } from '../components/Devices';
-import { SyncCard } from '../components/SyncCard';
-import { useSyncState } from '../sync/run';
-import { broughtCode } from '../sync/server';
 import { CategorySheet } from '../components/CategorySheet';
 import { useToast } from '../components/Toast';
 import { changeWeightUnit } from '../utils/actions';
@@ -32,7 +29,7 @@ const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48
 export function Settings() {
   const data = useLifeData();
   const toast = useToast(), offer = useInstallOffer(), [editing, setEditing] = useState<Category | 'new' | null>(null), [badge, setBadged] = useState(badgeOn);
-  const syncing = Boolean(useSyncState()), { hash } = useLocation(), loaded = Boolean(data?.profile);
+  const { hash } = useLocation(), loaded = Boolean(data?.profile);
   useEffect(() => { if (loaded && hash === '#sync') document.getElementById('sync')?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
   if (!data?.settings || !data.profile) return null;
 
@@ -104,7 +101,7 @@ export function Settings() {
         </div>
       </section>
 
-      {syncing || broughtCode() ? <SyncCard key={hash} demo={Boolean(data.settings.demo)} own={!data.settings.demo && [data.habitCompletions, data.metricLogs, data.timeEntries, data.todoItems, data.timetableBlocks, data.dayNotes, data.reports, data.rewards].some((rows) => rows.length)} /> : <Devices demo={Boolean(data.settings.demo)} />}
+      <Devices demo={Boolean(data.settings.demo)} />
 
       <section className="card">
         <header className="card-head"><h2>Units and time</h2></header>

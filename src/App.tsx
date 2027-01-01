@@ -6,7 +6,6 @@ import { ToastProvider, useToast } from './components/Toast';
 import { ensureBootstrap } from './db/lifexpDb';
 import { useLifeData } from './hooks/useLifeData';
 import { Landing } from './pages/Landing';
-import { bring } from './sync/server';
 import { fetchQuietly } from './utils/freshPages';
 import { applyLook } from './utils/look';
 import { turnOf, turnPage } from './utils/motion';
@@ -155,11 +154,6 @@ function RequireSetup({ children }: { children: ReactNode }) {
   }, []);
 
   const { search } = useLocation(), navigate = useNavigate(), toast = useToast(), settings = data?.settings;
-  // A link from another device brings a sync code. Take it out of the address before anything else.
-  const joining = search.includes('join='), ready = settings ? Boolean(settings.setupComplete) : undefined;
-  useEffect(() => {
-    if (joining && ready !== undefined && bring(search)) navigate(ready ? '/app/settings#sync' : '/app', { replace: true });
-  }, [joining, ready, search, navigate]);
   // "Try it with sample data" on the front page, pressed by someone who has records of their own.
   const keep = search.includes('sample') && settings?.setupComplete && !settings.demo;
   useEffect(() => {
@@ -170,7 +164,7 @@ function RequireSetup({ children }: { children: ReactNode }) {
 
   // Until the records have been read nobody knows whether this person is new. Setup must wait for that:
   // it replaces everything, so showing it a moment too early once cost people their records.
-  if (joining || !data?.settings) return <main className="setup-screen"><div className="loader" role="status">Loading LifeXP...</div></main>;
+  if (!data?.settings) return <main className="setup-screen"><div className="loader" role="status">Loading LifeXP...</div></main>;
   if (!data.settings.setupComplete) return <Setup />;
   return children;
 }

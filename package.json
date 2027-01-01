@@ -1,7 +1,7 @@
 {
   "name": "lifexp",
   "private": true,
-  "version": "1.21.0",
+  "version": "1.21.1",
   "homepage": "https://mbaffour.github.io/lifexp/",
   "type": "module",
   "scripts": {
@@ -18,7 +18,6 @@
     "dexie": "^4.4.2",
     "dexie-react-hooks": "^4.4.0",
     "lucide-react": "^1.14.0",
-    "qrcode-generator": "^2.0.4",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "react-router-dom": "^7.14.2",

@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.21.1:** the old sync through a server is gone from the app and the project. Devices pass a file.
 - **1.21:** Keep your phone and computer the same with one file you send yourself. No server and no account. What you added, changed or deleted on either is joined.
 - **1.20:** Reviews, past days and the calendar remember your challenges and dares.
 - **1.19:** Challenges: 85 to take on, from three-day ones to a month, with ones your logs tick by themselves, six bingo cards and a new dare each day. Miss a day and nothing is lost.
@@ -19,8 +20,8 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 - **1.11:** Habits in your own order and groups, one line for what you forgot yesterday, a Good day button for habits to break, tags on entries, links from one day to the next, metrics in your own order, and Undo in more places.
 - **1.10:** opens twice as fast, pages move without a flash, sheets pull down, rows glide. Typed days and times are understood ("next friday", "sep 15 3pm"), night shifts, repeating blocks and a week view. A health report with your own words and a one-page summary, charts drawn by real dates, a question when a weight looks like a typing slip, money in your currency, and mood in words.
 - **1.9:** pictures to share: any habit, metric, streak, award, level or your year, as a story, square or wide picture, or as a see-through sticker for your own photo. Private things are only on a picture you open for exactly that.
-- **1.8.1:** every page works at double text size, clearer disabled arrows, settings in a better order, and sync copes with devices whose clocks differ.
-- **1.8:** sync between your devices, locked with a code only they have. No account, and it works offline.
+- **1.8.1:** every page works at double text size, clearer disabled arrows, settings in a better order.
+- **1.8:** sync between your devices (replaced in 1.21 by a file you send yourself).
 - **1.7.2:** opening the sample from the front page can no longer replace your own records.
 - **1.7.1:** quick double taps save once, today's quests stay put, date fields cope with a year being typed, merging an older backup keeps the newer entries, and better names for screen readers.
 - **1.7:** one box to log, plan, time or find anything (Ctrl K), Undo on every log, a theme that follows your device, your own categories, a much smaller first download, and a new front page.
@@ -83,8 +84,6 @@ The front page uses the same pictures. To make them again, run `npm run build`, 
 LifeXP has no accounts. All data is stored in the browser with IndexedDB, and stays on your device unless you save or send it yourself.
 
 To use more than one device, Settings makes one file that you pass to the other device, which joins it with what is there (`src/sync/carry.ts`). Nothing is in between, so no server is needed. The file is not encrypted.
-
-An automatic sync through a server is in the code too, but the app does not ask for it. With it, the first device makes a random code, and every record is encrypted with it (AES-256-GCM) before it leaves the device. The server stores scrambled records with scrambled names. It can see how many there are, how big they are and when they changed, but not what they say. The server is a small Cloudflare Worker that you can run yourself for free: see [sync-server](sync-server/README.md).
 
 Important: browser storage can be cleared by the browser or device maintenance tools. Use the Backup page regularly.
 

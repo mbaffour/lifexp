@@ -9,8 +9,6 @@ import { db, exportAllData, forgetLocalState, importBackup, makeSyncSettings, va
 import { makeStats } from '../data/seed';
 import type { BackupPayload, Settings } from '../types';
 import { dateKey } from '../utils/dates';
-import { newCode } from './code';
-import { deviceName, hasOwnData, inUnit } from './engine';
 import { mergeRow } from './merge';
 import { addUp, baseNow, settle } from './tidy';
 import { SHARED, applySettings, keyOf, markArrival, same, shared, type Carried, type CarryMe, type CarrySnap, type Row, type Rows, type SharedTable } from './track';
@@ -24,7 +22,29 @@ export class CarryError extends Error {
   constructor(problem: CarryError['problem']) { super(problem); this.problem = problem; }
 }
 
-const tables = () => [...new Set([...SHARED.map((name) => db.table(name)), db.userStats, db.routineLogs, db.syncState, db.outbox, db.carried])] as Table[];
+/** A name nobody else has: device, file or family. */
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => (byte & 31).toString(32)).join('').toUpperCase();
+const deviceName = () => {
+  const agent = navigator.userAgent, browser = /Edg\//.test(agent) ? 'Edge' : /Firefox|FxiOS/.test(agent) ? 'Firefox' : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : 'Browser';
+  const kind = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /CrOS/.test(agent) ? 'Chromebook' : /Linux/.test(agent) ? 'Linux' : 'Device';
+  return `${kind}, ${browser}`;
+};
+
+const LOGGED = ['habitCompletions', 'metricLogs', 'timeEntries', 'todoItems', 'timetableBlocks', 'dayNotes', 'reports', 'rewards'] as const;
+/** Has this person logged anything here worth keeping? The sample does not count. */
+async function hasOwnData() {
+  const settings = await db.settings.get('settings');
+  if (!settings?.setupComplete || settings.demo) return false;
+  if (await db.quests.where('type').anyOf('challenge', 'dare').count()) return true;
+  return (await Promise.all(LOGGED.map((name) => db.table(name).count()))).some(Boolean);
+}
+
+const KG = 0.45359237, isWeight = (unit?: string) => /^(lbs?|kgs?)$/i.test(unit ?? ''), isKg = (unit: string) => /^k/i.test(unit);
+const convert = (value: unknown, from: string, to: string) => (Number.isFinite(Number(value)) && value !== '' && isKg(from) !== isKg(to) ? Math.round((isKg(to) ? Number(value) * KG : Number(value) / KG) * 100) / 100 : value);
+/** A weight as it arrived, in the unit this device keeps that metric in. */
+const inUnit = (row: Row, from: string | undefined, to: string | undefined): Row => (from && to && isWeight(from) && isWeight(to) && isKg(from) !== isKg(to) ? { ...row, value: convert(row.value, from, to) } : row);
+
+const tables = () => [...new Set([...SHARED.map((name) => db.table(name)), db.userStats, db.routineLogs, db.carried])] as Table[];
 const me = async () => (await db.carried.get('me')) as CarryMe | undefined;
 const snaps = async () => ((await db.carried.toArray()) as Carried[]).filter((row): row is CarrySnap => row.id !== 'me').sort((a, b) => b.at - a.at);
 const keyName = (table: string) => db.table(table).schema.primKey.keyPath as string;
@@ -60,13 +80,13 @@ export async function pack() {
   if ((await db.settings.get('settings'))?.demo) throw new CarryError('sample');
   const { data, own } = await db.transaction('rw', tables(), async () => {
     let own = await me();
-    if (!own) { own = { id: 'me', device: newCode().slice(0, 10), family: newCode().slice(0, 10), name: deviceName(), knows: [] }; await db.carried.put(own); }
+    if (!own) { own = { id: 'me', device: newId(), family: newId(), name: deviceName(), knows: [] }; await db.carried.put(own); }
     await ground(own.family);
     own = { ...own, gone: await missing(own.gone) };
     await db.carried.put(own);
     return { own, data: await exportAllData() };
   });
-  const id = newCode().slice(0, 12), carry: Label = { v: KIND, family: own.family, device: own.device, name: own.name, id, knows: [id, ...own.knows], gone: own.gone };
+  const id = newId(), carry: Label = { v: KIND, family: own.family, device: own.device, name: own.name, id, knows: [id, ...own.knows], gone: own.gone };
   const text = JSON.stringify({ ...data, carry });
   // A plain text file: browsers refuse to hand a .json over to other apps.
   const file = new File([text], `lifexp-${dateKey(data.exportedAt)}.txt`, { type: 'text/plain' });
@@ -159,7 +179,7 @@ export async function takeIn(text: string): Promise<Taken> {
       // An ordinary backup says nothing about what was deleted.
       if (keep) await importBackup(file, 'merge'); else { await importBackup(file, 'replace'); await ground(''); }
     } else {
-      const own = await me(), id = own?.device ?? newCode().slice(0, 10), name = own?.name ?? deviceName();
+      const own = await me(), id = own?.device ?? newId(), name = own?.name ?? deviceName();
       const mine: CarryMe = { ...own, id: 'me', device: id, name, family: carry.family, knows: own?.knows ?? [], tookAt: new Date().toISOString(), tookFrom: String(carry.name ?? '').slice(0, 40) };
       if (own?.family === carry.family && keep) {
         const known = new Set(carry.knows), base = (await snaps()).find((row) => known.has(row.file));

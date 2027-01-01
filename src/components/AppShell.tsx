@@ -7,7 +7,6 @@ import {
   BarChart3,
   Brain,
   CalendarDays,
-  CircleAlert,
   DatabaseBackup,
   Flag, Flame,
   House,
@@ -37,8 +36,6 @@ import { useToast } from './Toast';
 import { RankCrest } from './RankCrest';
 import { TimerBar } from './TimerBar';
 import { Celebrations } from './Celebrations';
-import { useSync } from '../sync/run';
-import type { SyncState } from '../sync/track';
 
 type NavItem = { to: string; label: string; icon: typeof House; end?: boolean };
 
@@ -90,7 +87,6 @@ function greeting(hour: number) {
 export function AppShell() {
   const data = useLifeData();
   const progress = useProgress(data);
-  const sync = useSync();
   const toast = useToast();
   const navigate = useNavigate();
   const { ref: menu, open: openMenu, close: closeMenu, sheet, grip } = useSheet({ auto: false });
@@ -166,7 +162,7 @@ export function AppShell() {
             </span>
           </NavLink>
         ) : null}
-        <PrivacyChip state={sync} />
+        <PrivacyChip />
       </aside>
 
       <div className="app-main">
@@ -235,7 +231,7 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
-          <PrivacyChip state={sync} onOpen={closeMenu} />
+          <PrivacyChip />
         </div>
       </dialog>
 
@@ -246,8 +242,6 @@ export function AppShell() {
 }
 
 /** Where the records are, in a few words. */
-function PrivacyChip({ state, onOpen }: { state?: SyncState; onOpen?: () => void }) {
-  if (!state) return <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>;
-  const stuck = state.problem && state.problem !== 'offline';
-  return <NavLink to="/app/settings#sync" className={`privacy-chip ${stuck ? 'warn' : ''}`} onClick={onOpen}>{stuck ? <CircleAlert size={14} /> : <ShieldCheck size={14} />} {stuck ? 'Sync needs a look' : state.problem ? 'Offline, will sync later' : 'Synced and locked'}</NavLink>;
+function PrivacyChip() {
+  return <p className="privacy-chip"><ShieldCheck size={14} /> Stored only on this device</p>;
 }

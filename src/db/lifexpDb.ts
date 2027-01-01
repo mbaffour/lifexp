@@ -40,10 +40,9 @@ import { nameKey } from '../utils/insights';
 import { earnedOn } from '../utils/progression';
 import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
-import { addUp, baseNow } from '../sync/tidy';
-import { tracking, type Carried, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
+import type { Carried } from '../sync/track';
 
-export const APP_VERSION = '1.21.0';
+export const APP_VERSION = '1.21.1';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -66,9 +65,7 @@ export class LifeXPDatabase extends Dexie {
   reports!: Table<ReportRecord, string>;
   dayNotes!: Table<DayNote, string>;
   rewards!: Table<Reward, string>;
-  /** Sync: this device's side of it, the other devices, and the changes still to be sent. */
-  syncState!: Table<SyncState | SyncDevice, string>;
-  outbox!: Table<Waiting, string>;
+  /** Who this device is to the others, and copies of the last files passed between them. */
   carried!: Table<Carried, string>;
 
   constructor() {
@@ -114,7 +111,8 @@ export class LifeXPDatabase extends Dexie {
     this.version(4).stores({ rewards: 'id' });
     this.version(5).stores({ syncState: 'id', outbox: 'key' });
     this.version(6).stores({ carried: 'id' });
-    this.use(tracking);
+    // Sync through a server is gone. Devices pass a file instead (sync/carry.ts).
+    this.version(7).stores({ syncState: null, outbox: null });
   }
 }
 
@@ -562,7 +560,7 @@ export function validateBackupPayload(payload: unknown): BackupPayload {
  * A backup from another device has its own ids, so merging it as it is would leave two of
  * everything. Records with the same name become the ones already here.
  */
-/** Settings for a device that joins a sync before it was ever set up. */
+/** Settings for a device that takes in a file from another before it was ever set up. */
 export const makeSyncSettings = () => makeSettings(true);
 
 async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
@@ -630,7 +628,6 @@ async function matchByName(payload: BackupPayload): Promise<BackupPayload> {
 
 export async function importBackup(payload: BackupPayload, mode: 'merge' | 'replace') {
   validateBackupPayload(payload);
-  const family = (await db.settings.get('settings'))?.syncBase?.family;
 
   const tables = [
     db.habits,
@@ -689,15 +686,9 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
       await db.userStats.put({ ...stats, coins: Math.max(0, stats.coins + Math.max(0, Math.floor((totalXP - stats.totalXP) / 10)) - Math.max(0, (await spent()) - spentBefore)), totalXP, currentLevel: level, currentRank, updatedAt: now() });
     }
   });
-  // With sync on, the totals are added up from the records, so what came before them goes along.
-  if (await db.syncState.get('sync')) {
-    if (mode === 'replace') await db.settings.update('settings', { demo: false, syncBase: { ...(await baseNow()), family } });
-    else await addUp();
-  } else if (mode === 'replace') {
-    // Gone back to an older copy: what is missing from it was not deleted, so the files passed
-    // between devices (sync/carry.ts) start from nothing in common again.
-    await db.settings.update('settings', { syncBase: undefined });
-  }
+  // Gone back to an older copy: what is missing from it was not deleted, so the files passed
+  // between devices (sync/carry.ts) start from nothing in common again.
+  if (mode === 'replace') await db.settings.update('settings', { syncBase: undefined });
   // Only once the new records are in: a failed restore changes nothing.
   if (mode === 'replace') forgetLocalState();
 }

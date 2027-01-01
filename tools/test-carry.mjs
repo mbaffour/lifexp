@@ -1,6 +1,6 @@
 // Checks keeping devices the same with a file, and no server at all. Run: node tools/test-carry.mjs
 import assert from 'node:assert/strict';
-import { clean, contents, device, net } from './sync-kit.mjs';
+import { clean, contents, device, net } from './device-kit.mjs';
 const [A, B, C] = [await device('ca'), await device('cb'), await device('cc')];
 let n = 0, failed = 0;
 const test = async (name, fn) => { try { await fn(); n += 1; console.log('ok', name); } catch (error) { failed += 1; console.log('FAILED', name, '\n', String(error?.stack ?? error).slice(0, 1100)); } };
@@ -107,6 +107,32 @@ await test('files that should not be taken are refused, and change nothing', asy
 await test('an ordinary backup works too', async () => {
   await fresh(A, 'Ama'); await log(A, 170); const plain = JSON.stringify(await A.app.exportAllData()); await empty(B); await B.carry.takeIn(plain); assert.equal(await B.db.metricLogs.count(), 1);
   await log(B, 171); await B.carry.takeIn(plain); assert.equal(await B.db.metricLogs.count(), 2); await both(); await agree(A, B);
+});
+await test('tags and the order of metrics travel, and tags added apart are both kept', async () => {
+  await fresh(A, 'Ama'); await empty(B); await A.act.logMetric(await weight(A), { value: 180, own: ['dairy'] }); await pass(A, B);
+  const [row] = await A.db.metricLogs.toArray(); await A.act.editMetricLog(row, { value: 180, own: ['dairy', 'at work'] }); await B.act.editMetricLog(row, { value: 180, own: ['dairy', 'late'] });
+  const ids = (await A.db.metricDefinitions.toArray()).map((item) => item.id).reverse(); await A.act.orderMetrics(ids); await both();
+  const all = await agree(A, B); assert.deepEqual(all.metricLogs[row.id].tags.slice(1).sort(), ['tag:at work', 'tag:dairy', 'tag:late']); assert.deepEqual(ids.map((id) => all.metricDefinitions[id].order), ids.map((_, i) => i));
+});
+await test('a metric deleted with its entries goes everywhere, and can be taken back', async () => {
+  const metric = await weight(A), count = await A.db.metricLogs.count(), { undo } = await A.act.deleteMetric(metric); await pass(A, B); assert.equal(await B.db.metricLogs.count(), 0); assert.equal(await B.db.metricDefinitions.get(metric.id), undefined);
+  await wait(); await undo(); await both(); const all = await agree(A, B); assert.equal(Object.keys(all.metricLogs).length, count); assert.ok(all.metricDefinitions[metric.id]);
+});
+await test('an entry deleted and taken back is the very same one, once, with its XP', async () => {
+  const before = clean(await agree(A, B)), [row] = await A.db.metricLogs.toArray(), back = await A.act.deleteMetricLog(row); await pass(A, B); assert.equal(await B.db.metricLogs.get(row.id), undefined);
+  await wait(); await back(); await both(); const after = clean(await agree(A, B)); assert.deepEqual([after.metricLogs, after.xpTransactions, after.totals], [before.metricLogs, before.xpTransactions, before.totals]);
+});
+await test('Undo on one device takes it back on the other', async () => {
+  await A.act.logHabit((await habits(A))[0]); await both(); assert.equal((await B.app.undoLastAction()).undone, true); await both(); assert.equal(Object.keys((await agree(A, B)).habitCompletions).length, 0);
+});
+await test('a reward taken on both devices is taken twice and paid twice', async () => {
+  await fresh(A); await empty(B); await A.db.userStats.update('stats', { totalXP: 2000, coins: 200 }); await A.act.saveReward({ name: 'Cinema', cost: 50, icon: 'Gift' }); await pass(A, B);
+  for (const dev of [A, B]) { assert.ok(await dev.act.takeReward((await dev.db.rewards.toArray())[0])); await wait(); }
+  await both(); const all = await agree(A, B); assert.equal(Object.values(all.rewards)[0].taken.length, 2); assert.equal(all.totals.coins, 100); assert.equal(all.totals.totalXP, 2000);
+});
+await test('a device that got a backup of the other joins without doubling', async () => {
+  await fresh(A); await A.db.userStats.update('stats', { totalXP: 500, coins: 50 }); await A.act.logHabit((await habits(A))[0]); await log(A, 180); const { totalXP, coins } = await A.db.userStats.get('stats');
+  await empty(B); await B.app.importBackup(await A.app.exportAllData(), 'replace'); await log(B, 181); await both(); const all = await agree(A, B); assert.equal(all.totals.totalXP, totalXP); assert.equal(all.totals.coins, coins); assert.equal(Object.keys(all.metricLogs).length, 2);
 });
 await test('the sample is not sent', async () => { await A.db.settings.update('settings', { demo: true }); await assert.rejects(A.carry.pack(), { problem: 'sample' }); });
 await test('no server was called', () => assert.equal(net.calls, 0));
