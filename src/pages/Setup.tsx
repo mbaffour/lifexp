@@ -2,19 +2,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
 import { initializeLifeXP } from '../db/lifexpDb';
-import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
+import { HABIT_IDEAS, METRIC_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeMetricDefinitions, makeStartCategories } from '../data/seed';
 import { Icon } from '../components/Icon';
 import { BringIn } from '../components/Devices';
 import { useToast } from '../components/Toast';
+import { startCounting } from '../utils/actions';
 import { keepStorage } from '../utils/backup';
 import { scheduleLabel } from '../utils/habits';
 import { readNumber, targetLabel } from '../utils/format';
-import { shownName } from '../utils/insights';
+import { isCounter, shownName } from '../utils/insights';
 import { currencySign, settingsFor } from '../utils/region';
 import { UnitPick } from '../components/UnitPick';
 
-const EVERYDAY = ['Weight', 'Poop frequency', 'Sleep hours', 'Mood', 'Energy', 'Stress', 'Water intake', 'Food', 'Bloating', 'Caffeine', 'Screen time', 'Money spent'];
+const EVERYDAY = ['Weight', 'Sleep hours', 'Mood', 'Energy', 'Stress', 'Water intake', 'Food', 'Bloating', 'Caffeine', 'Screen time', 'Money spent'];
+
+/** Everyday things to count with one tap. Kept apart from a habit of the same name by the mark in front. */
+const COUNTS = ['Pees', 'Poops', 'Sex', 'Coffees', 'Headaches', 'Showers', 'Naps', 'Snacks'], counted = (name: string) => `count:${name}`;
 
 export function Setup() {
   const toast = useToast();
@@ -41,6 +45,7 @@ export function Setup() {
     } catch {
       return toast('Your records are already here, so nothing was changed.', 'info');
     }
+    if (mode === 'fresh') for (const name of COUNTS) if (picked.has(counted(name))) await startCounting(name);
     if (mode === 'fresh') void keepStorage();
     toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };
@@ -54,9 +59,9 @@ export function Setup() {
     navigate('/app', { replace: true });
     void start('demo');
   });
-  const chip = (name: string, icon: string, color: string, hint?: string) => (
-    <button type="button" key={name} aria-pressed={picked.has(name)} onClick={() => flip(name)}>
-      {picked.has(name) ? <Check size={16} strokeWidth={3} /> : <Icon name={icon} size={16} style={{ color }} />}<span>{shownName(name)}{hint ? <small>{hint}</small> : null}</span>
+  const chip = (name: string, icon: string, color: string, hint?: string, key = name) => (
+    <button type="button" key={key} aria-pressed={picked.has(key)} onClick={() => flip(key)}>
+      {picked.has(key) ? <Check size={16} strokeWidth={3} /> : <Icon name={icon} size={16} style={{ color }} />}<span>{shownName(name)}{hint ? <small>{hint}</small> : null}</span>
     </button>
   );
 
@@ -88,8 +93,11 @@ export function Setup() {
               <small className={costWrong ? 'form-error' : 'hint'}>{costWrong ? 'Type a number, such as 8.50.' : 'Then you see what you save without it.'}</small>
             </label>
           ) : null}
+          <h2>Things to count</h2>
+          <p>Each gets a button on Today. One tap adds one.</p>
+          <div className="ideas" role="group" aria-label="Things to count">{METRIC_IDEAS.filter(([name]) => COUNTS.includes(name)).map(([name, , icon, color]) => chip(name, icon, color, undefined, counted(name)))}{seeds.metrics.filter(isCounter).map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
           <h2>Things to measure</h2>
-          <div className="ideas" role="group" aria-label="Things to measure">{seeds.metrics.map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
+          <div className="ideas" role="group" aria-label="Things to measure">{seeds.metrics.filter((metric) => !isCounter(metric)).map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
           {picked.has('Weight') ? <div className="setup-ask row"><span>Weight in</span><UnitPick value={unit} onPick={setUnit} /></div> : null}
           {habits.length > 5 ? <p className="note" role="status">{habits.length} habits is a lot to begin with. People who start with a few tend to keep them.</p> : null}
           <div className="setup-actions sticky">

@@ -1689,3 +1689,18 @@ html:has(.arrange .held) { user-select: none; -webkit-user-select: none; cursor:
 .send-steps { margin: 0 0 12px; padding-left: 1.3em; display: grid; gap: 8px; list-style: decimal; }
 .form-error.wide { flex-basis: 100%; }
 .setup-card .row-actions { justify-content: center; }
+
+/* Tap to count: the whole top of a button adds one, its foot opens the history. */
+.tally { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; }
+@media (min-width: 400px) { .tally { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
+.tally-one { display: grid; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.tally-tap { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; padding: 12px 12px 8px; border: 0; background: transparent; color: var(--text); text-align: left; touch-action: manipulation; transition: background-color 0.18s ease, transform 0.12s ease; }
+.tally-tap b { justify-self: end; font-size: 1.7rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-3); }
+.tally-one.is-on .tally-tap b { color: var(--text); }
+.tally-tap b small { font-size: 0.78rem; font-weight: 500; color: var(--text-2); }
+.tally-tap strong { grid-column: 1 / -1; font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .tally-tap:hover { background: var(--surface-2); } }
+.tally-tap:active { background: var(--accent-soft); transform: scale(0.97); transition-duration: 0s; }
+.tally-week { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 10px 0 12px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 0.8rem; }
+.tally-last { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; color: var(--text-2); font-size: 0.86rem; }
+.tally-card .card-head .link-btn { min-height: 32px; text-decoration: none; }

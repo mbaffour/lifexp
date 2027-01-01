@@ -10,6 +10,7 @@ import { XPBar } from '../components/XPBar';
 import { FlameMark } from '../components/FlameMark';
 import { Icon } from '../components/Icon';
 import { LogTile } from '../components/LogTile';
+import { TallyCard } from '../components/Tally';
 import { NextUpRow } from '../components/NextUpRow';
 import { TimeChart } from '../components/LazyCharts';
 import { ProgressRing } from '../components/ProgressRing';
@@ -24,13 +25,13 @@ import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries, firstRecord } from '../utils/analytics';
 import { byGroup, quitInfo, allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
-import { completeTodo, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
+import { completeTodo, countersOf, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
 import { blockTimes, byDayOrder } from '../utils/blocks';
 import { spell, useFocus } from '../utils/timer';
 import { Yesterday } from '../components/Yesterday';
 import { HabitGroup } from '../components/HabitGroup';
 import { dueOf, sortTodos } from '../utils/todos';
-import { subjectsOf } from '../utils/insights';
+import { isCounter, subjectsOf } from '../utils/insights';
 import { plural, unitFor } from '../utils/format';
 import { fill } from '../utils/motion';
 import { playChime } from '../utils/sound';
@@ -67,7 +68,7 @@ export function Dashboard() {
   const xpToday = data.xpTransactions.filter((xp) => dateKey(xp.createdAt) === today).reduce((sum, xp) => sum + xp.amount, 0);
   const minutesToday = data.timeEntries.filter((e) => dateKey(e.startTime) === today).reduce((s, e) => s + e.durationMinutes, 0);
   const series = dailySeries(7, data.xpTransactions, doneDays(data.habits, data.habitCompletions), data.timeEntries, data.metricLogs);
-  const tapMetrics = quickMetrics(data.metricDefinitions, data.metricLogs);
+  const counters = countersOf(data.metricDefinitions), measures = quickMetrics(data.metricDefinitions.filter((metric) => !isCounter(metric)), data.metricLogs), tapMetrics = [...counters, ...measures];
   const subjects = new Map(subjectsOf({ ...data, habits: [], metricDefinitions: tapMetrics }).map((subject) => [subject.id, subject]));
   // What the person really uses comes first, and only somebody who focuses gets that as the main button.
   const recent = addDaysToKey(today, -13), logDays = new Set(data.metricLogs.filter((log) => log.date > addDaysToKey(today, -7)).map((log) => log.date)).size;
@@ -114,14 +115,15 @@ export function Dashboard() {
     );
   };
 
-  const quickLog = tapMetrics.length ? (
+  const tally = <TallyCard data={data} counters={counters} subjects={subjects} />;
+  const quickLog = measures.length ? (
     <section className="card">
       <header className="card-head">
         <h2>Quick log</h2>
         <Link className="link" to="/app/metrics">All metrics <ChevronRight size={15} /></Link>
       </header>
       <div className="tap-grid">
-        {tapMetrics.map((metric) => <LogTile key={metric.id} metric={metric} subject={subjects.get(metric.id)!} />)}
+        {measures.map((metric) => <LogTile key={metric.id} metric={metric} subject={subjects.get(metric.id)!} />)}
       </div>
     </section>
   ) : null;
@@ -163,6 +165,7 @@ export function Dashboard() {
             </div>
           </section>
 
+          {counters.length ? tally : null}
           {measuring ? quickLog : null}
           {building.length || (!breaking.length && !measuring) ? <section className="card">
             <header className="card-head">
@@ -186,6 +189,7 @@ export function Dashboard() {
             </section>
           ) : null}
 
+          {counters.length ? null : tally}
           {logFirst && !measuring ? quickLog : null}
 
           <section className="card">
