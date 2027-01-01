@@ -163,7 +163,7 @@ export function readCarry(text: string): CarryFile {
   return valid;
 }
 
-export interface Taken { from: string; added: number; undo: () => Promise<void> }
+export interface Taken { from: string; added: number; /** False if something was written since: going back would take that along. */ undo: () => Promise<boolean> }
 
 /** Join a file from another device with what is here. Nothing changes if any of it fails. */
 export async function takeIn(text: string): Promise<Taken> {
@@ -202,6 +202,13 @@ export async function takeIn(text: string): Promise<Taken> {
   });
   if (!keep) forgetLocalState();
   markArrival();
-  const undo = () => db.transaction('rw', all, async () => { for (const table of all) { await table.clear(); await table.bulkPut(before.get(table.name) ?? []); } });
+  // What a person writes. Awards and totals may still be settling by themselves.
+  const written = async () => JSON.stringify(await Promise.all(SHARED.filter((name) => !['settings', 'achievements', 'xpTransactions'].includes(name)).map(async (name) => (name === 'quests' ? db.quests.where('type').anyOf('challenge', 'dare').toArray() : db.table(name).toArray()))));
+  const after = await written();
+  const undo = () => db.transaction('rw', all, async () => {
+    if (await written() !== after) return false;
+    for (const table of all) { await table.clear(); await table.bulkPut(before.get(table.name) ?? []); }
+    return true;
+  });
   return { from: String(carry?.name ?? '').slice(0, 40), added, undo };
 }

@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const drop = useCallback((id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
   const undo = async ({ id, at, undo: back }: Toast) => {
     drop(id);
-    if (back) { await back(); return push('Taken back.', 'info'); }
+    if (back) return (await back()) === false ? push('You have changed something since, so it was not taken back.', 'warning') : push('Taken back.', 'info');
     const result = await undoLastAction(at);
     push(result.message, result.undone ? 'info' : 'warning');
   };

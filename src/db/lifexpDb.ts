@@ -42,7 +42,7 @@ import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
 import type { Carried } from '../sync/track';
 
-export const APP_VERSION = '1.21.1';
+export const APP_VERSION = '1.21.2';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
