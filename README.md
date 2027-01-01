@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.16:** Several things in one line: “weight 181, slept 7.5 and mood 6”, for today or yesterday. What needs a score opens its sheet in turn, and what was not understood stays in the box.
 - **1.15:** More of it: “pooped twice”, “slept from 11 to 7”, “spent 20 on lunch”, “glass of water”. “Slept badly” opens the sheet to score it, and what is already over (“took my meds”) goes in the day's note instead of the to-do list. Blood pressure is kept as two numbers, with the average and a line for each.
 - **1.14:** The quick box understands what people actually type: “i weigh 181 lbs”, “slept 7h30”, “had pizza for lunch”, “worked out yesterday”, “poop type 4”, “remind me to call mum tomorrow at 5”.
 - **1.13:** Quarter and half year reviews beside week, month and year, with totals for what you count and spend, and a note on Today when a month, quarter or half year is ready. Hold a check to fill a counted habit at once.

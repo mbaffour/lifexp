@@ -24,7 +24,10 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'focus'; minutes: number; name: string }
   | { kind: 'note'; text: string }
   | { kind: 'go'; to: string }
+  | { kind: 'many'; parts: Part[]; left: string }
 );
+/** What can be one of several things said in one line. */
+export type Part = Extract<Quick, { kind: 'habit' | 'log' | 'track' | 'open' }>;
 export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext }
 export interface NewMetric { name: string; type: 'number' | 'scale' | 'text'; unit: string }
 
@@ -180,8 +183,36 @@ function newMetric(said: Said, typed: string): { draft: NewMetric; value?: numbe
   return { draft: { name: DOING[said.name.toLowerCase()] ?? said.name[0].toUpperCase() + said.name.slice(1), type: scale ? 'scale' : 'number', unit: scale ? '/10' : unit }, value: said.value, sure: scale || (Boolean(said.unit) && unit !== 'times') };
 }
 
+const isPart = (item?: Quick): item is Part => Boolean(item) && ['habit', 'log', 'track', 'open'].includes(item!.kind);
+const partWords = (part: Part) => (part.kind === 'habit' ? `${part.title}${part.count === undefined ? '' : ` ${show(part.count)} ${unitFor(part.count, part.habit.unit)}`}` : part.kind === 'open' || part.value === undefined || typeof part.value === 'boolean' ? part.title : `${part.title.replace(new RegExp(String.raw`\s${part.metric.unit}$`, 'i'), '')} ${typeof part.value === 'string' ? part.value : part.metric.unit.startsWith('/') ? `${show(part.value)}${part.metric.unit}` : `${show(part.value)} ${unitFor(part.value, part.metric.unit)}`}`);
+/** "weight 181, slept 7 and mood 6" in its parts. Without commas each has to end in a number. */
+function piecesOf(typed: string) {
+  const marked = typed.split(/\s*(?:[;\n]|,(?!\d)|\s(?:and|&|\+|then)\s)\s*/i).map((piece) => piece.replace(/^(?:and|then)\s+/i, '').trim()).filter(Boolean);
+  if (marked.length > 1) return marked;
+  const run = [...typed.matchAll(/(\p{L}[\p{L}\s'’-]*?)\s+(\d+(?:[.,]\d+)?(?:\/10)?)(?:\s?(kgs?|lbs?|h|hrs?|hours?|mins?|minutes?|cups?|steps?|km|miles?|pages?|times|mg|ml|oz|%))?(?:\s+|$)/giu)];
+  return run.length > 1 && run.map((match) => match[0]).join('') === typed ? run.map((match) => match[0].trim()) : [];
+}
+/** Several things in one line, when at least two of them are known here. */
+function several(text: string, data: QuickData): Quick | undefined {
+  let typed = text.trim().replace(/\s+/g, ' ');
+  // One "yesterday" at either end is meant for all of them.
+  const day = (typed.match(/\b(?:yesterday|today)\b/gi) ?? []).length === 1 ? typed.match(/^yesterday[,:]?\s+|\syesterday$/i)?.[0] : undefined;
+  if (day) typed = typed.replace(day, '');
+  const pieces = piecesOf(typed), parts: Part[] = [], left: string[] = [];
+  if (pieces.length < 2 || pieces.length > 12) return undefined;
+  for (const piece of pieces) { const [item] = meanings(day ? `${piece} yesterday` : piece, data); if (isPart(item)) parts.push(item); else left.push(piece); }
+  if (parts.length < 2 || !parts.some((part) => part.kind !== 'open')) return undefined;
+  const said = parts.map(partWords), title = `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`, rest = left.join(', ');
+  return { id: 'many', kind: 'many', parts, left: rest, title, icon: 'ClipboardList', hint: `Log ${parts.length === 2 ? 'both' : `all ${parts.length}`}${day ? ' for yesterday' : ''}${rest ? `. “${rest}” stays in the box` : ''}` };
+}
+
 /** What the text could mean, best first. Nothing typed gives what is still open today. */
 export function quickList(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
+  const rows = meanings(text, data, starters), all = /^(?:note|journal)[:\s]/i.test(text.trim()) ? undefined : several(text, data);
+  // "Read and write" can be the name of one thing, and "pasta and salad" one meal.
+  return !all ? rows : isPart(rows[0]) ? [rows[0], all, ...rows.slice(1)] : [all, ...rows];
+}
+function meanings(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
   const typed = text.trim(), today = data.ctx.today;
   const habits = data.habits.filter((habit) => habit.status === 'active'), metrics = data.metrics.filter((metric) => !metric.archived);
   if (!typed) {
