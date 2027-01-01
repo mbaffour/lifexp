@@ -9,7 +9,7 @@ import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries, type
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { num, unitFor } from './format';
 import { freeColor } from './looks';
-import { METRIC_IDEAS, isCountIdea } from '../data/ideas';
+import { ideaFor } from '../data/ideas';
 import type { ChallengeIdea } from '../data/challenges';
 import { DARE_XP, MOST, otherDare, worth, type Dare } from './challenges';
 import { marksOf } from './habits';
@@ -384,7 +384,7 @@ export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' 
     const found = await db.metricDefinitions.filter((metric) => nameKey(metric.name) === nameKey(draft.name)).first(), now = new Date().toISOString();
     if (found) { if (found.archived) await db.metricDefinitions.update(found.id, { archived: false, updatedAt: now }); return { ...found, archived: false }; }
     const categories = await db.categories.toArray(), home = (categories.find((category) => category.name === 'Health') ?? categories[0])?.id;
-    const [, , icon = 'Activity', color = freeColor((await db.metricDefinitions.toArray()).map((metric) => metric.color))] = METRIC_IDEAS.find(([name]) => name.toLowerCase() === draft.name.trim().toLowerCase()) ?? [];
+    const [, , icon = 'Activity', color = freeColor((await db.metricDefinitions.toArray()).map((metric) => metric.color))] = ideaFor(draft.name) ?? [];
     const metric: MetricDefinition = { ...draft, id: uuid('metric_'), description: '', categoryId: home, icon, color, goalDirection: 'none', quickLogEnabled: true, logMode: 'both', createdAt: now, updatedAt: now, archived: false };
     await db.metricDefinitions.add(metric);
     return metric;
@@ -393,11 +393,11 @@ export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' 
 
 /** Give something a button to count with. False if it is already kept in a way that cannot be counted, such as 1 to 10. */
 export async function startCounting(name: string) {
-  const idea = METRIC_IDEAS.find((one) => isCountIdea(one) && nameKey(one[0]) === nameKey(name));
+  const idea = ideaFor(name);
   return db.transaction('rw', [db.metricDefinitions, db.categories], async () => {
     const found = await db.metricDefinitions.filter((metric) => nameKey(metric.name) === nameKey(name)).first();
     if (found && !isCounter({ ...found, archived: false, quickLogEnabled: true })) return false;
-    const metric = await trackMetric({ name: idea?.[0] ?? name.trim(), type: 'number', unit: idea?.[1] ?? 'times' });
+    const metric = await trackMetric({ name: idea?.[0] ?? name.trim(), type: 'number', unit: (!idea?.[4] && idea?.[1]) || 'times' });
     if (!metric.quickLogEnabled) await db.metricDefinitions.update(metric.id, { quickLogEnabled: true, updatedAt: new Date().toISOString() });
     return true;
   });

@@ -105,7 +105,7 @@ export function Dashboard() {
         <span className="row-main">
           <strong><Link to={`/app/habits/${habit.id}`}>{habit.name}</Link></strong>
           <small>
-            {mark?.skipped ? 'Skipped today' : part ? `${mark.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}` : times ? `${doneInWeek(marks.get(habit.id)!, today, ctx)} of ${times} this week` : askLabel(habit)}
+            {mark?.skipped ? 'Skipped today' : part ? `${mark.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}` : mark?.done && mark.count > habit.targetCount && habit.targetCount > 1 ? `${mark.count} ${unitFor(mark.count, habit.unit)}, goal ${habit.targetCount}` : times ? `${doneInWeek(marks.get(habit.id)!, today, ctx)} of ${times} this week` : askLabel(habit)}
             {streak.current > 1 ? <span className="row-streak"> · {streakWords(streak)}</span> : null}
           </small>
         </span>

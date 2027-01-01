@@ -1,4 +1,4 @@
-import { METRIC_IDEAS, isCountIdea } from '../data/ideas';
+import { COUNT_IDEAS } from '../data/ideas';
 import type { Habit, MetricDefinition } from '../types';
 import { answer, type Library } from './answers';
 import { plural, unitFor } from './format';
@@ -294,7 +294,7 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   if (!todo.title) return best;
   const left = unreadDate(todo.title), due = whenWords(todo, todo.due ?? today, today).join(', ');
   const plan: Quick = { id: 'todo', kind: 'todo', todo, title: todo.title, icon: 'ListChecks', hint: `Add a to-do. ${due}${left ? `. “${left.words}” was not read as ${left.as}, so it stays in the name` : ''}` };
-  const idea = found.length || known || value !== undefined || (todo.due && !told) || todo.repeat || todo.priority ? undefined : METRIC_IDEAS.find((one) => isCountIdea(one) && fits(one[0]) > 0), fresh = idea ? { draft: { name: idea[0], type: 'number' as const, unit: idea[1] }, value: 1, sure: told || /^(pee|sex|headache|nap)/i.test(past.bare) } : found.length || known || (todo.due && !told) || todo.repeat || todo.priority || (left && !past.bare.endsWith(' h')) ? undefined : newMetric({ name, value, unit }, past.bare), sure = fresh?.sure || (told && value !== undefined);
+  const idea = found.length || known || value !== undefined || (todo.due && !told) || todo.repeat || todo.priority ? undefined : COUNT_IDEAS.flatMap(([, ideas]) => ideas).find((one) => (/^\S+$/.test(past.bare) ? fits(one[0]) > 0 : one[0].toLowerCase() === past.bare.toLowerCase())), fresh = idea ? { draft: { name: idea[0], type: 'number' as const, unit: idea[1] }, value: 1, sure: told || /^(pee|sex|headache|nap|fart|sneeze|hug|kiss)/i.test(past.bare) } : found.length || known || (todo.due && !told) || todo.repeat || todo.priority || (left && !past.bare.endsWith(' h')) ? undefined : newMetric({ name, value, unit }, past.bare), sure = fresh?.sure || (told && value !== undefined);
   const track: Quick[] = fresh ? [dated({ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}${fresh.value === undefined ? '' : `, ${show(fresh.value)}`}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : fresh.draft.type === 'text' ? 'in your own words' : `in ${fresh.draft.unit}`}` })] : maybe ? [dated(meal(maybe))] : [];
   // With a day in it, "food shopping tomorrow" is a plan before it is a meal.
   // What is over goes in the note of the day before it is made a to-do.

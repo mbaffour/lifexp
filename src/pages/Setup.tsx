@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Flame, HeartPulse, ShieldCheck, Undo2 } from 'lucide-react';
 import { initializeLifeXP } from '../db/lifexpDb';
-import { HABIT_IDEAS, METRIC_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
+import { COUNT_IDEAS, HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeMetricDefinitions, makeStartCategories } from '../data/seed';
 import { Icon } from '../components/Icon';
 import { BringIn } from '../components/Devices';
@@ -94,8 +94,8 @@ export function Setup() {
             </label>
           ) : null}
           <h2>Things to count</h2>
-          <p>Each gets a button on Today. One tap adds one.</p>
-          <div className="ideas" role="group" aria-label="Things to count">{METRIC_IDEAS.filter(([name]) => COUNTS.includes(name)).map(([name, , icon, color]) => chip(name, icon, color, undefined, counted(name)))}{seeds.metrics.filter(isCounter).map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
+          <p>Each gets a button on Today. One tap adds one, as often as you like. Many more, and your own, are there too.</p>
+          <div className="ideas" role="group" aria-label="Things to count">{COUNT_IDEAS.flatMap(([, ideas]) => ideas).filter(([name]) => COUNTS.includes(name)).map(([name, , icon, color]) => chip(name, icon, color, undefined, counted(name)))}{seeds.metrics.filter(isCounter).map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
           <h2>Things to measure</h2>
           <div className="ideas" role="group" aria-label="Things to measure">{seeds.metrics.filter((metric) => !isCounter(metric)).map((metric) => chip(metric.name, metric.icon, metric.color))}</div>
           {picked.has('Weight') ? <div className="setup-ask row"><span>Weight in</span><UnitPick value={unit} onPick={setUnit} /></div> : null}
