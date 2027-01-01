@@ -12,6 +12,7 @@ import {
 } from '../utils/progression';
 import { getLevelInfo } from '../utils/gamification';
 import { todayKey } from '../utils/dates';
+import { dareOn, openChallenges } from '../utils/challenges';
 import { db } from '../db/lifexpDb';
 
 type LifeData = ReturnType<typeof useLifeData>;
@@ -44,6 +45,7 @@ function derive(data: LifeData) {
     categories: data.categories,
     settings: data.settings,
     dayNotes: data.dayNotes,
+    quests: data.quests,
   };
   const ctx = buildContext(input), today = todayKey();
   const quests = dailyQuests(input, today, data.settings.questPicks?.day === today ? data.settings.questPicks.keys : []);
@@ -58,6 +60,8 @@ function derive(data: LifeData) {
     perfect: perfectDay(input, quests),
     weekly: weeklyQuest(input, ctx.active, data.settings.weekStartsOn),
     tracks,
+    challenges: openChallenges(data.quests, input, today),
+    dare: dareOn(data.quests, today),
     flame: flameFor(ctx.streak.current),
     nextUp: nextUp(data.achievements, tracks, ctx),
     level: getLevelInfo(data.stats.totalXP),

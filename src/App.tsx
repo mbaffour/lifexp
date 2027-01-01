@@ -34,6 +34,7 @@ const Achievements = page(() => import('./pages/Achievements'), 'Achievements');
 const Analytics = page(() => import('./pages/Analytics'), 'Analytics');
 const BackupRestore = page(() => import('./pages/BackupRestore'), 'BackupRestore');
 const Calendar = page(() => import('./pages/Calendar'), 'Calendar');
+const Challenges = page(() => import('./pages/Challenges'), 'Challenges');
 const DayPage = page(() => import('./pages/DayPage'), 'DayPage');
 const Feedback = page(() => import('./pages/Feedback'), 'Feedback');
 const FocusMode = page(() => import('./pages/FocusMode'), 'FocusMode');
@@ -48,7 +49,7 @@ const ShareGallery = page(() => import('./pages/ShareGallery'), 'ShareGallery');
 const TimeTracker = page(() => import('./pages/TimeTracker'), 'TimeTracker');
 
 /** The page an address opens, so it can be fetched before anything on screen changes. */
-const PAGES: Record<string, Page<object>> = { '': Dashboard, planner: Planner, habits: Habits, time: TimeTracker, focus: FocusMode, metrics: LifeMetrics, calendar: Calendar, day: DayPage, analytics: Analytics, achievements: Achievements, reports: Reports, backup: BackupRestore, settings: Settings };
+const PAGES: Record<string, Page<object>> = { '': Dashboard, planner: Planner, habits: Habits, challenges: Challenges, time: TimeTracker, focus: FocusMode, metrics: LifeMetrics, calendar: Calendar, day: DayPage, analytics: Analytics, achievements: Achievements, reports: Reports, backup: BackupRestore, settings: Settings };
 const pageAt = (path: string): Page<object> | undefined => {
   const [, first, second = '', third] = path.split('/');
   return first === 'guide' ? Guide : first === 'feedback' ? Feedback : first !== 'app' ? undefined : third && (second === 'habits' || second === 'metrics') ? SubjectPage : PAGES[second];
@@ -128,6 +129,7 @@ export default function App() {
               <Route path="calendar" element={<Calendar />} />
               <Route path="day/:date" element={<DayPage />} />
               <Route path="analytics" element={<Analytics />} />
+              <Route path="challenges" element={<Challenges />} />
               <Route path="achievements" element={<Achievements />} />
               <Route path="achievements/share" element={<ShareGallery />} />
               <Route path="reports" element={<Reports />} />

@@ -8,7 +8,7 @@ export type ShareAsk =
   | { kind: 'subject'; subject: Subject; range: number }
   | { kind: 'streak'; current: number; best: number; active: Set<string>; frozen: string[] }
   | { kind: 'level'; xp: number }
-  | { kind: 'award'; award: Achievement }
+  | { kind: 'award'; award: Achievement; eyebrow?: string }
   | { kind: 'tier'; name: string; icon: string; tier: number; value: number; unit: string }
   | { kind: 'year'; input: ProgressInput; best: number }
   | { kind: 'insight'; pattern: Pattern; tone: string }

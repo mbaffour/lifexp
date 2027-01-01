@@ -1,6 +1,7 @@
-import type { Category, DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog, Reward, TimeEntry } from '../types';
+import type { Category, DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog, Quest, Reward, TimeEntry } from '../types';
 import { addDaysToKey, momentOn, todayKey } from '../utils/dates';
 import { HABIT_IDEAS, QUIT_IDEAS, makeHabit } from './ideas';
+import { cardOrder, ideaOf, worth } from '../utils/challenges';
 import { convertWeight } from '../utils/units';
 import { id } from './seed';
 
@@ -57,5 +58,15 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
   const notes: DayNote[] = [[1, 'Long walk after dinner. Felt clear-headed for the first time this week.'], [6, 'Too much coffee, slept badly.'], [19, 'Travel day.']].map(([back, text]) => ({ date: day(Number(back)), text: String(text), off: back === 19 || undefined, updatedAt: now.toISOString() }));
   const reward = (name: string, cost: number, icon: string, back = 0): Reward => ({ id: id('rw_'), name, cost, icon, taken: back ? [{ at: at(day(back), 20).toISOString(), cost }] : [], createdAt: now.toISOString(), updatedAt: now.toISOString() });
   const rewards = [reward('Film night', 60, 'Clapperboard', 9), reward('Takeaway', 100, 'UtensilsCrossed'), reward('A day out', 400, 'MapPin')];
-  return { habits, completions, logs, time, notes, rewards };
+  // One that is going on, a bingo card with three in a row, one the logs count, and one finished.
+  const taken = (key: string, back: number, marks: string[], done?: number): Quest => {
+    const idea = ideaOf(key)!, from = day(back), at0 = at(from, 8).toISOString();
+    return { id: `ch_${key}_${from}`, type: 'challenge', key, title: idea.title, description: '', xpReward: worth(idea), coinReward: 0, status: done === undefined ? 'open' : 'completed', date: from, marks, doneAt: done === undefined ? undefined : at(day(done), 20).toISOString(), createdAt: at0, updatedAt: at0 };
+  };
+  const card = cardOrder(`ch_bingo-small_${day(4)}`);
+  const quests = [
+    taken('photo7', 5, [5, 4, 2, 1].map((back) => day(back))), taken('bingo-small', 4, [4, 5, 6, 9, 15].map((place, i) => `${card[place]}@${day(4 - Math.min(i, 3))}`)),
+    taken('notes7', 6, []), taken('kind7', 16, [16, 15, 14, 12, 11, 10, 9].map((back) => day(back)), 9),
+  ];
+  return { habits, completions, logs, time, notes, rewards, quests };
 }

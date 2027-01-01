@@ -43,7 +43,7 @@ import { tellLocal } from '../utils/timer';
 import { addUp, baseNow } from '../sync/tidy';
 import { tracking, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
 
-export const APP_VERSION = '1.18.0';
+export const APP_VERSION = '1.19.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -235,6 +235,7 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         await db.timeEntries.bulkPut(demo.time);
         await db.dayNotes.bulkPut(demo.notes);
         await db.rewards.bulkPut(demo.rewards);
+        await db.quests.bulkPut(demo.quests);
         // The XP each made-up day would have earned, so its charts and level make sense.
         const days = new Map<string, number>();
         const earn = (at: string, amount: number) => days.set(dateKey(at), (days.get(dateKey(at)) ?? 0) + amount);

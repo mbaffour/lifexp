@@ -9,7 +9,7 @@ import {
   CalendarDays,
   CircleAlert,
   DatabaseBackup,
-  Flame,
+  Flag, Flame,
   House,
   LineChart,
   ListChecks,
@@ -48,6 +48,7 @@ const groups: { label?: string; items: NavItem[] }[] = [
       { to: '/app', label: 'Today', icon: House, end: true },
       { to: '/app/planner', label: 'Planner', icon: ListChecks },
       { to: '/app/habits', label: 'Habits', icon: Flame },
+      { to: '/app/challenges', label: 'Challenges', icon: Flag },
     ],
   },
   {
