@@ -1,4 +1,5 @@
 import type { Habit, MetricDefinition } from '../types';
+import { answer, type Library } from './answers';
 import { plural, unitFor } from './format';
 import { isDue, isQuit, type HabitContext, type HabitDays } from './habits';
 import { addDaysToKey, prettyClock } from './dates';
@@ -24,11 +25,12 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'focus'; minutes: number; name: string }
   | { kind: 'note'; text: string }
   | { kind: 'go'; to: string }
+  | { kind: 'answer'; to?: string }
   | { kind: 'many'; parts: Part[]; left: string }
 );
 /** What can be one of several things said in one line. */
 export type Part = Extract<Quick, { kind: 'habit' | 'log' | 'track' | 'open' }>;
-export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext }
+export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext; library?: () => Library }
 export interface NewMetric { name: string; type: 'number' | 'scale' | 'text'; unit: string }
 
 /** What people type, and the word that is in the name. */
@@ -208,6 +210,8 @@ function several(text: string, data: QuickData): Quick | undefined {
 
 /** What the text could mean, best first. Nothing typed gives what is still open today. */
 export function quickList(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
+  const told = text.trim() && data.library ? answer(text, data.library(), data.ctx, fit) : undefined;
+  if (told) return [{ id: 'answer', kind: 'answer', ...told }, ...meanings(text, data, starters).filter((row) => row.kind === 'todo')];
   const rows = meanings(text, data, starters), all = /^(?:note|journal)[:\s]/i.test(text.trim()) ? undefined : several(text, data);
   // "Read and write" can be the name of one thing, and "pasta and salad" one meal.
   return !all ? rows : isPart(rows[0]) ? [rows[0], all, ...rows.slice(1)] : [all, ...rows];
