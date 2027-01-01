@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ListChecks, Palmtree, PenLine, Plus, Search 
 import { YearGrid } from '../components/YearGrid';
 import { useLifeData } from '../hooks/useLifeData';
 import { dateKey, longDay, shortDay, todayKey } from '../utils/dates';
+import { challengeDays } from '../utils/challenges';
 import { dayPlans } from '../utils/day';
 import { num, plural, unitFor } from '../utils/format';
 import { amount, subjectsOf, wayOf, type Subject } from '../utils/insights';
@@ -24,23 +25,23 @@ export function Calendar() {
   const today = todayKey();
   const subjects = useMemo(() => (data ? subjectsOf(data, today).filter((subject) => subject.days.length) : []), [data, today]);
   const marks = useMemo(() => (data ? allMarks(data.habits, data.habitCompletions) : new Map()), [data]) as ReturnType<typeof allMarks>;
-  const { minutes, metrics, plans } = useMemo(() => {
-    const minutes = new Map<string, number>(), metrics = new Map<string, number>(), plans = new Map<string, number>();
+  const { minutes, metrics, plans, ticks } = useMemo(() => {
+    const minutes = new Map<string, number>(), metrics = new Map<string, number>(), plans = new Map<string, number>(), ticks = new Set(challengeDays(data?.quests));
     const add = (map: Map<string, number>, day: string, n: number) => map.set(day, (map.get(day) ?? 0) + n);
     data?.timeEntries.forEach((item) => add(minutes, dateKey(item.startTime), item.durationMinutes));
     data?.metricLogs.forEach((item) => add(metrics, item.date, 1));
     data?.timetableBlocks.forEach((item) => { if (item.status === 'planned') add(plans, item.date, 1); });
     data?.todoItems.forEach((item) => { if (item.status !== 'completed' && item.status !== 'archived' && dueOf(item)) add(plans, dueOf(item), 1); });
-    return { minutes, metrics, plans };
+    return { minutes, metrics, plans, ticks };
   }, [data]);
   // Everything together, as one more thing to look at over a year.
   const whole = useMemo((): Subject | undefined => {
     if (!data) return undefined;
     const days = new Map<string, number>();
     marks.forEach((own, id) => { const habit = data.habits.find((item) => item.id === id); if (habit && !isQuit(habit)) own.forEach((mark, day) => { if (mark.done && day <= today) days.set(day, (days.get(day) ?? 0) + 1); }); });
-    [...minutes.keys(), ...metrics.keys()].forEach((day) => { if (day <= today) days.set(day, days.get(day) ?? 0.5); });
+    [...minutes.keys(), ...metrics.keys(), ...ticks].forEach((day) => { if (day <= today) days.set(day, days.get(day) ?? 0.5); });
     return { id: 'all', name: 'All habits', icon: 'Flame', color: 'var(--accent)', unit: 'habits done', way: 'daily', weight: false, stool: false, path: '', logs: [], days: [...days].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date)) };
-  }, [data, marks, minutes, metrics, today]);
+  }, [data, marks, minutes, metrics, ticks, today]);
 
   if (!data || !whole) return null;
 
@@ -60,7 +61,7 @@ export function Calendar() {
     }
     if (day > today) return { level: -1, words: '' };
     const asked = own.filter((habit) => { const mine = marks.get(habit.id); return mine?.get(day)?.done || (habit.status === 'active' && dateKey(habit.createdAt) <= day && isDue(habit, mine!, day, ctx)); });
-    const done = asked.filter((habit) => marks.get(habit.id)?.get(day)?.done).length, other = Boolean(minutes.get(day) || metrics.get(day));
+    const done = asked.filter((habit) => marks.get(habit.id)?.get(day)?.done).length, other = Boolean(minutes.get(day) || metrics.get(day) || ticks.has(day));
     if (!done) return other ? { level: 1, words: 'something logged' } : { level: -1, words: 'nothing logged' };
     return { level: Math.max(1, Math.ceil((done / asked.length) * 4)), words: `${done} of ${plural(asked.length, 'habit')} done`, short: `${done}/${asked.length}` };
   };

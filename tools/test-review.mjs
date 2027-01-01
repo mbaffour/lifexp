@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
-const R = await server.ssrLoadModule('/src/utils/review.ts');
+const R = await server.ssrLoadModule('/src/utils/review.ts'), C = await server.ssrLoadModule('/src/data/challenges.ts'), D = await server.ssrLoadModule('/src/utils/day.ts');
 const today = '2026-06-17'; // a Wednesday
 let n = 0;
 const test = (name, fn) => { fn(); n += 1; console.log('ok', name); };
@@ -10,7 +10,7 @@ const at = (day, time = '12:00:00') => `${day}T${time}.000`;
 const habit = (id, more = {}) => ({ id, name: id, unit: 'times', targetCount: 1, frequency: { type: 'daily' }, status: 'active', createdAt: at('2026-05-01'), ...more });
 const did = (habitId, date) => ({ id: habitId + date, habitId, date, count: 1, createdAt: at(date) });
 const spent = (date, minutes, title = 'Work', categoryId = 'c') => ({ id: date + title, title, categoryId, startTime: at(date), durationMinutes: minutes });
-const data = (more = {}) => ({ habits: [], habitCompletions: [], metricDefinitions: [], metricLogs: [], timeEntries: [], todoItems: [], timetableBlocks: [], xpTransactions: [], achievements: [], categories: [{ id: 'c', name: 'Admin', color: '#000' }], dayNotes: [], settings: { weekStartsOn: 'sunday' }, ...more });
+const data = (more = {}) => ({ habits: [], habitCompletions: [], metricDefinitions: [], metricLogs: [], timeEntries: [], todoItems: [], timetableBlocks: [], xpTransactions: [], achievements: [], categories: [{ id: 'c', name: 'Admin', color: '#000' }], dayNotes: [], quests: [], settings: { weekStartsOn: 'sunday' }, ...more });
 
 test('periods start and end where people expect', () => {
   const sunday = R.periodOf('week', today, 'sunday', today), monday = R.periodOf('week', today, 'monday', today);
@@ -88,6 +88,18 @@ test('metrics compare averages, with today left out of counts still going', () =
   const log = (date, value) => ({ id: `${date}${value}`, metricId: 'm', date, value, timestamp: at(date), tags: [] });
   const r = R.reviewOf(data({ metricDefinitions: [metric], metricLogs: [log('2026-06-07', 1), log('2026-06-08', 1), log('2026-06-09', 1), log('2026-06-14', 3), log('2026-06-15', 1), log('2026-06-17', 9)] }), R.periodOf('week', today, 'sunday', today), today);
   assert.equal(r.metrics[0].average, 2); assert.equal(r.metrics[0].before, 1);
+});
+test('challenges and dares are remembered, and their days count as active', () => {
+  const ch = (id, key, more) => ({ id, type: 'challenge', key, date: '2026-06-01', marks: [], status: 'completed', ...more });
+  const quests = [ch('a', 'KEY', { doneAt: at('2026-06-15'), marks: ['2026-06-14', '2026-06-15'] }), ch('b', 'KEY', { doneAt: at('2026-06-02') }), ch('c', 'later-version', { doneAt: at('2026-06-15') }), { id: 'd', type: 'dare', title: 'Sing', date: '2026-06-16', status: 'completed' }, { id: 'e', type: 'dare', title: 'Hum', date: '2026-06-17', status: 'open' }]
+    .map((row) => (row.key === 'KEY' ? { ...row, key: C.CHALLENGES.find((idea) => idea.list && !idea.cells).key } : row));
+  const r = R.reviewOf(data({ quests }), R.periodOf('week', today, 'sunday', today), today);
+  assert.deepEqual(r.challenges.map((row) => [row.id, row.day]), [['a', '2026-06-15']]);
+  assert.equal(r.dares, 1); assert.equal(r.now.active, 3);
+  const own = D.dayPlans({ ...data({ quests }) }, '2026-06-15')[0], idea = C.CHALLENGES.find((row) => row.list && !row.cells);
+  assert.deepEqual([own.title, own.rows.length, own.rows[0].name, own.rows[0].value], ['Challenges', 1, `${idea.title}: ${idea.list[1]}`, 'Finished']);
+  assert.deepEqual(D.dayPlans(data({ quests }), '2026-06-16')[0].rows, [{ id: 'd', name: 'Sing', value: 'Dare done' }]);
+  assert.equal(D.lastDayBefore(today, data({ quests })), '2026-06-16');
 });
 await server.close();
 console.log(`\n${n} checks passed`);

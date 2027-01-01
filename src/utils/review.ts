@@ -3,8 +3,9 @@
  * Pure functions, checked by tools/test-review.mjs.
  */
 import { addDays, addMonths, differenceInCalendarDays, endOfMonth, format, parseISO } from 'date-fns';
-import type { Achievement, Category, DayNote, Habit, TimeEntry, TimetableBlock, TodoItem, XPTransaction } from '../types';
+import type { Achievement, Category, DayNote, Habit, Quest, TimeEntry, TimetableBlock, TodoItem, XPTransaction } from '../types';
 import { sumTimeByCategory } from './analytics';
+import { challengeDays, finished, ideaOf } from './challenges';
 import { addDaysToKey, dateKey, todayKey } from './dates';
 import { plural } from './format';
 import { allMarks, contextOf, isQuit, rateOf, weekStartOf, type WeekStart } from './habits';
@@ -94,6 +95,7 @@ export interface ReviewData extends InsightData {
   achievements: Achievement[];
   categories: Category[];
   dayNotes: DayNote[];
+  quests: Quest[];
 }
 
 export interface Totals { habits: number; minutes: number; todos: number; plans: number; xp: number; active: number }
@@ -121,6 +123,9 @@ export interface Review {
   best?: { date: string; words: string };
   notes: DayNote[];
   awards: Achievement[];
+  /** Challenges finished in it, newest first, and how many dares were done. */
+  challenges: { id: string; title: string; day: string }[];
+  dares: number;
   /** The habit that asked for more than there was room for, if one did. */
   tight?: HabitLine;
   title: string;
@@ -130,21 +135,22 @@ export interface Review {
 export function reviewOf(data: ReviewData, period: Period, today = todayKey()): Review {
   const { start, through: end } = period, was = periodBefore(period);
   const ctx = contextOf(data, today), marks = allMarks(data.habits, data.habitCompletions);
-  type Day = { habits: number; minutes: number; todos: number; plans: number; metrics: number; sessions: number };
+  type Day = { habits: number; minutes: number; todos: number; plans: number; metrics: number; sessions: number; ticks: number };
   const days = new Map<string, Day>();
-  const at = (day: string) => { let row = days.get(day); if (!row) days.set(day, (row = { habits: 0, minutes: 0, todos: 0, plans: 0, metrics: 0, sessions: 0 })); return row; };
+  const at = (day: string) => { let row = days.get(day); if (!row) days.set(day, (row = { habits: 0, minutes: 0, todos: 0, plans: 0, metrics: 0, sessions: 0, ticks: 0 })); return row; };
   marks.forEach((own) => own.forEach((mark, day) => { if (mark.done) at(day).habits += 1; }));
   data.timeEntries.forEach((row) => { const day = at(dateKey(row.startTime)); day.minutes += row.durationMinutes; day.sessions += 1; });
   data.todoItems.forEach((row) => { if (row.status === 'completed' && row.completedAt) at(dateKey(row.completedAt)).todos += 1; });
   data.timetableBlocks.forEach((row) => { if (row.status === 'completed') at(row.date).plans += 1; });
   data.metricLogs.forEach((row) => { at(row.date).metrics += 1; });
+  challengeDays(data.quests).forEach((day) => { at(day).ticks += 1; });
 
   const totals = (from: string, to: string): Totals => {
     const out: Totals = { habits: 0, minutes: 0, todos: 0, plans: 0, xp: 0, active: 0 };
     days.forEach((row, day) => {
       if (day < from || day > to) return;
       out.habits += row.habits; out.minutes += row.minutes; out.todos += row.todos; out.plans += row.plans;
-      if (row.habits || row.sessions || row.todos || row.plans || row.metrics) out.active += 1;
+      if (row.habits || row.sessions || row.todos || row.plans || row.metrics || row.ticks) out.active += 1;
     });
     data.xpTransactions.forEach((row) => { const day = dateKey(row.createdAt); if (day >= from && day <= to) out.xp += row.amount; });
     return out;
@@ -212,6 +218,8 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
     period, days: lived, since, now, before, beforeName: was.name, series, monthly, cellMonths, habits, quits, metrics,
     time: sumTimeByCategory(entries, data.categories), activities: [...byTitle.values()].sort((a, b) => b.minutes - a.minutes).slice(0, 5), best,
     notes: data.dayNotes.filter((note) => note.date >= start && note.date <= end && note.text.trim()).sort((a, b) => a.date.localeCompare(b.date)),
+    challenges: finished(data.quests).flatMap((row) => { const day = row.doneAt ? dateKey(row.doneAt) : row.date, idea = ideaOf(row.key); return idea && day >= start && day <= end ? [{ id: row.id, title: idea.title, day }] : []; }),
+    dares: data.quests.filter((row) => row.type === 'dare' && row.status === 'completed' && row.date >= start && row.date <= end).length,
     awards: data.achievements.filter((row) => row.unlockedAt && dateKey(row.unlockedAt) >= start && dateKey(row.unlockedAt) <= end),
     tight, title: period.span === 'dates' ? title.replace('last stretch', 'the stretch before') : title,
     words: !now.active ? (period.open ? 'One small thing is enough to start it.' : 'Nothing was logged. That happens.') : period.days === 1 ? `${facts || 'Something logged'}.` : `${facts ? `${facts}, on` : 'Something logged on'} ${now.active === lived ? (lived === 1 ? 'the first day' : lived === 2 ? 'both days' : `all ${lived} days`) : `${now.active} of ${plural(lived, 'day')}`}${since ? ` since ${dayMonth(since)}` : period.open && lived > 1 ? ' so far' : ''}.`,
