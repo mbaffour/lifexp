@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { isTap, logMetric } from '../utils/actions';
-import { headline, isStool, type Subject } from '../utils/insights';
+import { headline, type Subject } from '../utils/insights';
 import type { MetricDefinition } from '../types';
 import { Icon } from './Icon';
 import { LogSheet } from './LogSheet';
@@ -12,7 +12,7 @@ import { useToast } from './Toast';
 export function LogButton({ metric, subject, className, children }: { metric: MetricDefinition; subject: Subject; className: string; children: ReactNode }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const tap = isTap(metric) && !isStool(metric.name);
+  const tap = isTap(metric);
   return (
     <>
       <button className={className} aria-label={`Log ${metric.name}`} title={`Log ${metric.name}`} onClick={async () => { if (!tap) return setOpen(true); const xp = await logMetric(metric, { value: 1 }); toast(xp ? `${metric.name} logged. +${xp} XP` : `${metric.name} logged.`, 'logged'); }}>{children}</button>

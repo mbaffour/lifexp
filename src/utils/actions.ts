@@ -9,11 +9,11 @@ import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries, type
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { num, unitFor } from './format';
 import { freeColor } from './looks';
-import { METRIC_IDEAS } from '../data/ideas';
+import { METRIC_IDEAS, isCountIdea } from '../data/ideas';
 import type { ChallengeIdea } from '../data/challenges';
 import { DARE_XP, MOST, otherDare, worth, type Dare } from './challenges';
 import { marksOf } from './habits';
-import { WEIGHT_UNIT, amount, isTap, shownName, valueOf, wayOf } from './insights';
+import { WEIGHT_UNIT, amount, isCounter, isTap, nameKey, shownName, valueOf, wayOf } from './insights';
 import { hasTag, tagKey, tagsOf, withTags } from './tags';
 import { focusLeft, getFocus, getStopwatch, setFocus, setStopwatch, type Focus } from './timer';
 import { reflectionId, type Period } from './review';
@@ -288,15 +288,15 @@ async function giveBackXP(rows: XPTransaction[]) {
   await updateStats({ totalXP: stats.totalXP + missing.reduce((sum, row) => sum + row.amount, 0), coins: stats.coins + missing.reduce((sum, row) => sum + Math.max(0, Math.floor(row.amount / 10)), 0) });
 }
 
-export type LogDraft = { value: MetricLog['value']; note?: string; at?: Date; tags?: string[]; /** The person's own tags. Left out, an entry keeps the ones it has. */ own?: string[] };
+export type LogDraft = { /** Given when the caller wants to find it again. */ id?: string; value: MetricLog['value']; note?: string; at?: Date; tags?: string[]; /** The person's own tags. Left out, an entry keeps the ones it has. */ own?: string[] };
 
 /** Save a metric log. Entries for a past day are kept but earn no XP, so filling in history is never a way to farm it. */
-export async function logMetric(metric: MetricDefinition, { value, note = '', at = new Date(), tags = [], own = [] }: LogDraft) {
+export async function logMetric(metric: MetricDefinition, { id = uuid('ml_'), value, note = '', at = new Date(), tags = [], own = [] }: LogDraft) {
   const date = dayOf(at);
   const xp = date === todayKey() ? 8 : 0;
   return db.transaction('rw', [db.metricLogs, db.userStats, db.xpTransactions, db.settings], async () => {
     await db.metricLogs.add({
-      id: uuid('ml_'),
+      id,
       metricId: metric.id,
       timestamp: at.toISOString(),
       date,
@@ -381,7 +381,7 @@ export const byPlace = (a: Pick<MetricDefinition, 'order'>, b: Pick<MetricDefini
 /** Start keeping something new, or show it again if it is only hidden. */
 export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' | 'unit'>) {
   return db.transaction('rw', [db.metricDefinitions, db.categories], async () => {
-    const found = await db.metricDefinitions.filter((metric) => metric.name.trim().toLowerCase() === draft.name.trim().toLowerCase()).first(), now = new Date().toISOString();
+    const found = await db.metricDefinitions.filter((metric) => nameKey(metric.name) === nameKey(draft.name)).first(), now = new Date().toISOString();
     if (found) { if (found.archived) await db.metricDefinitions.update(found.id, { archived: false, updatedAt: now }); return { ...found, archived: false }; }
     const categories = await db.categories.toArray(), home = (categories.find((category) => category.name === 'Health') ?? categories[0])?.id;
     const [, , icon = 'Activity', color = freeColor((await db.metricDefinitions.toArray()).map((metric) => metric.color))] = METRIC_IDEAS.find(([name]) => name.toLowerCase() === draft.name.trim().toLowerCase()) ?? [];
@@ -390,6 +390,21 @@ export async function trackMetric(draft: Pick<MetricDefinition, 'name' | 'type' 
     return metric;
   });
 }
+
+/** Give something a button to count with. False if it is already kept in a way that cannot be counted, such as 1 to 10. */
+export async function startCounting(name: string) {
+  const idea = METRIC_IDEAS.find((one) => isCountIdea(one) && nameKey(one[0]) === nameKey(name));
+  return db.transaction('rw', [db.metricDefinitions, db.categories], async () => {
+    const found = await db.metricDefinitions.filter((metric) => nameKey(metric.name) === nameKey(name)).first();
+    if (found && !isCounter({ ...found, archived: false, quickLogEnabled: true })) return false;
+    const metric = await trackMetric({ name: idea?.[0] ?? name.trim(), type: 'number', unit: idea?.[1] ?? 'times' });
+    if (!metric.quickLogEnabled) await db.metricDefinitions.update(metric.id, { quickLogEnabled: true, updatedAt: new Date().toISOString() });
+    return true;
+  });
+}
+
+/** What has a button to count with, in an order that stays put: a button must not move under the finger. */
+export const countersOf = (metrics: MetricDefinition[]) => metrics.filter(isCounter).sort((a, b) => byPlace(a, b) || a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name));
 
 /**
  * Does this number look like a slip of the finger? A weight more than 15% away from the nearest one

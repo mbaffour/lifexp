@@ -95,6 +95,9 @@ export function wayOf(metric: MetricDefinition): Way {
 export const isTap = (metric: MetricDefinition) =>
   metric.quickLogEnabled && !metric.archived && metric.type === 'number' && wayOf(metric) === 'event' && !AMOUNT_UNIT.test(metric.unit) && !isMoney(metric.unit);
 
+/** What gets a button to count with. A yes or no counts its yeses. */
+export const isCounter = (metric: MetricDefinition) => isTap(metric) || (metric.type === 'boolean' && metric.quickLogEnabled && !metric.archived);
+
 /** A log as a number. Text counts as one, "7:30" as 7.5, and what cannot be read is left out. */
 export function valueOf(log: MetricLog, metric?: MetricDefinition): number | null {
   if (typeof log.value === 'boolean') return log.value ? 1 : 0;

@@ -44,15 +44,21 @@ export const METRIC_IDEAS: [name: string, unit: string, icon: string, color: str
   ['Blood pressure', '', 'HeartPulse', '#dc2626', { type: 'text' }],
   ['Bloating', '/10', 'CircleDot', '#c2410c', { type: 'scale' }],
   ['Stomach pain', '/10', 'Zap', '#be123c', { type: 'scale' }],
-  ['Coffees', 'cups', 'Coffee', '#92400e'],
   ['Pees', 'times', 'Toilet', '#ca8a04'],
+  ['Poops', 'times', 'SmilePlus', '#a16207'],
+  ['Sex', 'times', 'Heart', '#db2777'],
+  ['Coffees', 'cups', 'Coffee', '#92400e'],
   ['Showers', 'showers', 'ShowerHead', '#0ea5e9'],
   ['Teeth brushed', 'times', 'Sparkles', '#14b8a6'],
   ['Headaches', 'times', 'Brain', '#e11d48'],
   ['Naps', 'naps', 'BedDouble', '#6366f1'],
   ['Alcohol', 'drinks', 'Wine', '#9f1239'],
+  ['Snacks', 'times', 'Pizza', '#ea580c'],
+  ['Hugs', 'hugs', 'UsersRound', '#0d9488'],
   ['Laundry', 'loads', 'WashingMachine', '#2563eb'],
   ['Steps', 'steps', 'Footprints', '#16a34a', { logMode: 'dailySummary' }],
 ];
+/** The ideas that are counted one at a time. */
+export const isCountIdea = ([, , , , more]: (typeof METRIC_IDEAS)[number]) => !more;
 /** Icons to choose from for a metric. */
 export const METRIC_ICONS = ['Activity', 'UtensilsCrossed', 'Pizza', 'Salad', 'Coffee', 'Droplets', 'Wine', 'Pill', 'Thermometer', 'HeartPulse', 'Zap', 'Brain', 'Smile', 'BatteryCharging', 'Moon', 'BedDouble', 'Scale', 'Toilet', 'CircleDot', 'Footprints', 'Dumbbell', 'Bike', 'Sun', 'BookOpen', 'Music', 'Gamepad2', 'WalletCards', 'Heart'];
