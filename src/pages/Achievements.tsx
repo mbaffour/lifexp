@@ -25,7 +25,30 @@ export function Achievements() {
   const awards = data.achievements
     .map((achievement) => ({ achievement, progress: awardProgress(achievement, ctx) }))
     .sort((a, b) => Number(Boolean(b.achievement.unlockedAt)) - Number(Boolean(a.achievement.unlockedAt)) || (b.achievement.unlockedAt ?? '').localeCompare(a.achievement.unlockedAt ?? '') || (b.progress ? b.progress.value / b.progress.target : 0) - (a.progress ? a.progress.value / a.progress.target : 0) || a.achievement.xpReward - b.achievement.xpReward);
-  const unlocked = awards.filter((a) => a.achievement.unlockedAt).length;
+  const earned = awards.filter((a) => a.achievement.unlockedAt), toEarn = awards.filter((a) => !a.achievement.unlockedAt), unlocked = earned.length;
+  const card = ({ achievement, progress: p }: (typeof awards)[number]) => {
+    const isUnlocked = Boolean(achievement.unlockedAt);
+    return (
+      <article key={achievement.id} className={`award ${isUnlocked ? 'unlocked' : ''}`}>
+        <span className="medal-sm"><Icon name={achievement.icon} size={20} /></span>
+        <div>
+          <strong>{achievement.name}</strong>
+          <small>{achievement.description}</small>
+          {isUnlocked ? (
+            <small className="faint"><Check size={12} strokeWidth={3} /> {prettyDate(dateKey(achievement.unlockedAt!))}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
+          ) : p ? (
+            <>
+              <span className="bar"><span style={{ width: `${(p.value / p.target) * 100}%` }} /></span>
+              <small className="faint">{num(p.value)}/{num(p.target)}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
+            </>
+          ) : xpEnabled ? (
+            <small className="faint">+{achievement.xpReward} XP</small>
+          ) : null}
+        </div>
+        {isUnlocked ? <ShareButton what={achievement.name} ask={() => ({ kind: 'award', award: achievement })} /> : null}
+      </article>
+    );
+  };
   const xpFromQuests = data.xpTransactions.filter((x) => x.sourceType === 'quest').reduce((s, x) => s + x.amount, 0);
 
   return (
@@ -116,31 +139,9 @@ export function Achievements() {
       <section className="card">
         <header className="card-head"><h2>Awards</h2><span className="count">{unlocked} of {awards.length} unlocked</span></header>
         <p className="note">Awards unlock by themselves when your logs meet them{xpEnabled ? ', and pay their XP once' : ''}.</p>
-        <div className="award-grid">
-          {awards.map(({ achievement, progress: p }) => {
-            const isUnlocked = Boolean(achievement.unlockedAt);
-            return (
-              <article key={achievement.id} className={`award ${isUnlocked ? 'unlocked' : ''}`}>
-                <span className="medal-sm"><Icon name={achievement.icon} size={20} /></span>
-                <div>
-                  <strong>{achievement.name}</strong>
-                  <small>{achievement.description}</small>
-                  {isUnlocked ? (
-                    <small className="faint"><Check size={12} strokeWidth={3} /> {prettyDate(dateKey(achievement.unlockedAt!))}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
-                  ) : p ? (
-                    <>
-                      <span className="bar"><span style={{ width: `${(p.value / p.target) * 100}%` }} /></span>
-                      <small className="faint">{num(p.value)}/{num(p.target)}{xpEnabled ? ` · +${achievement.xpReward} XP` : ''}</small>
-                    </>
-                  ) : xpEnabled ? (
-                    <small className="faint">+{achievement.xpReward} XP</small>
-                  ) : null}
-                </div>
-                {isUnlocked ? <ShareButton what={achievement.name} ask={() => ({ kind: 'award', award: achievement })} /> : null}
-              </article>
-            );
-          })}
-        </div>
+        {toEarn.length ? <><h3 className="award-part">Still to earn</h3><div className="award-grid">{toEarn.map(card)}</div></> : null}
+        {earned.length ? <><h3 className="award-part">Earned</h3><div className="award-grid">{earned.slice(0, 3).map(card)}</div></> : null}
+        {earned.length > 3 ? <details className="resting"><summary>{earned.length - 3} earned before</summary><div className="award-grid">{earned.slice(3).map(card)}</div></details> : null}
       </section>
     </main>
   );

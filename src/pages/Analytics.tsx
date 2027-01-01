@@ -54,7 +54,7 @@ export function Analytics() {
         <TimeChart data={series.map((day) => ({ date: day.date, value: xpOn ? day.xp : day.habits }))} kind="bars" unit={xpOn ? 'XP' : 'done'} sum since={firstRecord(data.habitCompletions.map((row) => row.date), data.metricLogs.map((row) => row.date), data.timeEntries.map((row) => dateKey(row.startTime)))} />
       </ChartPanel>
 
-      <ChartPanel title="Active days" subtitle="Darker means more logged">
+      <ChartPanel title="Active days" subtitle="Stronger colour means more logged">
         {heat.some((day) => day.xp || day.habits || day.time || day.metrics) ? <HeatCalendar days={heat} /> : <div className="empty-state">Each day you log something gets a square here.</div>}
       </ChartPanel>
 

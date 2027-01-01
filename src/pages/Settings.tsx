@@ -34,6 +34,16 @@ export function Settings() {
   if (!data?.settings || !data.profile) return null;
 
   const uses = (id: string) => [data.habits, data.metricDefinitions, data.timeEntries, data.todoItems, data.timetableBlocks.filter((row) => !row.on || row.rule)].reduce((sum, rows) => sum + rows.filter((row) => row.categoryId === id).length, 0);
+  // A long list of names nobody uses only hides the ones in use. One made or changed by hand stays in sight.
+  const kept = (category: Category) => uses(category.id) > 0 || !category.description || category.updatedAt !== category.createdAt;
+  const used = data.categories.filter(kept), spare = data.categories.filter((category) => !kept(category)), fold = used.length > 0 && spare.length > 3;
+  const categoryRow = (category: Category) => (
+    <button key={category.id} aria-label={`Edit ${category.name}`} onClick={() => setEditing(category)}>
+      <span className="color-dot" style={{ background: category.color }} />
+      <strong>{category.name}</strong>
+      <small>{uses(category.id) ? plural(uses(category.id), 'item') : 'Not used yet'}</small>
+    </button>
+  );
   const updateSetting = async <K extends keyof SettingsRecord>(key: K, value: SettingsRecord[K]) => {
     await db.settings.update('settings', { [key]: value } as Partial<SettingsRecord>);
     // App applies the theme and accent to the page whenever settings change.
@@ -107,15 +117,8 @@ export function Settings() {
 
       <section className="card">
         <header className="card-head"><h2>Categories</h2><span className="count">{data.categories.length}</span><button className="btn small" onClick={() => setEditing('new')}><Plus size={15} /> New category</button></header>
-        <div className="category-manager">
-          {data.categories.map((category) => (
-            <button key={category.id} aria-label={`Edit ${category.name}`} onClick={() => setEditing(category)}>
-              <span className="color-dot" style={{ background: category.color }} />
-              <strong>{category.name}</strong>
-              <small>{uses(category.id) ? plural(uses(category.id), 'item') : 'Not used yet'}</small>
-            </button>
-          ))}
-        </div>
+        <div className="category-manager">{(fold ? used : data.categories).map(categoryRow)}</div>
+        {fold ? <details className="resting"><summary>{spare.length} not used yet</summary><div className="category-manager">{spare.map(categoryRow)}</div></details> : null}
       </section>
 
       <section className="card">
