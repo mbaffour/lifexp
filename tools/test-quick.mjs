@@ -78,6 +78,17 @@ try {
     assert.equal(quickList('worked out yesterday', own)[0].hint, 'Tick for yesterday'); assert.equal(quickList('weight 180 yesterday', own)[0].hint, 'Log 180 lbs, yesterday'); assert.equal(quickList('took a poop at 8am', own)[0].hint, 'Log it, 8:00 AM'); assert.equal(quickList('had pizza', own)[1].hint, 'Log “pizza”');
     assert.equal(quickList('water', { ...own, marks: new Map([['w', new Map([['2026-06-16', { count: 8, done: true, skipped: false, slips: 0 }]])]]) })[0].kind, 'habit');
   });
+  check('several things in one line', () => {
+    const own = { ...data, habits: [habit('w', 'Drink water', { targetCount: 8, unit: 'cups' }), habit('e', 'Exercise'), habit('rw', 'Read and write')], metrics: [metric('kg', 'Weight', 'lbs', { logMode: 'dailySummary' }), metric('m', 'Mood', '/10', { type: 'scale' }), metric('sl', 'Sleep hours', 'hours'), metric('f', 'Food', '', { type: 'text' })], marks: new Map() };
+    const says = (text) => { const [row] = quickList(text, own); return row.kind === 'many' ? row.parts.map((part) => `${part.metric?.id ?? part.habit.id} ${part.value ?? part.count ?? part.kind}${part.when ? ` ${part.when.date}` : ''}`).join(', ') + (row.left ? ` | ${row.left}` : '') : row.kind; }, bad = [];
+    for (const [text, want] of Object.entries({
+      'weight 181, slept 7.5 and mood 6': 'kg 181, sl 7.5, m 6', 'weight 181 slept 7 mood 6': 'kg 181, sl 7, m 6', 'slept 7h30, weight 181 lbs': 'sl 7.5, kg 181', 'weight 181,5, mood 7': 'kg 181.5, m 7', 'mood 7 & 2 cups of water': 'm 7, w 2', 'weight 181; exercise; mood 8': 'kg 181, e habit, m 8',
+      'weight 180 and slept 7 yesterday': 'kg 180 2026-06-16, sl 7 2026-06-16', 'yesterday: weight 180, slept 7': 'kg 180 2026-06-16, sl 7 2026-06-16', 'weight 181 and mood 6 yesterday at 9pm': 'kg 181, m 6 2026-06-16',
+      'weight 181, mood good': 'kg 181, m open', 'weight 181, slept 7, buy milk': 'kg 181, sl 7 | buy milk', 'ate eggs and toast': 'log', 'read and write': 'habit', 'buy milk and eggs': 'todo', 'call mum, dad': 'todo', 'weight 181 and buy milk': 'todo', 'note weight 181, slept 7': 'note', 'weight 181': 'log', 'weight 181.5': 'log',
+    })) if (says(text) !== want) bad.push(`${text}: got ${says(text)}, want ${want}`);
+    assert.deepEqual(bad, []);
+    const [row] = quickList('weight 181, slept 7, buy milk', own); assert.deepEqual([row.title, row.hint], ['Weight 181 lbs and Sleep 7 hours', 'Log both. “buy milk” stays in the box']);
+  });
   check('timer, focus, note and pages', () => {
     assert.deepEqual([first('start reading').kind, first('start reading').name], ['timer', 'reading']);
     assert.equal(first('focus 50').minutes, 50); assert.equal(first('focus').minutes, 25); assert.equal(first('focus on thesis').name, 'thesis'); assert.deepEqual([first('focus thesis 45').name, first('focus thesis 45').minutes], ['thesis', 45]);
