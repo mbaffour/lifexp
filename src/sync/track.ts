@@ -30,6 +30,12 @@ export interface SyncState {
 /** Another device in the same sync, for the list. */
 export interface SyncDevice { id: `device:${string}`; name: string; seen: string }
 
+/** Kept for passing a file between devices (carry.ts): who this is, and copies of the last files. */
+export type Rows = Partial<Record<string, Row[]>>;
+export interface CarryMe { id: 'me'; device: string; family: string; name: string; knows: string[]; /** Entries deleted here or elsewhere, and when that was noticed. */ gone?: Record<string, string>; sentAt?: string; tookAt?: string; tookFrom?: string }
+export interface CarrySnap { id: `file:${string}`; file: string; at: number; rows: Rows }
+export type Carried = CarryMe | CarrySnap;
+
 /** What of the settings belongs to the person. The look, sounds and backup dates belong to the device. */
 const SETTINGS = ['xpEnabled', 'weekStartsOn', 'units', 'weightUnit', 'timeFormat', 'dateFormat', 'dailyResetTime', 'dashboardWidgets', 'syncBase', 'questPicks', 'currency'];
 export const shared = (table: string, row: Row | null | undefined): Row | null =>

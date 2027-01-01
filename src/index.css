@@ -1699,3 +1699,7 @@ html:has(.arrange .held) { user-select: none; -webkit-user-select: none; cursor:
 .sheet-actions > .note { margin: 0 auto 0 0; }
 .dare .row-main > strong, .today-challenges .row-main > small { white-space: normal; }
 .challenges .row.dare, .today-challenges > .row:first-of-type { border-top: 0; }
+
+.send-steps { margin: 0 0 12px; padding-left: 1.3em; display: grid; gap: 8px; list-style: decimal; }
+.form-error.wide { flex-basis: 100%; }
+.setup-card .row-actions { justify-content: center; }

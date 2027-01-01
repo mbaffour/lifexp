@@ -41,9 +41,9 @@ import { earnedOn } from '../utils/progression';
 import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
 import { addUp, baseNow } from '../sync/tidy';
-import { tracking, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
+import { tracking, type Carried, type SyncDevice, type SyncState, type Waiting } from '../sync/track';
 
-export const APP_VERSION = '1.20.0';
+export const APP_VERSION = '1.21.0';
 export const SCHEMA_VERSION = 3;
 
 export class LifeXPDatabase extends Dexie {
@@ -69,6 +69,7 @@ export class LifeXPDatabase extends Dexie {
   /** Sync: this device's side of it, the other devices, and the changes still to be sent. */
   syncState!: Table<SyncState | SyncDevice, string>;
   outbox!: Table<Waiting, string>;
+  carried!: Table<Carried, string>;
 
   constructor() {
     super('LifeXP');
@@ -112,6 +113,7 @@ export class LifeXPDatabase extends Dexie {
     this.version(3).stores({ dayNotes: 'date' });
     this.version(4).stores({ rewards: 'id' });
     this.version(5).stores({ syncState: 'id', outbox: 'key' });
+    this.version(6).stores({ carried: 'id' });
     this.use(tracking);
   }
 }
@@ -650,6 +652,7 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
     db.timetableBlocks,
     db.dayNotes,
     db.rewards,
+    db.carried,
   ];
 
   await db.transaction('rw', tables, async () => {
@@ -690,6 +693,10 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
   if (await db.syncState.get('sync')) {
     if (mode === 'replace') await db.settings.update('settings', { demo: false, syncBase: { ...(await baseNow()), family } });
     else await addUp();
+  } else if (mode === 'replace') {
+    // Gone back to an older copy: what is missing from it was not deleted, so the files passed
+    // between devices (sync/carry.ts) start from nothing in common again.
+    await db.settings.update('settings', { syncBase: undefined });
   }
   // Only once the new records are in: a failed restore changes nothing.
   if (mode === 'replace') forgetLocalState();

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Download, Plus } from 'lucide-react';
+import { Devices } from '../components/Devices';
 import { SyncCard } from '../components/SyncCard';
+import { useSyncState } from '../sync/run';
+import { broughtCode } from '../sync/server';
 import { CategorySheet } from '../components/CategorySheet';
 import { useToast } from '../components/Toast';
 import { changeWeightUnit } from '../utils/actions';
@@ -29,7 +32,7 @@ const accents = ['#6d5dfc', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48
 export function Settings() {
   const data = useLifeData();
   const toast = useToast(), offer = useInstallOffer(), [editing, setEditing] = useState<Category | 'new' | null>(null), [badge, setBadged] = useState(badgeOn);
-  const { hash } = useLocation(), loaded = Boolean(data?.profile);
+  const syncing = Boolean(useSyncState()), { hash } = useLocation(), loaded = Boolean(data?.profile);
   useEffect(() => { if (loaded && hash === '#sync') document.getElementById('sync')?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
   if (!data?.settings || !data.profile) return null;
 
@@ -101,7 +104,7 @@ export function Settings() {
         </div>
       </section>
 
-      <SyncCard key={hash} demo={Boolean(data.settings.demo)} own={!data.settings.demo && [data.habitCompletions, data.metricLogs, data.timeEntries, data.todoItems, data.timetableBlocks, data.dayNotes, data.reports, data.rewards].some((rows) => rows.length)} />
+      {syncing || broughtCode() ? <SyncCard key={hash} demo={Boolean(data.settings.demo)} own={!data.settings.demo && [data.habitCompletions, data.metricLogs, data.timeEntries, data.todoItems, data.timetableBlocks, data.dayNotes, data.reports, data.rewards].some((rows) => rows.length)} /> : <Devices demo={Boolean(data.settings.demo)} />}
 
       <section className="card">
         <header className="card-head"><h2>Units and time</h2></header>
@@ -124,7 +127,7 @@ export function Settings() {
       <section className="card">
         <div className="privacy-note">
           <strong>Privacy note</strong>
-          <p>LifeXP has no accounts and no ads. Your records stay in this browser unless you export them or turn on sync. With sync on, they are locked on your device before they are sent, and only a device with your code can open them.</p>
+          <p>LifeXP has no accounts and no ads. Your records stay in this browser unless you save or send them yourself. There is no server that holds them.</p>
         </div>
       </section>
       {editing ? <CategorySheet category={editing === 'new' ? undefined : editing} all={data.categories} uses={editing === 'new' ? 0 : uses(editing.id)} onClose={() => setEditing(null)} /> : null}

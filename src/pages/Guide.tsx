@@ -84,8 +84,8 @@ const sections = [
   {
     title: 'Privacy and local storage',
     body: [
-      'There are no accounts. Your data stays inside your browser unless you export it or turn on sync.',
-      'To use LifeXP on more than one device, open Settings and turn on sync. You get a code for your other devices. Records are locked with it before they are sent, so the server in between cannot read them. Changes made offline are joined later, and running timers, the theme and sounds stay with each device. Keep the code somewhere safe: nobody can recover it for you.',
+      'There are no accounts. Your data stays inside your browser unless you save or send it yourself.',
+      'To use LifeXP on more than one device, open Settings and press Send to a device. It makes one file. Get it to your other device with AirDrop, Quick Share, a message to yourself or your cloud drive, and press Bring in a file there. What you added, changed or deleted on either is joined. Do the same the other way to bring both up to date. Running timers, the theme and sounds stay with each device. The file is not locked, so send it only to yourself.',
     ],
   },
   {
@@ -103,7 +103,7 @@ const sections = [
   {
     title: 'Future plans',
     body: [
-      'Future improvements could include deeper correlation tools, custom dashboard layouts, more report templates, and optional encrypted sync if the project ever grows beyond local-only storage.',
+      'Future improvements could include deeper correlation tools, custom dashboard layouts, and more report templates.',
       'For now, the priority is the core promise: track your life, understand your patterns, keep your data, and make tiny actions feel visible.',
     ],
   },
