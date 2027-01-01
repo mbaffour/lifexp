@@ -5,7 +5,7 @@
 import { differenceInCalendarDays, getDay, parseISO } from 'date-fns';
 import type { DayNote, Habit, HabitCompletion, MetricDefinition, MetricLog } from '../types';
 import { FIRST_DAY, addDaysToKey, dateKey, prettyClock, prettyTime, todayKey } from './dates';
-import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, weekStartOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart } from './habits';
+import { allMarks, asked, contextOf, isQuit, milestoneName, quitInfo, rateOf, streakLabel, streakOf, strengthOf, weekStartOf, type HabitContext, type HabitDays, type QuitInfo, type WeekStart, isTally } from './habits';
 import { num, unitFor } from './format';
 import { CURRENCIES, money } from './region';
 import { tagKey, tagsOf } from './tags';
@@ -171,6 +171,14 @@ export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
         logs: slips.filter((row) => row.habitId === habit.id && row.date >= start).map((row): MetricLog => ({ id: row.id, metricId: habit.id, timestamp: row.completedAt ?? row.createdAt, date: row.date, value: 1, note: row.notes, tags: row.completedAt && dateKey(row.completedAt) === row.date && dateKey(row.createdAt) === row.date ? ['event'] : ['daily-summary'], createdAt: row.createdAt, updatedAt: row.createdAt })).sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
       };
     }
+    if (isTally(habit)) {
+      // Read like anything else that happens: how many a day, when, and how that changes.
+      const own = data.habitCompletions.filter((row) => row.habitId === habit.id && !row.skipped && !row.slip && row.count > 0), first = [dateKey(habit.createdAt), ...own.map((row) => row.date)].sort()[0];
+      return {
+        ...base, unit: habit.unit, way: 'event', days: between(first, today).map((date) => ({ date, value: marks.get(date)?.count ?? 0 })),
+        logs: own.map((row): MetricLog => ({ id: row.id, metricId: habit.id, timestamp: row.completedAt ?? row.createdAt, date: row.date, value: row.count, note: row.notes, tags: row.completedAt && dateKey(row.createdAt) === row.date ? ['event'] : ['daily-summary'], createdAt: row.createdAt, updatedAt: row.createdAt })).sort((a, b) => a.date.localeCompare(b.date) || a.timestamp.localeCompare(b.timestamp)),
+      };
+    }
     // Days it was not asked for are left out unless it was done anyway. Flexible schedules ask for no day in particular, so every day counts here.
     const start = [dateKey(habit.createdAt), ...marks.keys()].sort()[0];
     const chosen = habit.frequency.type === 'specificDays' ? new Set(asked(habit, marks, ctx).map((row) => row.date)) : undefined;
@@ -286,7 +294,7 @@ const pairMean = (rows: { upper: number; lower: number }[]) => `${Math.round(mea
 
 /** The headline for one thing: today's count for what happens, the latest reading for what is measured. */
 export function headline(subject: Subject): { value: string; note: string } {
-  if (subject.habit && !subject.quit) {
+  if (subject.habit && subject.way === 'done') {
     const rate = rateOf(subject.habit.habit, subject.habit.marks, subject.habit.ctx, 30);
     return rate ? { value: `${rate.pct}%`, note: `${rate.done} of ${rate.asked} in 30 days` } : { value: 'New', note: 'Tick it off once to start' };
   }
@@ -317,7 +325,7 @@ const change = (now: number | undefined, before: number | undefined, unit: strin
 /** The numbers that matter for this kind of thing, for the chosen range. */
 export function statsFor(subject: Subject, range: number, today = todayKey()): Stat[] {
   const days = lastDays(subject.days, range, today);
-  if (subject.habit && !subject.quit) {
+  if (subject.habit && subject.way === 'done') {
     const { habit, marks, ctx } = subject.habit, streak = streakOf(habit, marks, ctx), rate = rateOf(habit, marks, ctx, range), strength = strengthOf(habit, marks, ctx).score;
     const total = [...marks.values()].filter((mark) => mark.done).length, before = range ? rateOf(habit, marks, ctx, range, addDaysToKey(today, -range)) : undefined;
     if (!total) return [];

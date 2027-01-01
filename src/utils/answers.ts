@@ -67,7 +67,7 @@ function about(subject: Subject, ask: Ask, span: Span | undefined, ctx: HabitCon
   const within = <T extends { date: string }>(rows: T[]) => rows.filter((row) => row.date <= today && (!span || (row.date >= span.from && row.date <= span.to)));
   const days = within(subject.days), logs = within(subject.logs), when = span ? ` ${span.words}` : '', known = days.filter((day) => subject.way !== 'event' || day.value > 0);
   const nothing = say(`nothing logged${when}`, subject.logs.length || subject.habit ? 'Open it to see the rest' : 'Log one to start');
-  if (ask === 'streak' && subject.habit && !subject.quit) {
+  if (ask === 'streak' && subject.habit && subject.way === 'done') {
     const streak = streakOf(subject.habit.habit, subject.habit.marks, ctx), unit = streak.unit === 'times' ? 'times' : streak.unit;
     return say(`${streak.current} ${unitFor(streak.current, unit)} in a row`, `Best ${streak.best}`);
   }

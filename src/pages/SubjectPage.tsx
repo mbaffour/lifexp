@@ -12,7 +12,7 @@ import { db } from '../db/lifexpDb';
 import { useLifeData } from '../hooks/useLifeData';
 import { useOnce } from '../hooks/useOnce';
 import { HabitForm } from '../components/HabitForm';
-import { HabitCheck, SlipSheet } from '../components/HabitCheck';
+import { AmountSheet, HabitCheck, SlipSheet } from '../components/HabitCheck';
 import { ReminderSheet } from '../components/ReminderSheet';
 import { TagSheet } from '../components/TagPick';
 import { ShareButton } from '../components/Share';
@@ -23,9 +23,9 @@ import { METRIC_ICONS } from '../data/ideas';
 import { YearGrid } from '../components/YearGrid';
 import { changeWeightUnit, clearHabitDay, deleteMetric, hideMetric, logHabit, sureToDelete } from '../utils/actions';
 import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, shortDay, todayKey, weekdayName } from '../utils/dates';
-import { num, plural } from '../utils/format';
+import { num, plural, unitFor } from '../utils/format';
 import { hasTag, tagKey, tagUse } from '../utils/tags';
-import { offDays, strengthOf, weekStartOf, type HabitDays } from '../utils/habits';
+import { isTally, offDays, strengthOf, weekStartOf, type HabitDays } from '../utils/habits';
 import { STOOL_TYPES, amount, beside, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, pressures, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
 import { UnitPick } from '../components/UnitPick';
@@ -124,7 +124,7 @@ export function SubjectPage() {
           {stats.map((stat) => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd>{stat.note ? <dd className="stat-note">{stat.note}</dd> : null}</div>)}
         </dl>
       ) : (
-        <section className="card"><div className="empty"><p>{subject.days.length ? 'Nothing logged in this range. Try a longer one.' : habit ? 'Tick this habit off once to start its analytics.' : 'Log it once and the analytics start here.'}</p></div></section>
+        <section className="card"><div className="empty"><p>{subject.days.length ? 'Nothing logged in this range. Try a longer one.' : habit && !isTally(habit) ? 'Tick this habit off once to start its analytics.' : 'Log it once and the analytics start here.'}</p></div></section>
       )}
 
       {days.length ? <MainChart subject={subject} days={days} start={start} /> : null}
@@ -281,8 +281,9 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 /** The last four weeks of a habit. Tap a past day to fix it. */
 function PastDays({ habit, marks, off }: { habit: Habit; marks: HabitDays; off: Set<string> }) {
-  const toast = useToast(), today = todayKey();
+  const toast = useToast(), today = todayKey(), tally = isTally(habit), [amount, setAmount] = useState('');
   const flip = async (date: string) => {
+    if (tally) return setAmount(date);
     if (marks.get(date)?.done || marks.get(date)?.skipped) {
       await clearHabitDay(habit, date);
       return toast(`${longDay(date)} cleared.`, 'info');
@@ -291,19 +292,20 @@ function PastDays({ habit, marks, off }: { habit: Habit; marks: HabitDays; off: 
     toast(xp ? `${habit.name} done. +${xp} XP` : `${longDay(date)} marked done.`);
   };
   return (
-    <Panel title="Forgot to tick it off?">
+    <Panel title={tally ? 'Forgot to count some?' : 'Forgot to tick it off?'}>
       <p className="note">Tap a day to change it. Days before today do not earn XP.</p>
       <div className="past-days">
         {lastNDays(28).map((date) => {
           const mark = marks.get(date), rest = mark?.skipped || off.has(date), part = mark?.count && !mark.done;
-          const say = mark?.done ? 'done' : mark?.skipped ? 'skipped' : off.has(date) ? 'day off' : part ? `${mark.count} of ${habit.targetCount}` : 'not done';
+          const say = tally ? `${num(mark?.count ?? 0)} ${unitFor(mark?.count ?? 0, habit.unit)}` : mark?.done ? 'done' : mark?.skipped ? 'skipped' : off.has(date) ? 'day off' : part ? `${mark.count} of ${habit.targetCount}` : 'not done';
           return (
             <button type="button" key={date} className={mark?.done ? 'on' : rest ? 'skip' : ''} aria-pressed={Boolean(mark?.done)} aria-label={`${longDay(date)}: ${say}`} onClick={() => flip(date)}>
-              <small>{weekdayName(date, 'letter')}</small><b>{Number(date.slice(8))}</b>{mark?.done ? <Check size={13} strokeWidth={3} /> : <i>{part ? `${mark.count}/${habit.targetCount}` : mark?.skipped ? 'Skip' : off.has(date) ? 'Off' : date === today ? 'Today' : ''}</i>}
+              <small>{weekdayName(date, 'letter')}</small><b>{Number(date.slice(8))}</b>{tally && mark?.count ? <i>{num(mark.count)}</i> : mark?.done ? <Check size={13} strokeWidth={3} /> : <i>{part ? `${mark.count}/${habit.targetCount}` : mark?.skipped ? 'Skip' : off.has(date) ? 'Off' : date === today ? 'Today' : ''}</i>}
             </button>
           );
         })}
       </div>
+      {amount ? <AmountSheet key={amount} habit={habit} count={marks.get(amount)?.count ?? 0} date={amount} onClose={() => setAmount('')} /> : null}
     </Panel>
   );
 }

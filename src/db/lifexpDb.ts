@@ -42,8 +42,14 @@ import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
 import type { Carried } from '../sync/track';
 
-export const APP_VERSION = '1.23.0';
+export const APP_VERSION = '1.24.0';
 export const SCHEMA_VERSION = 3;
+
+/** How the ideas were set up before version 8: how many, of what, and when. */
+const OLD_GOALS: Record<string, string> = Object.fromEntries(([
+  ['Drink water', 8, 'cups'], ['Exercise', 1, 'times', { type: 'timesPerWeek', timesPerWeek: 3 }], ['Read', 5, 'pages'], ['Go for a walk', 1, 'times'], ['Brush teeth', 2, 'times'], ['Meditate', 5, 'minutes'],
+  ['Call family', 1, 'times', { type: 'timesPerWeek', timesPerWeek: 1 }], ['Tidy up', 1, 'times', { type: 'specificDays', days: [6] }], ['Water the plants', 1, 'times', { type: 'customInterval', intervalDays: 4 }],
+] as [string, number, string, object?][]).map(([name, count, unit, frequency]) => [name, JSON.stringify([count, unit, frequency ?? { type: 'daily' }])]));
 
 export class LifeXPDatabase extends Dexie {
   userProfile!: Table<UserProfile, string>;
@@ -113,6 +119,16 @@ export class LifeXPDatabase extends Dexie {
     this.version(6).stores({ carried: 'id' });
     // Sync through a server is gone. Devices pass a file instead (sync/carry.ts).
     this.version(7).stores({ syncState: null, outbox: null });
+    // The ideas at the start came with a goal nobody had asked for, such as 8 cups a day. Where that
+    // goal was never changed the habit is only counted now. What was logged stays as it is.
+    this.version(8).upgrade(async (tx) => {
+      if ((await tx.table('settings').get('settings'))?.demo) return;
+      await tx.table<Habit>('habits').toCollection().modify((habit) => {
+        if (habit.kind === 'quit' || habit.tally !== undefined || OLD_GOALS[habit.name] !== JSON.stringify([habit.targetCount, habit.unit, habit.frequency])) return;
+        // The same moment on every device, so that two of them agree.
+        Object.assign(habit, { tally: true, targetCount: 1, frequency: { type: 'daily' }, updatedAt: new Date(Date.parse(habit.updatedAt) + 1).toISOString() });
+      });
+    });
   }
 }
 

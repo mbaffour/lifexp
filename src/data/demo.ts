@@ -15,9 +15,14 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
   const today = todayKey(), START = 56, day = (back: number) => addDaysToKey(today, -back);
   const at = (date: string, hour: number, minute = Math.floor(chance() * 60)) => new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`);
   const pick = (name: string) => [...HABIT_IDEAS, ...QUIT_IDEAS].find((idea) => idea.name === name)!;
+  // A person who counts some things and set themselves a goal or some days for others.
+  const own: Record<string, Partial<Habit>> = {
+    Exercise: { tally: undefined, frequency: { type: 'timesPerWeek', timesPerWeek: 3 } }, Read: { tally: undefined, targetCount: 5, unit: 'pages' },
+    'Call family': { tally: undefined, frequency: { type: 'timesPerWeek', timesPerWeek: 1 } }, 'Tidy up': { tally: undefined, frequency: { type: 'specificDays', days: [6] } },
+  };
   const born = momentOn(day(START)).toISOString();
-  const habits: Habit[] = ['Drink water', 'Exercise', 'Read', 'Sleep on time', 'Call family', 'Tidy up', 'Late-night scrolling'].map((name, i) => ({ ...makeHabit(pick(name), categories), createdAt: new Date(Date.parse(born) + i).toISOString(), quitFrom: name === 'Late-night scrolling' ? day(START) : undefined }));
-  const write: Habit = { ...makeHabit({ name: 'Write', icon: 'PenLine', color: '#f97316', category: 'Writing', unit: 'minutes', target: 30, frequency: { type: 'specificDays', days: [1, 2, 3, 4, 5] } }, categories), createdAt: new Date(Date.parse(born) + 7).toISOString() };
+  const habits: Habit[] = ['Drink water', 'Exercise', 'Read', 'Sleep on time', 'Call family', 'Tidy up', 'Late-night scrolling'].map((name, i) => ({ ...makeHabit(pick(name), categories), ...own[name], createdAt: new Date(Date.parse(born) + i).toISOString(), quitFrom: name === 'Late-night scrolling' ? day(START) : undefined }));
+  const write: Habit = { ...makeHabit({ name: 'Write', icon: 'PenLine', color: '#f97316', category: 'Writing', unit: 'minutes' }, categories), targetCount: 30, frequency: { type: 'specificDays', days: [1, 2, 3, 4, 5] }, createdAt: new Date(Date.parse(born) + 7).toISOString() };
   habits.splice(3, 0, write);
   const habit = (name: string) => habits.find((item) => item.name === name)!, metric = (name: string) => metrics.find((item) => item.name === name)!;
   // Kept in the unit this person uses, to one decimal as scales show it.
@@ -36,7 +41,9 @@ export function makeDemo(categories: Category[], metrics: MetricDefinition[]) {
   for (let back = START; back >= 0; back -= 1) {
     const date = day(back), weekday = new Date(`${date}T12:00:00`).getDay(), moved = chance() > 0.52, scrolled = back === 41 || back === 19;
     if (moved) done('Exercise', date, 18);
-    if (chance() > 0.2) done('Drink water', date, 20); else done('Drink water', date, 15, 5, { xpEarned: 0 });
+    // A few cups, and a few more as the weeks go by.
+    const cups = 2 + Math.round(chance() * 4 + (START - back) / 20);
+    for (let i = 0; i < cups; i += 1) done('Drink water', date, 8 + i, 1, i ? { xpEarned: 0 } : {});
     if (chance() > 0.35) done('Read', date, 21);
     if (weekday > 0 && weekday < 6 && chance() > 0.25) done('Write', date, 9);
     if (chance() > 0.4) done('Sleep on time', date, 22);

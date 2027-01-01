@@ -19,17 +19,26 @@ const BASE_XP = 20;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SCHEDULES: { type: HabitFrequency['type']; label: string }[] = [{ type: 'daily', label: 'Every day' }, { type: 'specificDays', label: 'Some days' }, { type: 'timesPerWeek', label: 'Times a week' }, { type: 'customInterval', label: 'Every few days' }];
 
-type Draft = Pick<Habit, 'name' | 'categoryId' | 'frequency' | 'targetCount' | 'unit' | 'difficulty' | 'xpReward' | 'icon' | 'color' | 'group'> & { quit: boolean; quitFrom: string; cost: string };
-const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { type: 'daily' }, targetCount: 1, unit: 'times', difficulty: 'easy', xpReward: BASE_XP, icon: 'Flame', color: '#f97316', quit: false, quitFrom: todayKey(), cost: '' });
+/** What a tap does. */
+type Mode = 'count' | 'tick' | 'goal';
+const MODES: { mode: Mode; label: string; note: string }[] = [
+  { mode: 'count', label: 'Count it', note: 'Each tap adds one. No goal, and nothing to miss.' },
+  { mode: 'tick', label: 'Tick it once', note: 'One tick a day, on the days you choose.' },
+  { mode: 'goal', label: 'Daily goal', note: 'Each tap adds one until your goal is met. It keeps counting after.' },
+];
+const modeOf = (habit: Habit): Mode => (habit.tally ? 'count' : habit.targetCount > 1 || habit.unit !== 'times' ? 'goal' : 'tick');
+
+type Draft = Pick<Habit, 'name' | 'categoryId' | 'frequency' | 'targetCount' | 'unit' | 'difficulty' | 'xpReward' | 'icon' | 'color' | 'group'> & { mode: Mode; quit: boolean; quitFrom: string; cost: string };
+const blank = (categoryId = ''): Draft => ({ name: '', categoryId, frequency: { type: 'daily' }, targetCount: 1, unit: 'times', difficulty: 'easy', xpReward: BASE_XP, icon: 'Flame', color: '#f97316', mode: 'count', quit: false, quitFrom: todayKey(), cost: '' });
 
 /** One form to add a habit or change one: what it is and how often come first, the rest is tucked away. */
 export function HabitForm({ habit, categories, taken, monday, groups = groupNames([]), onClose }: { habit?: Habit; groups?: string[]; categories: Category[]; taken: Set<string>; monday: boolean; onClose: () => void }) {
   const toast = useToast(), once = useOnce();
-  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank()));
+  const [form, setForm] = useState<Draft>(() => (habit ? { ...habit, mode: modeOf(habit), quit: habit.kind === 'quit', quitFrom: habit.quitFrom ?? dateKey(habit.createdAt), cost: habit.costPerDay ? String(habit.costPerDay) : '' } : blank()));
   const set = (change: Partial<Draft>) => setForm((now) => ({ ...now, ...change }));
   const { frequency } = form, order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
   const ideas = habit ? [] : (form.quit ? QUIT_IDEAS : HABIT_IDEAS).filter((idea) => !taken.has(idea.name.toLowerCase()));
-  const use = (idea: HabitIdea) => set({ name: idea.name, icon: idea.icon, color: idea.color, unit: idea.unit ?? 'times', targetCount: idea.target ?? 1, frequency: idea.frequency ?? { type: 'daily' }, categoryId: categoryIn(categories, idea.category)?.id ?? '' });
+  const use = (idea: HabitIdea) => set({ name: idea.name, icon: idea.icon, color: idea.color, unit: idea.unit ?? 'times', targetCount: 1, mode: idea.tally || idea.kind === 'quit' ? 'count' : 'tick', categoryId: categoryIn(categories, idea.category)?.id ?? '' });
   // The list shows what will be saved: the person's pick, or what fits the name so far.
   const categoryId = form.categoryId || guessCategory(categories, form.name, 'Custom');
 
@@ -38,11 +47,12 @@ export function HabitForm({ habit, categories, taken, monday, groups = groupName
     const name = form.name.trim(), now = new Date().toISOString();
     if (!name) return toast('Give the habit a name first.', 'warning');
     if (taken.has(name.toLowerCase()) && name.toLowerCase() !== habit?.name.toLowerCase()) return toast('That habit already exists.', 'warning');
-    if (!form.quit && frequency.type === 'specificDays' && !frequency.days?.length) return toast('Pick at least one day.', 'warning');
+    if (!form.quit && form.mode === 'goal' && !(form.targetCount >= 1)) return toast('Type your daily goal first.', 'warning');
+    if (!form.quit && form.mode !== 'count' && frequency.type === 'specificDays' && !frequency.days?.length) return toast('Pick at least one day.', 'warning');
     if (form.quit && form.quitFrom && !isRealDay(form.quitFrom)) return toast('Check the date of the last time.', 'warning');
-    const targetCount = Math.max(1, Math.round(Number(form.targetCount)) || 1);
+    const targetCount = form.mode === 'goal' ? Math.max(1, Math.round(form.targetCount)) : 1;
     const record = {
-      name, categoryId, unit: form.unit.trim() || 'times', targetCount: form.quit ? 1 : targetCount, frequency: form.quit ? { type: 'daily' as const } : frequency,
+      name, categoryId, unit: (form.mode !== 'tick' && form.unit.trim()) || 'times', targetCount: form.quit ? 1 : targetCount, tally: !form.quit && form.mode === 'count', frequency: form.quit || form.mode === 'count' ? { type: 'daily' as const } : frequency,
       difficulty: form.difficulty, xpReward: Math.max(0, Number(form.xpReward) || 0), icon: form.icon, color: form.color, updatedAt: now,
       kind: form.quit ? 'quit' as const : 'build' as const, quitFrom: form.quit ? (form.quitFrom && form.quitFrom <= todayKey() ? form.quitFrom : todayKey()) : undefined, costPerDay: form.quit ? readNumber(form.cost) || undefined : undefined, group: form.quit ? undefined : form.group?.trim() || undefined,
     };
@@ -77,6 +87,11 @@ export function HabitForm({ habit, categories, taken, monday, groups = groupName
         ) : (
           <>
             <fieldset className="schedule">
+              <legend>What a tap does</legend>
+              <div className="seg wide">{MODES.map((item) => <button type="button" key={item.mode} className={form.mode === item.mode ? 'on' : ''} aria-pressed={form.mode === item.mode} onClick={() => set({ mode: item.mode })}>{item.label}</button>)}</div>
+              <p className="note">{MODES.find((item) => item.mode === form.mode)?.note}</p>
+            </fieldset>
+            {form.mode === 'count' ? null : <fieldset className="schedule">
               <legend>How often</legend>
               <div className="seg wide">
                 {SCHEDULES.map((item) => {
@@ -89,12 +104,12 @@ export function HabitForm({ habit, categories, taken, monday, groups = groupName
               ) : null}
               {frequency.type === 'timesPerWeek' ? <div className="day-picks">{[1, 2, 3, 4, 5, 6].map((times) => <button type="button" key={times} aria-label={`${times} times a week`} aria-pressed={frequency.timesPerWeek === times} onClick={() => set({ frequency: { type: 'timesPerWeek', timesPerWeek: times } })}>{times}×</button>)}</div> : null}
               {frequency.type === 'customInterval' ? <label className="inline">Every<input type="number" min="2" max="90" value={frequency.intervalDays ?? 2} onChange={(e) => set({ frequency: { type: 'customInterval', intervalDays: Math.min(90, Math.max(1, Number(e.target.value) || 1)) } })} />days</label> : null}
-            </fieldset>
-            <div className="form-grid">
-              <label>How much each time<input type="number" min="1" value={form.targetCount || ''} onChange={(e) => set({ targetCount: Number(e.target.value) })} /></label>
+            </fieldset>}
+            {form.mode === 'tick' ? null : <div className="form-grid">
+              {form.mode === 'goal' ? <label>Daily goal<input type="number" min="1" value={form.targetCount || ''} onChange={(e) => set({ targetCount: Number(e.target.value) })} /></label> : null}
               <label>Counted in<input value={form.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="times" list="habit-units" /></label>
               <datalist id="habit-units">{['times', 'minutes', 'cups', 'pages', 'steps', 'hours'].map((unit) => <option key={unit} value={unit} />)}</datalist>
-            </div>
+            </div>}
           </>
         )}
 
@@ -109,7 +124,7 @@ export function HabitForm({ habit, categories, taken, monday, groups = groupName
                     <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="heroic">Heroic</option>
                   </select>
                 </label>
-                <label>Group on Today<input value={form.group ?? ''} maxLength={30} list="habit-groups" placeholder="None, or Morning" onChange={(e) => set({ group: e.target.value })} /></label>
+                {form.mode === 'count' ? null : <label>Group on Today<input value={form.group ?? ''} maxLength={30} list="habit-groups" placeholder="None, or Morning" onChange={(e) => set({ group: e.target.value })} /></label>}
                 <datalist id="habit-groups">{groups.map((name) => <option key={name} value={name} />)}</datalist>
                 <label>XP each day<input type="number" min="0" value={form.xpReward} onChange={(e) => set({ xpReward: Number(e.target.value) })} /></label>
               </>

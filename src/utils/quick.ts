@@ -2,7 +2,7 @@ import { COUNT_IDEAS } from '../data/ideas';
 import type { Habit, MetricDefinition } from '../types';
 import { answer, type Library } from './answers';
 import { plural, unitFor } from './format';
-import { isDue, isQuit, type HabitContext, type HabitDays } from './habits';
+import { asksAmount, isDue, isQuit, isTally, type HabitContext, type HabitDays } from './habits';
 import { addDaysToKey, prettyClock } from './dates';
 import { isFood, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
 import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
@@ -93,6 +93,10 @@ function forHabit(habit: Habit, data: QuickData, said: Omit<Said, 'name'> = {}, 
   const base = { id: `h-${habit.id}`, title: habit.name, icon: habit.icon, color: habit.color }, mark = data.marks.get(habit.id)?.get(day), today = day === data.ctx.today;
   if (isQuit(habit)) return { ...base, kind: 'slip', habit, hint: 'Log a slip' };
   const value = said.value === undefined ? undefined : inUnit(said.value, said.unit, habit.unit);
+  if (isTally(habit)) {
+    if ((value === undefined && asksAmount(habit)) || (said.value !== undefined && !value)) return { ...base, kind: 'go', to: `/app/habits/${habit.id}`, hint: 'Open' };
+    return { ...base, kind: 'habit', habit, count: value ?? 1, hint: `Add ${show(value ?? 1)} ${unitFor(value ?? 1, habit.unit)}${mark?.count ? ` to ${show(mark.count)}` : ''}` };
+  }
   if (mark?.done && value === undefined) return { ...base, kind: 'go', to: `/app/habits/${habit.id}`, hint: `Done ${today ? 'today' : 'yesterday'}. Open` };
   if (habit.targetCount <= 1) return { ...base, kind: 'habit', habit, hint: today ? 'Tick for today' : 'Tick' };
   // 20 minutes of something kept in pages: ask, do not guess.

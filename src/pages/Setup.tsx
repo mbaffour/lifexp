@@ -9,8 +9,7 @@ import { BringIn } from '../components/Devices';
 import { useToast } from '../components/Toast';
 import { startCounting } from '../utils/actions';
 import { keepStorage } from '../utils/backup';
-import { scheduleLabel } from '../utils/habits';
-import { readNumber, targetLabel } from '../utils/format';
+import { readNumber } from '../utils/format';
 import { isCounter, shownName } from '../utils/insights';
 import { currencySign, settingsFor } from '../utils/region';
 import { UnitPick } from '../components/UnitPick';
@@ -84,7 +83,8 @@ export function Setup() {
           <h1>What do you want to keep an eye on?</h1>
           <p>Two or three is plenty. You can add your own, change these or drop them at any time.</p>
           <h2>Habits to build</h2>
-          <div className="ideas" role="group" aria-label="Habits to build">{build.map((habit) => chip(habit.name, habit.icon, habit.color, habit.targetCount > 1 ? targetLabel(habit.targetCount, habit.unit) : scheduleLabel(habit)))}</div>
+          <p>No goals are set for you. Tap each time you do one, and watch how it changes.</p>
+          <div className="ideas" role="group" aria-label="Habits to build">{build.map((habit) => chip(habit.name, habit.icon, habit.color, habit.tally ? undefined : 'Tick once a day'))}</div>
           <h2>Habits to break</h2>
           <div className="ideas" role="group" aria-label="Habits to break">{breaking.map((habit) => chip(habit.name, habit.icon, habit.color))}</div>
           {picked.has('Smoking') ? (

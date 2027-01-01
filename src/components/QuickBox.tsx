@@ -6,7 +6,7 @@ import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
 import { logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTodo, trackMetric } from '../utils/actions';
 import { momentOn, todayKey } from '../utils/dates';
-import { plural, unitFor } from '../utils/format';
+import { num, plural, unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import type { Library } from '../utils/answers';
 import { amount, subjectsOf } from '../utils/insights';
@@ -72,7 +72,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     }
     else if (item.kind === 'habit') {
       const result = await logHabit(item.habit, { count: item.count, ...(back ? { date: item.when!.date } : {}) });
-      say(result.done ? `${item.habit.name} done${on}.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}${on}.`, result.xp);
+      say(item.habit.tally ? `${item.habit.name}: ${num(result.count)} ${unitFor(result.count, item.habit.unit)}${on || ' today'}.` : result.done ? `${item.habit.name} done${on}.` : `${item.habit.name}: ${result.count} of ${item.habit.targetCount} ${unitFor(item.habit.targetCount, item.habit.unit)}${on}.`, result.xp);
     } else if (item.kind === 'log') {
       const odd = await oddReading(item.metric, item.value, { at });
       if (odd) return setNext({ kind: 'open', metric: item.metric, when: item.when, doubt: { ...odd, value: String(item.value) } });
