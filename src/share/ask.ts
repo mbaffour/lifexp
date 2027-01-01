@@ -32,6 +32,7 @@ export const isPrivateAward = (award: Achievement) => ['poop_log_1', 'weight_5',
 
 /** Is there enough to be worth a picture? */
 export function canShare(subject: Subject) {
+  if (subject.pressure) return false;   // a picture would show half of it
   if (subject.quit) return subject.quit.days >= 1;
   return subject.days.filter((day) => (subject.way === 'done' ? day.value : true)).length >= ENOUGH && (subject.way !== 'event' || subject.days.filter((day) => day.value).length >= ENOUGH);
 }

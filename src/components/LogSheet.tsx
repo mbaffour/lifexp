@@ -6,7 +6,7 @@ import { useOnce } from '../hooks/useOnce';
 import { useSheet } from '../hooks/useSheet';
 import { useTags } from '../hooks/useTags';
 import { dayMonth, dayOf, isRealDay, momentOn, todayKey } from '../utils/dates';
-import { STOOL_TYPES, amount, isFood, isStool, stoolType, valueOf, wayOf } from '../utils/insights';
+import { STOOL_TYPES, amount, isFood, isPressure, isStool, readPressure, stoolType, valueOf, wayOf } from '../utils/insights';
 import { num, readNumber, unitFor } from '../utils/format';
 import { tagsOf } from '../utils/tags';
 import { convertWeight, isWeightUnit, weightUnitOf } from '../utils/units';
@@ -34,7 +34,7 @@ export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { 
   const top = Number(metric.unit.match(/^\/(\d+)$/)?.[1] ?? (metric.type === 'rating' ? 5 : 10));
   const picks = scale && top <= 10;
   const weight = way === 'measure' && !scale;
-  const start = log ?? (weight ? last : undefined);
+  const pressure = isPressure(metric), start = log ?? (weight && !pressure ? last : undefined);
   const first = start ? (typeof start.value === 'boolean' ? (start.value ? 'yes' : 'no') : String(start.value)) : way === 'event' && metric.type === 'number' ? '1' : metric.type === 'boolean' ? 'yes' : '';
   const [value, setValue] = useState(doubt?.value ?? first);
   const [note, setNote] = useState(log?.note ?? '');
@@ -63,7 +63,9 @@ export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { 
     const typed = metric.type === 'boolean' ? value === 'yes' : text ? value.trim() : readNumber(value);
     const own = tags.all();
     // Tags alone say what it was, such as only “dairy” for a meal.
-    const parsed = typed === '' && metric.type === 'text' ? own.join(', ') : typed;
+    const pair = pressure ? readPressure(value) : undefined;
+    if (pressure && !pair) return setError('Write both numbers, such as 120/80.');
+    const parsed = pair ? pair.join('/') : typed === '' && metric.type === 'text' ? own.join(', ') : typed;
     if ((value.trim() === '' && !parsed) || (typeof parsed === 'number' && !Number.isFinite(parsed))) return setError(picks ? 'Pick one first.' : text ? 'Write something first.' : 'Enter a number first.');
     const when = at === opened && !log && !date && !moment ? new Date() : new Date(at || opened);
     if (!isRealDay(dayOf(when))) return setError('Check the date.');
@@ -90,7 +92,7 @@ export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { 
     toast('Entry deleted.', 'success', await deleteMetricLog(log));
     close();
   };
-  const was = weight && last && !log ? valueOf(last, metric) : null;
+  const was = weight && !pressure && last && !log ? valueOf(last, metric) : null;
 
   return (
     <dialog ref={ref} className="tools-sheet log-sheet" aria-labelledby="log-title" onClose={onClose} {...sheet}>
@@ -107,7 +109,7 @@ export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { 
             {['yes', 'no'].map((option) => <button type="button" key={option} aria-pressed={value === option} onClick={() => setValue(option)}>{option === 'yes' ? 'Yes' : 'No'}</button>)}
           </div>
         ) : metric.type === 'text' || metric.type === 'time' ? (
-          <label>{metric.type === 'time' ? 'Time' : isFood(metric.name) ? 'What did you have?' : 'What happened?'}<input data-focus type={metric.type === 'time' ? 'time' : 'text'} value={value} onChange={(e) => enter(e.target.value)} /></label>
+          <label>{metric.type === 'time' ? 'Time' : pressure ? 'Both numbers' : isFood(metric.name) ? 'What did you have?' : 'What happened?'}<input data-focus type={metric.type === 'time' ? 'time' : 'text'} placeholder={pressure ? String(last?.value ?? '120/80') : undefined} value={value} onChange={(e) => enter(e.target.value)} /></label>
         ) : (
           <div className="stepper">
             <button type="button" aria-label="Less" onClick={() => nudge(-1)}><Minus size={20} /></button>

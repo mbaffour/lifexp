@@ -224,5 +224,10 @@ test('the hardest time counts only slips written down that day, and needs a few 
   assert.equal(hard([30, 25, 20, 15, 10, 5].map((back) => slip(back, '21', 1))), undefined);
   assert.equal(hard([30, 25, 20].map((back) => slip(back, '21'))), undefined);
 });
+test('blood pressure is two numbers, never a count', () => {
+  const row = (value, back) => log('Blood pressure', back, value, 8), [bp] = make({ metricDefinitions: [metric('Blood pressure', { type: 'text', unit: '' })], metricLogs: [row('130/85', 3), row('120/80', 2), row('felt dizzy', 2), row('118/75', 0)] });
+  assert.deepEqual(I.headline(bp), { value: '118/75', note: I.headline(bp).note }); assert.equal(stat([bp][0], 0, 'Average').value, '123/80'); assert.equal(stat(bp, 0, 'Lower number').value, '75 to 85'); assert.deepEqual(bp.days.map((day) => day.value), [130, 120, 118]);
+  assert.deepEqual(['120/80', '120 80', '118 over 76', '80/120', '12', '999/80', 'high'].map(I.readPressure), [[120, 80], [120, 80], [118, 76], undefined, undefined, undefined, undefined]);
+});
 console.log(`\n${n} checks passed`);
 await server.close();

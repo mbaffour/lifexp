@@ -2,7 +2,7 @@ import type { Habit, MetricDefinition } from '../types';
 import { plural, unitFor } from './format';
 import { isDue, isQuit, type HabitContext, type HabitDays } from './habits';
 import { addDaysToKey, prettyClock } from './dates';
-import { isFood, isStool, isTap, nameKey } from './insights';
+import { isFood, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
 import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
 import { num } from './format';
 
@@ -117,13 +117,26 @@ function wordsFor(metric: MetricDefinition, typed: string) {
 
 const MEAL = 'breakfast|brunch|lunch|dinner|supper|snack';
 const TOLD = /^(?:i(?:['’]?ve|['’]?m| am| have)?\s+)?(?:(?:just|already)\s+)*((?:had|took|did|done|drank|went for|went to|feeling|feel|felt)\s+)?(?:(?:an?|the|my|some|another)\s+)*/i;
+const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+/** "Slept from 11 to 7" in hours. Without am or pm it is the shorter way round the clock. */
+function span(text: string) {
+  const at = text.match(/^(?:i )?(sle(?:pt|ep)|napped)(?: from)? (\d{1,2})(?::([0-5]\d))? ?([ap]m)? ?(?:to|till?|until|-|–) ?(\d{1,2})(?::([0-5]\d))? ?([ap]m)?(?: last night| today)?$/i);
+  if (!at || +at[2] > 24 || +at[5] > 24) return text;
+  const clock = (h: string, m = '0', half = '') => (half ? (+h % 12) + (half.toLowerCase() === 'pm' ? 12 : 0) : +h) * 60 + +m, round = (at[4] && at[7]) || +at[2] > 12 || +at[5] > 12 ? 1440 : 720;
+  const minutes = ((clock(at[5], at[6], at[7]) - clock(at[2], at[3], at[4])) % round + round) % round;
+  return minutes ? `${at[1]} ${Math.round(minutes / 60 * 100) / 100} h` : text;
+}
+/** Told as done, not planned: "walked the dog", "woke up at 6". */
+const DONE = /^(?:i )?(?:(?:just|already|finally) )?(?!(?:shred|embed|hundred)\b)(?:[a-z]{2,}[^\Wae]ed|ate|did|didn['’]?t|couldn['’]?t|drank|fell|felt|forgot|got|had|lost|made|met|ran|saw|skipped|slept|spoke|swam|took|went|woke|wrote)\s/i;
+/** How it was, in a word and not a number: "slept badly", "energy low". */
+const HOW = /\s(?:(?:is|was|were|very|really|so|pretty|quite|a bit|too|super|kind of)\s)*(?:good|great|well|fine|ok|okay|amazing|bad|badly|poor|poorly|terrible|terribly|awful|horrible|low|high|better|worse)$/i;
 const HOURS = { morning: '09:00', afternoon: '15:00', evening: '20:00', night: '21:00' };
 /**
  * What happened and when, out of "i had a poop yesterday at 8am". Only a time that has passed counts,
  * so a plan is left as it was typed. `told` is true when the words say that it is done.
  */
 export function happened(typed: string, today: string, now = '') {
-  let text = typed.replace(/\s+/g, ' ').trim(), when: Moment | undefined, time: string | undefined, rest = text;
+  let text = span(typed.replace(/\s+/g, ' ').trim()), when: Moment | undefined, time: string | undefined, rest = text;
   const clock = text.match(/\s(?:at |@ ?)?(\d{1,2})(?::(\d{2}))? ?([ap])\.?m\.?(?= yesterday$|$)/i);
   if (clock && +clock[1] >= 1 && +clock[1] <= 12 && +(clock[2] ?? 0) < 60) {
     time = `${String((+clock[1] % 12) + (clock[3].toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0')}:${clock[2] ?? '00'}`;
@@ -142,25 +155,29 @@ export function happened(typed: string, today: string, now = '') {
   // "felt 7" is only a number without its first word.
   const bare = (/\p{L}/u.test(after) ? text.slice(lead[0].length) : text)
     .replace(/(\d+) ?(?:h|hrs?|hours?) ?(?:and )?([0-5]?\d) ?(?:m|mins?|minutes?)?$/i, (_, h, m) => `${Math.round((+h + +m / 60) * 100) / 100} h`)
-    .replace(/(\d+)(?: and a half| 1\/2) (?=\p{L})/iu, '$1.5 ').replace(/\b(?:worked|working|work) out\b/i, 'workout');
-  return { text, bare: bare || text, when, told, feel: /^feel|^felt/i.test(lead[1] ?? '') };
+    .replace(/(\d+)(?: and a half| 1\/2) (?=\p{L})/iu, '$1.5 ').replace(/\b(?:worked|working|work) out\b/i, 'workout')
+    .replace(new RegExp(String.raw`\b(${Object.keys(COUNT).join('|')})(?= \p{L})`, 'iu'), (word) => String(COUNT[word.toLowerCase()])).replace(/\s(once|twice)$/i, (_, word) => (/once/i.test(word) ? ' 1 times' : ' 2 times'))
+    .replace(/\sx ?(\d+)$/i, ' $1 times').replace(/^(glass|cup) of /i, '1 $1 of ').replace(/^(?:so|very|really|pretty|a bit|too|super) (?=\p{L}+$)/iu, '')
+    .replace(/^(spent|spend) [$€£]?(\d+(?:[.,]\d+)?)[$€£]?(?: (?:dollars|bucks|euros?|pounds))?(?: (?:on|at|for) .+)?$/i, '$1 $2')
+    .replace(/^(weigh(?:ed|t)?)(?: myself)?(?: (?:is|was|now|up|down|at|to))* (?=\d)/i, '$1 ');
+  return { text, bare: span(bare || text), when, told, feel: /^feel|^felt/i.test(lead[1] ?? '') };
 }
 
 /** Things people score from 1 to 10. */
 const FELT = /^(bloating|pain|headaches?|migraines?|cramps?|nausea|anxiety|stress|fatigue|tiredness|energy|mood|focus|hunger|itch(ing|iness)?|soreness|stiffness|heartburn|reflux|dizziness|motivation|happiness|sadness|anger|irritability|congestion|allergies|confidence|calm|joy|libido|.* pain|.* quality)$/i;
 /** First words that ask for something to be done, so what follows is no measurement. */
-const DO = /^(add|ask|bake|book|bring|buy|call|cancel|change|chapter|check|clean|collect|cook|do|draft|email|feed|find|finish|fix|get|give|go|grab|make|mail|meet|meeting|move|order|pack|pay|pick|plan|post|prepare|print|read|renew|rent|reply|return|review|room|save|see|sell|send|submit|take|talk|text|update|visit|wash|watch|win|write)$/i;
+const DO = /^(add|ask|bake|book|bring|buy|call|cancel|change|chapter|check|clean|collect|cook|do|down|gained|lost|up|draft|email|feed|find|finish|fix|get|give|go|grab|make|mail|meet|meeting|move|order|pack|pay|pick|plan|post|prepare|print|read|renew|rent|reply|return|review|room|save|see|sell|send|submit|take|talk|text|update|visit|wash|watch|water|win|write)$/i;
 /** "bloating 6" as something new to keep track of, unless it reads like a thing to do. */
 const DOING: Record<string, string> = { ran: 'Running', jogged: 'Running', walked: 'Walking', swam: 'Swimming', cycled: 'Cycling', biked: 'Cycling', meditated: 'Meditation', studied: 'Studying', napped: 'Nap', stretched: 'Stretching' };
 function newMetric(said: Said, typed: string): { draft: NewMetric; value?: number; sure: boolean } | undefined {
   const own = said.name.split(/\s+/);
-  const counted = said.value === undefined || said.unit ? undefined : { steps: ['Steps', 'steps'], miles: ['Distance', 'miles'], km: ['Distance', 'km'] }[said.name.toLowerCase()];
+  const counted = said.value === undefined || said.unit ? undefined : { steps: ['Steps', 'steps'], temp: ['Temperature', said.value! > 50 ? '°F' : '°C'], temperature: ['Temperature', said.value! > 50 ? '°F' : '°C'], miles: ['Distance', 'miles'], km: ['Distance', 'km'] }[said.name.toLowerCase()];
   if (counted) return { draft: { name: counted[0], type: 'number', unit: counted[1] }, value: said.value, sure: true };
   // "bloating" or "food" alone: nothing else it could sensibly be.
   if (said.value === undefined && (FELT.test(typed) || /^(food|meals?)$/i.test(typed))) return { draft: { name: typed[0].toUpperCase() + typed.slice(1), ...(FELT.test(typed) ? { type: 'scale' as const, unit: '/10' } : { type: 'text' as const, unit: '' }) }, sure: true };
   if (said.value === undefined || own.length > 3 || !/^\p{L}[\p{L}\s'-]{2,}$/u.test(said.name) || DO.test(own[0]) || /^(at|to|for|by|in|of|on|and|from|with|the|a)$/i.test(own[own.length - 1]) || (said.value >= 1900 && said.value < 2100 && !said.unit)) return undefined;
   const scale = !said.unit && Number.isInteger(said.value) && said.value >= 1 && said.value <= 10 && (FELT.test(said.name) || /\/\s*10$/.test(typed)), unit = said.unit ? unitNames[unitOf(said.unit)] ?? said.unit : 'times';
-  return { draft: { name: DOING[said.name.toLowerCase()] ?? said.name[0].toUpperCase() + said.name.slice(1), type: scale ? 'scale' : 'number', unit: scale ? '/10' : unit }, value: said.value, sure: scale || Boolean(said.unit) };
+  return { draft: { name: DOING[said.name.toLowerCase()] ?? said.name[0].toUpperCase() + said.name.slice(1), type: scale ? 'scale' : 'number', unit: scale ? '/10' : unit }, value: said.value, sure: scale || (Boolean(said.unit) && unit !== 'times') };
 }
 
 /** What the text could mean, best first. Nothing typed gives what is still open today. */
@@ -174,8 +191,9 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   const note = typed.match(/^(?:note|journal)[:\s]+(.+)$/isu)?.[1];
   if (note) return [{ id: 'note', kind: 'note', text: note.trim(), title: note.trim(), icon: 'PenLine', hint: "Add to today's note" }];
 
-  const past = happened(typed, today, data.read?.now), { when, told } = past, day = when?.date ?? today;
-  const { name, value, unit } = nameAndNumber(past.bare), plain = name.replace(/\s+(yes|no|done)$/i, '');
+  const past = happened(typed, today, data.read?.now), { when, told } = past, day = when?.date ?? today, counted = nameAndNumber(past.bare);
+  // "Walked 8000 steps" is about the steps.
+  const { name, value, unit } = counted.unit && unitOf(counted.unit) === 'step' ? { name: 'steps', value: counted.value, unit: undefined } : counted, plain = name.replace(/\s+(yes|no|done)$/i, '');
   // "Take vitamins" is found by "take" as typed, and by "vitamins" out of "i took my vitamins".
   const ways = [plain, nameAndNumber(past.text).name, plain.replace(/\bworkout\b/i, 'work out')], fits = (own: string, change = (text: string) => text) => Math.max(...ways.map((way) => fit(change(way), own)));
   // Two coffees are not 2 mg.
@@ -185,6 +203,12 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   // A number means measuring more often than ticking, so metrics go first then.
   habits.forEach((habit) => add(Math.max(fits(habit.name), value === undefined ? 0 : fit(typed, habit.name)), forHabit(habit, data, said, day), value !== undefined ? 0 : data.marks.get(habit.id)?.get(day)?.done ? -0.5 : 0.2));
   metrics.forEach((metric) => add(fits(metric.name, nameKey), forMetric(metric, heard(metric), past.text), value === undefined ? 0 : 0.2));
+  // "Slept badly" has no number to log, so the sheet asks for one.
+  const how = value === undefined && !found.length ? past.bare.replace(HOW, '').trim() : past.bare;
+  if (how && how !== past.bare) for (const metric of data.metrics.filter((metric) => metric.type !== 'text').sort((a, b) => Number(a.archived) - Number(b.archived))) {
+    const score = fit(how, nameKey(metric.name)) + (/quality/i.test(metric.name) ? 0.3 : 0), same = found.some((row) => row.item.kind === 'open');
+    if (fit(how, nameKey(metric.name)) > 0 && !(metric.archived && same)) add(score, metric.archived ? { id: `m-${metric.id}`, title: metric.name, icon: metric.icon, color: metric.color, kind: 'track', metric, hint: 'Start tracking it' } : { ...forMetric(metric), kind: 'open', metric, hint: 'Log it' });
+  }
   // Hidden ones are only offered when nothing they already use fits.
   if (!found.length) data.metrics.filter((metric) => metric.archived).forEach((metric) => {
     const shown = { ...metric, archived: false }, words = metric.type === 'text' ? wordsFor(metric, past.text) : '', item = forMetric(shown, heard(metric), past.text), logged = words || (item.kind === 'log' ? item.value : undefined);
@@ -206,7 +230,14 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   // "181 lbs" can only be a weight, when weight is what they keep.
   const scales = value !== undefined && ['kg', 'lb'].includes(unitOf(name)) ? metrics.find((metric) => /weight/i.test(metric.name) && ['kg', 'lb'].includes(unitOf(metric.unit))) : undefined;
   if (scales) add(5, forMetric(scales, { value, unit: name }));
-  const mood = past.feel && value === undefined && !found.length ? metrics.find((metric) => /\bmood\b/i.test(metric.name)) : undefined;
+  const pressure = typed.match(/^(?:my )?(?:bp|blood pressure)(?: is| was|:)? ?(\d{2,3}) ?(?:\/|over) ?(\d{2,3})$/i);
+  const pair = pressure && readPressure(`${pressure[1]}/${pressure[2]}`), named = kept((metric) => /^(bp|blood pressure)$/i.test(metric.name.trim()));
+  // Someone who keeps only one number of it in a metric of their own goes on doing that.
+  if (pair && (!named || isPressure(named))) {
+    const words = pair.join('/'), own = named, base = { title: own?.name ?? 'Blood pressure', icon: own?.icon ?? 'HeartPulse', color: own?.color, value: words };
+    add(8, own ? { ...base, id: `m-${own.id}`, kind: own.archived ? 'track' : 'log', metric: own, hint: `${own.archived ? 'Start tracking it and log' : 'Log'} ${words}` } : { ...base, id: 'bp', kind: 'new', draft: { name: 'Blood pressure', type: 'text', unit: '' }, hint: `Start tracking it and log ${words}` });
+  }
+  const mood = (past.feel || /^(?:good|great|bad|rough|hard|awful|terrible|lovely|amazing) (?:day|morning|night|evening)$/i.test(past.bare)) && value === undefined && !found.length ? metrics.find((metric) => /\bmood\b/i.test(metric.name)) : undefined;
   if (mood) add(1, forMetric(mood));
   const known = found.length > 0;
 
@@ -227,9 +258,12 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   if (!todo.title) return best;
   const left = unreadDate(todo.title), due = whenWords(todo, todo.due ?? today, today).join(', ');
   const plan: Quick = { id: 'todo', kind: 'todo', todo, title: todo.title, icon: 'ListChecks', hint: `Add a to-do. ${due}${left ? `. “${left.words}” was not read as ${left.as}, so it stays in the name` : ''}` };
-  const fresh = found.length || known || (todo.due && !told) || todo.repeat || todo.priority || left ? undefined : newMetric({ name, value, unit }, past.bare), sure = fresh?.sure || (told && value !== undefined);
+  const fresh = found.length || known || (todo.due && !told) || todo.repeat || todo.priority || (left && !past.bare.endsWith(' h')) ? undefined : newMetric({ name, value, unit }, past.bare), sure = fresh?.sure || (told && value !== undefined);
   const track: Quick[] = fresh ? [dated({ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}${fresh.value === undefined ? '' : `, ${show(fresh.value)}`}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : fresh.draft.type === 'text' ? 'in your own words' : `in ${fresh.draft.unit}`}` })] : maybe ? [dated(meal(maybe))] : [];
   // With a day in it, "food shopping tomorrow" is a plan before it is a meal.
+  // What is over goes in the note of the day before it is made a to-do.
+  const over: Quick | undefined = !best.length && !track.length && !when && (told || DONE.test(typed)) ? { id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" } : undefined;
+  if (over) return [over, plan];
   const planned = !eaten && !told && Boolean(todo.due || todo.repeat) && best[0]?.kind === 'log' && typeof best[0].value === 'string';
   return planned ? [plan, ...best] : sure ? [...best, ...track, plan] : [...best, plan, ...track];
 }
