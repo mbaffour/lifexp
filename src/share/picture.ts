@@ -143,7 +143,7 @@ function yearPicture(input: ProgressInput, best: number, today: string): Picture
 export const inWords = (name: string) => (/^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
 
 export function pictureOf(ask: ShareAsk, today = todayKey()): Picture {
-  if (ask.kind === 'subject') return { ...(ask.subject.quit ? quitPicture(ask.subject) : ask.subject.habit ? habitPicture(ask.subject, ask.range, today) : metricPicture(ask.subject, ask.range, today)), ...(isPrivate(ask.subject) ? { note: `This shows ${ask.subject.quit ? 'something you are leaving behind' : ask.subject.habit ? 'a personal habit' : `your ${inWords(ask.subject.name)}`}. Check who you send it to.` } : {}) };
+  if (ask.kind === 'subject') return { ...(ask.subject.quit ? quitPicture(ask.subject) : ask.subject.habit && ask.subject.way === 'done' ? habitPicture(ask.subject, ask.range, today) : metricPicture(ask.subject, ask.range, today)), ...(isPrivate(ask.subject) ? { note: `This shows ${ask.subject.quit ? 'something you are leaving behind' : ask.subject.habit ? 'a personal habit' : `your ${inWords(ask.subject.name)}`}. Check who you send it to.` } : {}) };
   if (ask.kind === 'year') return yearPicture(ask.input, ask.best, today);
   if (ask.kind === 'streak') {
     const flame = flameFor(ask.current);

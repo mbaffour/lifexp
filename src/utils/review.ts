@@ -8,7 +8,7 @@ import { sumTimeByCategory } from './analytics';
 import { challengeDays, finished, ideaOf } from './challenges';
 import { addDaysToKey, dateKey, todayKey } from './dates';
 import { plural } from './format';
-import { allMarks, contextOf, isQuit, rateOf, weekStartOf, type WeekStart } from './habits';
+import { allMarks, contextOf, isQuit, rateOf, weekStartOf, type WeekStart, isTally } from './habits';
 import { averageOf, fullDays, subjectsOf, type InsightData, type Subject } from './insights';
 import { spell } from './timer';
 import { dayMonth, daySpan } from './dates';
@@ -169,7 +169,7 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
     ? months.map((month) => ({ date: `${month}-01`, value: dates.reduce((sum, day) => sum + (day.startsWith(month) ? days.get(day)?.habits ?? 0 : 0), 0) }))
     : dates.map((date) => ({ date, value: days.get(date)?.habits ?? 0 }));
 
-  const built = data.habits.filter((habit) => !isQuit(habit));
+  const built = data.habits.filter((habit) => !isQuit(habit) && !isTally(habit));
   const habits = built.flatMap((habit): HabitLine[] => {
     const own = marks.get(habit.id)!, done = dates.filter((day) => own.get(day)?.done).length;
     // Only a habit still in use can be said to have missed a day.
@@ -186,7 +186,7 @@ export function reviewOf(data: ReviewData, period: Period, today = todayKey()): 
   const quits = data.habits.filter((habit) => isQuit(habit) && habit.status === 'active' && (habit.quitFrom ?? dateKey(habit.createdAt)) <= end)
     .map((habit) => ({ habit, slips: dates.reduce((sum, day) => sum + (marks.get(habit.id)?.get(day)?.slips ?? 0), 0) }));
 
-  const metrics = subjectsOf({ ...data, habits: [] }, today).flatMap((subject): MetricLine[] => {
+  const metrics = subjectsOf({ ...data, habits: data.habits.filter(isTally) }, today).flatMap((subject): MetricLine[] => {
     const inside = (from: string, to: string) => fullDays(subject, subject.days.filter((day) => day.date >= from && day.date <= to), today);
     const own = inside(start, end), average = averageOf(own);
     if (average === undefined || !subject.logs.some((log) => log.date >= start && log.date <= end)) return [];

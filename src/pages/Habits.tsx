@@ -17,8 +17,8 @@ import { RowMenu } from '../components/RowMenu';
 import { TimeOff } from '../components/TimeOff';
 import { useToast } from '../components/Toast';
 import type { Habit, HabitStatus } from '../types';
-import { allMarks, contextOf, doneInWeek, groupNames, isDue, isQuit, marksOf, perWeek, rateOf, scheduleLabel, streakLabel, streakOf, strengthOf } from '../utils/habits';
-import { plural, targetLabel } from '../utils/format';
+import { allMarks, contextOf, doneInWeek, groupNames, isDue, isQuit, isTally, marksOf, perWeek, rateOf, scheduleLabel, streakLabel, streakOf, strengthOf } from '../utils/habits';
+import { num, plural, targetLabel, unitFor } from '../utils/format';
 import { clearHabitDay, logHabit } from '../utils/actions';
 import { lastNDays, longDay, todayKey } from '../utils/dates';
 
@@ -42,8 +42,8 @@ export function Habits() {
   const kept = data.habits.filter((habit) => habit.status !== 'archived'), archived = data.habits.filter((habit) => habit.status === 'archived');
   const quits = kept.filter((habit) => isQuit(habit) && habit.status === 'active');
   const visible = kept.filter((habit) => !isQuit(habit) || habit.status === 'paused');
-  const active = visible.filter((habit) => habit.status === 'active');
-  const doneToday = active.filter((habit) => own(habit).get(today)?.done).length, dueToday = active.filter((habit) => isDue(habit, own(habit), today, ctx)).length;
+  const active = visible.filter((habit) => habit.status === 'active'), ticks = active.filter((habit) => !isTally(habit)), tallies = active.filter(isTally);
+  const doneToday = ticks.filter((habit) => own(habit).get(today)?.done).length, dueToday = ticks.filter((habit) => isDue(habit, own(habit), today, ctx)).length;
   const info = new Map(visible.map((habit) => [habit.id, { streak: streakOf(habit, own(habit), ctx), rate: rateOf(habit, own(habit), ctx, 30), strength: strengthOf(habit, own(habit), ctx).score }]));
   const rates = active.flatMap((habit) => info.get(habit.id)?.rate ?? []);
   const avgRate = rates.length ? Math.round((rates.reduce((sum, rate) => sum + rate.done, 0) / rates.reduce((sum, rate) => sum + rate.asked, 0)) * 100) : undefined;
@@ -82,7 +82,8 @@ export function Habits() {
   return (
     <main className="page">
       <section className="summary-strip">
-        {active.length ? <><div><span>Done today</span><strong><Count value={doneToday} /><small> of {dueToday}</small></strong></div>
+        {tallies.length ? <div><span>Counted today</span><strong><Count value={tallies.filter((habit) => own(habit).get(today)?.count).length} /><small> of {tallies.length}</small></strong></div> : null}
+        {ticks.length ? <><div><span>Done today</span><strong><Count value={doneToday} /><small> of {dueToday}</small></strong></div>
         <div><span>Strongest habit</span><strong>{strongest}<small>%</small></strong></div>
         <div><span>Done in 30 days</span><strong>{avgRate === undefined ? 'New' : <>{avgRate}<small>%</small></>}</strong></div></> : null}
         <button className="btn primary" onClick={() => setForm(form === 'new' ? null : 'new')} aria-expanded={form === 'new'}><Plus size={16} /> New habit</button>
@@ -111,12 +112,12 @@ export function Habits() {
             const { streak, rate, strength } = info.get(habit.id)!, days = own(habit), mark = days.get(today);
             const paused = habit.status === 'paused', times = perWeek(habit.frequency), due = isDue(habit, days, today, ctx);
             return (
-              <li key={habit.id} className={`row tall ${mark?.done ? 'is-done' : ''} ${paused ? 'is-paused' : ''} ${mark?.skipped ? 'is-skipped' : ''}`}>
+              <li key={habit.id} className={`row tall ${mark?.done && !isTally(habit) ? 'is-done' : ''} ${paused ? 'is-paused' : ''} ${mark?.skipped ? 'is-skipped' : ''}`}>
                 <span className="row-icon lg" style={{ color: habit.color }}><Icon name={habit.icon} size={20} /></span>
                 <span className="row-main">
                   <strong><Link to={`/app/habits/${habit.id}`}>{habit.name}</Link>{paused ? <em className="tag">Paused</em> : null}</strong>
-                  <small>{[scheduleLabel(habit), habit.targetCount > 1 || habit.unit !== 'times' ? targetLabel(habit.targetCount, habit.unit) : '', times ? `${doneInWeek(days, today, ctx)} of ${times} this week` : '', mark?.skipped ? 'Skipped today' : !due && !paused ? 'Not due today' : ''].filter(Boolean).join(' · ')}</small>
-                  {isQuit(habit) ? null : (
+                  <small>{[isTally(habit) ? `${num(mark?.count ?? 0)} ${unitFor(mark?.count ?? 0, habit.unit)} today` : scheduleLabel(habit), isTally(habit) ? `${num(week.reduce((sum, day) => sum + (days.get(day)?.count ?? 0), 0))} in 7 days` : habit.targetCount > 1 || habit.unit !== 'times' ? targetLabel(habit.targetCount, habit.unit) : '', times && !isTally(habit) ? `${doneInWeek(days, today, ctx)} of ${times} this week` : '', mark?.skipped ? 'Skipped today' : !due && !paused && !isTally(habit) ? 'Not due today' : ''].filter(Boolean).join(' · ')}</small>
+                  {isQuit(habit) || isTally(habit) ? null : (
                     <span className="habit-meta">
                       {streak.best ? <span className={`streak-mini ${streak.current ? 'lit' : ''}`}><Flame size={13} /> {streakLabel(streak)} <i>best {streak.best}</i></span> : null}
                       <span className="dots7" role="img" aria-label={`${plural(week.filter((day) => days.get(day)?.done).length, 'day')} done in the last 7`}>
@@ -133,8 +134,8 @@ export function Habits() {
                       { label: 'Edit', icon: <Pencil size={16} />, onSelect: () => { setForm(habit); window.scrollTo({ top: 0 }); } },
                       { label: 'Analytics', icon: <BarChart3 size={16} />, onSelect: () => navigate(`/app/habits/${habit.id}`) },
                       ...(paused || isQuit(habit) ? [] : [
-                        ...(habit.targetCount > 1 ? [{ label: 'Log an amount', icon: <Plus size={16} />, onSelect: () => setAmount(habit) }] : []),
-                        ...(mark?.done ? [] : [{ label: mark?.skipped ? 'Undo skip' : 'Skip today', icon: <SkipForward size={16} />, onSelect: () => skip(habit) }]),
+                        ...(habit.targetCount > 1 || isTally(habit) ? [{ label: 'Log an amount', icon: <Plus size={16} />, onSelect: () => setAmount(habit) }] : []),
+                        ...(mark?.done || isTally(habit) ? [] : [{ label: mark?.skipped ? 'Undo skip' : 'Skip today', icon: <SkipForward size={16} />, onSelect: () => skip(habit) }]),
                         { label: 'Remind me', icon: <Bell size={16} />, onSelect: () => setRemind(habit) },
                       ]),
                       { label: paused ? 'Resume' : 'Pause', icon: paused ? <Play size={16} /> : <Pause size={16} />, onSelect: () => setStatus(habit.id, paused ? 'active' : 'paused') },

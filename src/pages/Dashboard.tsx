@@ -24,7 +24,7 @@ import { Glide } from '../components/Glide';
 import { QuitRow } from '../components/QuitRow';
 import { TodayNudge } from '../components/TodayNudge';
 import { dailySeries, firstRecord } from '../utils/analytics';
-import { byGroup, quitInfo, allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
+import { byGroup, quitInfo, allMarks, askLabel, contextOf, doneInWeek, isDue, isQuit, isTally, perWeek, streakOf, streakWords, doneDays } from '../utils/habits';
 import { completeTodo, countersOf, finishBlock, moveTodos, quickMetrics, reopenBlock, reopenTodo, saveDayNote } from '../utils/actions';
 import { blockTimes, byDayOrder } from '../utils/blocks';
 import { spell, useFocus } from '../utils/timer';
@@ -48,7 +48,8 @@ export function Dashboard() {
   const today = todayKey();
   const marks = allMarks(data.habits, data.habitCompletions), ctx = contextOf(data), dayOff = ctx.off.has(today);
   const markOf = (habit: Habit) => marks.get(habit.id)?.get(today);
-  const building = data.habits.filter((habit) => habit.status === 'active' && !isQuit(habit)), breaking = data.habits.filter((habit) => habit.status === 'active' && isQuit(habit));
+  const tallies = data.habits.filter((habit) => habit.status === 'active' && isTally(habit)).sort((a, b) => (a.order ?? 1e6) - (b.order ?? 1e6) || a.createdAt.localeCompare(b.createdAt));
+  const building = data.habits.filter((habit) => habit.status === 'active' && !isQuit(habit) && !isTally(habit)), breaking = data.habits.filter((habit) => habit.status === 'active' && isQuit(habit));
   const settled = (habit: Habit) => Boolean(markOf(habit)?.done || markOf(habit)?.skipped);
   const due = building.filter((habit) => markOf(habit)?.skipped || isDue(habit, marks.get(habit.id)!, today, ctx));
   const orderedHabits = [...due.filter((habit) => !settled(habit)), ...due.filter(settled)], resting = building.filter((habit) => !due.includes(habit));
@@ -76,8 +77,8 @@ export function Dashboard() {
   const logFirst = tapMetrics.length > 0 && (!planItems || logDays >= 3);
   const quits = breaking.map((habit) => ({ habit, info: quitInfo(habit, marks.get(habit.id)!) })).sort((a, b) => b.info.days - a.info.days), lead = totalItems || building.length ? undefined : quits[0];
   // Somebody who only measures things has no habits to finish, so the day counts what was logged.
-  const measuring = !building.length && !breaking.length && tapMetrics.length > 0, logsToday = data.metricLogs.filter((log) => log.date === today), counting = measuring && !totalItems;
-  const loggedToday = new Set(logsToday.map((log) => log.metricId)).size;
+  const measuring = !building.length && !breaking.length && tapMetrics.length + tallies.length > 0, logsToday = data.metricLogs.filter((log) => log.date === today), loggedTimes = logsToday.length + data.habitCompletions.filter((row) => row.date === today && !row.skipped && tallies.some((habit) => habit.id === row.habitId)).length, counting = measuring && !totalItems;
+  const loggedToday = new Set(logsToday.map((log) => log.metricId)).size + tallies.filter((habit) => markOf(habit)?.count).length;
   const slippedToday = Boolean(lead && markOf(lead.habit)?.slips);
   const { streak, quests, perfect, weekly, level, flame } = progress;
   const questsDone = quests.filter((q) => q.done).length;
@@ -115,7 +116,7 @@ export function Dashboard() {
     );
   };
 
-  const tally = <TallyCard data={data} counters={counters} subjects={subjects} />;
+  const tally = <TallyCard data={data} habits={tallies} marks={marks} counters={counters} subjects={subjects} />;
   const quickLog = measures.length ? (
     <section className="card">
       <header className="card-head">
@@ -140,8 +141,8 @@ export function Dashboard() {
                 <span>{lead.info.days || slippedToday ? unitFor(lead.info.days, 'days') : 'day one'}</span>
               </ProgressRing>
             ) : counting ? (
-              <ProgressRing value={Math.min(100, Math.round((loggedToday / tapMetrics.length) * 100))} size={108} stroke={10} label={`${plural(logsToday.length, 'log')} today`}>
-                <strong><Count value={logsToday.length} /></strong>
+              <ProgressRing value={Math.min(100, Math.round((loggedToday / (tapMetrics.length + tallies.length)) * 100))} size={108} stroke={10} label={`${plural(loggedTimes, 'log')} today`}>
+                <strong><Count value={loggedTimes} /></strong>
                 <span>logged</span>
               </ProgressRing>
             ) : (
@@ -151,7 +152,7 @@ export function Dashboard() {
               </ProgressRing>
             )}
             <div className="day-copy">
-              <h2>{lead ? (slippedToday ? 'A new start tomorrow' : lead.info.days ? `Without ${lead.habit.name}` : `Day one without ${lead.habit.name}`) : dayOff && doneItems >= totalItems ? 'A day off' : counting ? (logsToday.length ? `${plural(loggedToday, 'thing')} logged today` : 'Nothing logged yet today') : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
+              <h2>{lead ? (slippedToday ? 'A new start tomorrow' : lead.info.days ? `Without ${lead.habit.name}` : `Day one without ${lead.habit.name}`) : dayOff && doneItems >= totalItems ? 'A day off' : counting ? (loggedTimes ? `${plural(loggedToday, 'thing')} logged today` : 'Nothing logged yet today') : totalItems === 0 ? 'Nothing planned yet' : doneItems >= totalItems ? 'Everything done' : `${totalItems - doneItems} left today`}</h2>
               <p>{dayOff ? 'Nothing counts as missed today. Anything you log still counts.' : lead && !streak.activeToday ? (slippedToday ? `Your best is still ${plural(lead.info.best, 'day')}. That stays.` : 'Tick “Good day” to count today.') : streakLine}</p>
               <div className="day-facts">
                 {progress.xpEnabled ? <span><b><Count value={xpToday} /></b> XP today</span> : null}
@@ -165,7 +166,7 @@ export function Dashboard() {
             </div>
           </section>
 
-          {counters.length ? tally : null}
+          {counters.length || tallies.length ? tally : null}
           {measuring ? quickLog : null}
           {building.length || (!breaking.length && !measuring) ? <section className="card">
             <header className="card-head">
@@ -189,7 +190,7 @@ export function Dashboard() {
             </section>
           ) : null}
 
-          {counters.length ? null : tally}
+          {counters.length || tallies.length ? null : tally}
           {logFirst && !measuring ? quickLog : null}
 
           <section className="card">

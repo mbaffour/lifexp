@@ -15,8 +15,8 @@ import type { Habit, MetricDefinition, MetricLog } from '../types';
 import { clearHabitDay, logHabit, quickMetrics, saveDayNote } from '../utils/actions';
 import { addDaysToKey, dateKey, isRealDay, longDay, prettyTime, todayKey } from '../utils/dates';
 import { dayPlans } from '../utils/day';
-import { plural, unitFor } from '../utils/format';
-import { allMarks, askLabel, contextOf, isDue, isQuit } from '../utils/habits';
+import { num, plural, unitFor } from '../utils/format';
+import { allMarks, askLabel, contextOf, isDue, isQuit, isTally } from '../utils/habits';
 import { beside, isStool, showValue, wayOf, amount as withUnit } from '../utils/insights';
 
 /** One day, past or present: tick, log, fix and write, all in one place. */
@@ -75,12 +75,12 @@ export function DayPage() {
             {habits.map((habit) => {
               const mark = marks.get(habit.id)?.get(date);
               return (
-                <li key={habit.id} className={`row ${mark?.done ? 'is-done' : ''} ${mark?.skipped ? 'is-skipped' : ''}`}>
+                <li key={habit.id} className={`row ${mark?.done && !isTally(habit) ? 'is-done' : ''} ${mark?.skipped ? 'is-skipped' : ''}`}>
                   <span className="row-icon" style={{ color: habit.color }}><Icon name={habit.icon} size={18} /></span>
-                  <span className="row-main"><strong>{habit.name}</strong><small>{mark?.skipped ? 'Skipped' : mark?.count && !mark.done ? `${mark.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}` : off && !mark?.done ? 'Day off' : due(habit) ? askLabel(habit) : 'Not due'}</small></span>
+                  <span className="row-main"><strong>{habit.name}</strong><small>{mark?.skipped ? 'Skipped' : isTally(habit) ? (mark?.count ? `${num(mark.count)} ${unitFor(mark.count, habit.unit)}` : 'None') : mark?.count && !mark.done ? `${mark.count} of ${habit.targetCount} ${unitFor(habit.targetCount, habit.unit)}` : off && !mark?.done ? 'Day off' : due(habit) ? askLabel(habit) : 'Not due'}</small></span>
                   <RowMenu label={`More for ${habit.name}`} items={[
-                    ...(habit.targetCount > 1 ? [{ label: 'Log an amount', icon: <Plus size={16} />, onSelect: () => setAmount(habit) }] : []),
-                    ...(mark?.done ? [] : [{ label: mark?.skipped ? 'Undo skip' : 'Mark as skipped', icon: <Pencil size={16} />, onSelect: () => (mark?.skipped ? clearHabitDay(habit, date) : void logHabit(habit, { skipped: true, date })) }]),
+                    ...(habit.targetCount > 1 || isTally(habit) ? [{ label: 'Log an amount', icon: <Plus size={16} />, onSelect: () => setAmount(habit) }] : []),
+                    ...(mark?.done || isTally(habit) ? [] : [{ label: mark?.skipped ? 'Undo skip' : 'Mark as skipped', icon: <Pencil size={16} />, onSelect: () => (mark?.skipped ? clearHabitDay(habit, date) : void logHabit(habit, { skipped: true, date })) }]),
                     ...(mark ? [{ label: 'Clear', icon: <Trash2 size={16} />, danger: true, onSelect: () => void clearHabitDay(habit, date) }] : []),
                   ]} />
                   <HabitCheck habit={habit} mark={mark} date={date} />

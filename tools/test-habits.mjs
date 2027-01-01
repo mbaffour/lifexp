@@ -14,6 +14,13 @@ const daily = { type: 'daily' }, mwf = { type: 'specificDays', days: [1, 3, 5] }
 const run = (h, rows, c = ctx()) => { const m = H.marksOf(h, rows); return { m, s: H.streakOf(h, m, c), r: H.rateOf(h, m, c), g: H.strengthOf(h, m, c).score, due: H.isDue(h, m, today, c) }; };
 const span = (from, to, step = 1) => { const out = []; for (let i = from; i >= to; i -= step) out.push(row(i)); return out; };
 
+const tally = habit(daily, 10, { tally: true, unit: 'cups' });
+test('a tally is never due or missed, and keeps every one', () => {
+  const marks = H.marksOf(tally, [row(3, { count: 1, target: 1 }), row(3, { count: 1, target: 1 }), row(3, { count: 9, target: 1 })]), ctx = H.contextOf({}, today);
+  assert.equal(marks.get(plus(today, -3)).count, 11); assert.equal(H.isDue(tally, marks, today, ctx), false); assert.equal(H.isDue(tally, marks, plus(today, -3), ctx), false);
+  assert.deepEqual(H.asked(tally, marks, ctx), []); assert.equal(H.rateOf(tally, marks, ctx), undefined); assert.equal(H.streakOf(tally, marks, ctx).best, 0);
+});
+test('a tap on minutes asks how many, a tap on cups adds one', () => { assert.equal(H.asksAmount({ ...tally, unit: 'minutes' }), true); assert.equal(H.asksAmount(tally), false); });
 test('records from before targets were kept still count as done', () => assert.equal(H.marksOf(habit(daily, 5, { targetCount: 8 }), [row(1)]).get(plus(today, -1)).done, true));
 test('part of a target is not done, and reaching it in steps is', () => {
   const h = habit(daily, 5, { targetCount: 8, unit: 'cups' });

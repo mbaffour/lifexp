@@ -1,22 +1,22 @@
-import type { MetricDefinition, Category, Habit, HabitFrequency } from '../types';
+import type { MetricDefinition, Category, Habit } from '../types';
 import { categoryIn } from '../utils/analytics';
 import { todayKey } from '../utils/dates';
 
-export interface HabitIdea { name: string; icon: string; color: string; category: string; unit?: string; target?: number; frequency?: HabitFrequency; kind?: Habit['kind'] }
+export interface HabitIdea { name: string; icon: string; color: string; category: string; unit?: string; tally?: boolean; kind?: Habit['kind'] }
 
 /** Small habits to start from, in the setup and the New habit form. The first few are the easiest. */
 export const HABIT_IDEAS: HabitIdea[] = [
-  { name: 'Drink water', icon: 'Droplets', color: '#06b6d4', category: 'Health', unit: 'cups', target: 8 },
-  { name: 'Exercise', icon: 'Dumbbell', color: '#ef4444', category: 'Fitness', frequency: { type: 'timesPerWeek', timesPerWeek: 3 } },
+  { name: 'Drink water', icon: 'Droplets', color: '#06b6d4', category: 'Health', unit: 'cups', tally: true },
+  { name: 'Exercise', icon: 'Dumbbell', color: '#ef4444', category: 'Fitness', tally: true },
   { name: 'Sleep on time', icon: 'Moon', color: '#64748b', category: 'Rest' },
-  { name: 'Read', icon: 'BookOpen', color: '#6d5dfc', category: 'Reading', unit: 'pages', target: 5 },
+  { name: 'Read', icon: 'BookOpen', color: '#6d5dfc', category: 'Reading', tally: true },
   { name: 'Take medicine', icon: 'Pill', color: '#ec4899', category: 'Health' },
-  { name: 'Go for a walk', icon: 'Footprints', color: '#16a34a', category: 'Fitness' },
-  { name: 'Brush teeth', icon: 'Sparkles', color: '#14b8a6', category: 'Health', target: 2 },
-  { name: 'Meditate', icon: 'Leaf', color: '#22c55e', category: 'Health', unit: 'minutes', target: 5 },
-  { name: 'Call family', icon: 'Phone', color: '#0ea5e9', category: 'Family', frequency: { type: 'timesPerWeek', timesPerWeek: 1 } },
-  { name: 'Tidy up', icon: 'Home', color: '#84cc16', category: 'Chores', frequency: { type: 'specificDays', days: [6] } },
-  { name: 'Water the plants', icon: 'Leaf', color: '#16a34a', category: 'Chores', frequency: { type: 'customInterval', intervalDays: 4 } },
+  { name: 'Go for a walk', icon: 'Footprints', color: '#16a34a', category: 'Fitness', tally: true },
+  { name: 'Brush teeth', icon: 'Sparkles', color: '#14b8a6', category: 'Health', tally: true },
+  { name: 'Meditate', icon: 'Leaf', color: '#22c55e', category: 'Health', tally: true },
+  { name: 'Call family', icon: 'Phone', color: '#0ea5e9', category: 'Family', tally: true },
+  { name: 'Tidy up', icon: 'Home', color: '#84cc16', category: 'Chores', tally: true },
+  { name: 'Water the plants', icon: 'Leaf', color: '#16a34a', category: 'Chores', tally: true },
   { name: 'Journal', icon: 'NotebookPen', color: '#f97316', category: 'Writing' },
 ];
 export const QUIT_IDEAS: HabitIdea[] = [
@@ -33,7 +33,7 @@ export function makeHabit(idea: HabitIdea, categories: Category[]): Habit {
   const now = new Date().toISOString();
   return {
     id: `habit_${crypto.randomUUID()}`, name: idea.name, description: '', categoryId: categoryIn(categories, idea.category)?.id ?? '',
-    frequency: idea.frequency ?? { type: 'daily' }, targetCount: idea.target ?? 1, unit: idea.unit ?? 'times', difficulty: 'easy', xpReward: 20, icon: idea.icon, color: idea.color,
+    frequency: { type: 'daily' }, targetCount: 1, tally: idea.tally, unit: idea.unit ?? 'times', difficulty: 'easy', xpReward: 20, icon: idea.icon, color: idea.color,
     status: 'active', kind: idea.kind ?? 'build', quitFrom: idea.kind === 'quit' ? todayKey() : undefined, createdAt: now, updatedAt: now,
   };
 }

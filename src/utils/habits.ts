@@ -5,8 +5,8 @@
  */
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import type { DayNote, Habit, HabitCompletion, HabitFrequency } from '../types';
-import { FIRST_DAY, addDaysToKey, dateKey, todayKey, weekStarts, weekdayOf } from './dates';
-import { targetLabel, unitFor } from './format';
+import { FIRST_DAY, addDaysToKey, dateKey, longDay, todayKey, weekStarts, weekdayOf } from './dates';
+import { num, targetLabel, unitFor } from './format';
 
 export type DayMark = { count: number; done: boolean; skipped: boolean; slips: number; clean?: boolean };
 export type HabitDays = Map<string, DayMark>;
@@ -14,6 +14,12 @@ export type WeekStart = 'sunday' | 'monday';
 export interface HabitContext { off: Set<string>; weekStartsOn: WeekStart; today: string }
 
 export const isQuit = (habit: Habit) => habit.kind === 'quit';
+/** Only counted. It is never due, so it can never be missed, and has no streak or strength. */
+export const isTally = (habit: Habit) => habit.kind !== 'quit' && habit.tally === true;
+/** "Drink water: 3 cups today. +20 XP" */
+export const tallied = (habit: Habit, { count, xp }: { count: number; xp: number }, date: string) => `${habit.name}: ${num(count)} ${unitFor(count, habit.unit)} ${date === todayKey() ? 'today' : `on ${longDay(date)}`}.${xp ? ` +${xp} XP` : ''}`;
+/** Kept in an amount, such as minutes: a tap asks how many, because one more minute says little. */
+export const asksAmount = (habit: Habit) => (isTally(habit) ? /^(m?g|ml|l|oz|minutes?|mins?|hours?|h|km|miles?|steps?|words?|pages?|k?cal(ories)?)$/i.test(habit.unit) : habit.targetCount > 12);
 export const offDays = (notes: DayNote[] = []) => new Set(notes.filter((note) => note.off).map((note) => note.date));
 export const contextOf = (data: { dayNotes?: DayNote[]; settings?: { weekStartsOn?: WeekStart } }, today = todayKey()): HabitContext => ({ off: offDays(data.dayNotes), weekStartsOn: data.settings?.weekStartsOn ?? weekStarts(), today });
 
@@ -82,11 +88,12 @@ const everyN = (frequency: HabitFrequency) => (frequency.type === 'customInterva
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** What one day of it asks for: the amount, or the schedule when it is simply once. */
-export const askLabel = (habit: Habit) => (habit.targetCount > 1 || habit.unit !== 'times' ? targetLabel(habit.targetCount, habit.unit) : scheduleLabel(habit));
+export const askLabel = (habit: Habit) => (isTally(habit) ? 'Tap to count' : habit.targetCount > 1 || habit.unit !== 'times' ? targetLabel(habit.targetCount, habit.unit) : scheduleLabel(habit));
 
 /** The schedule in words: "Every day", "Mon, Wed, Fri", "3 times a week". */
 export function scheduleLabel(habit: Habit) {
   if (isQuit(habit)) return 'Breaking it';
+  if (isTally(habit)) return 'Counted each time';
   const { frequency } = habit, times = perWeek(frequency), gap = everyN(frequency);
   if (times) return times === 1 ? 'Once a week' : times === 7 ? 'Every day' : `${times} times a week`;
   if (gap > 1) return gap === 2 ? 'Every other day' : `Every ${gap} days`;
@@ -125,7 +132,7 @@ export const openOn = (habits: Habit[], marks: Map<string, HabitDays>, day: stri
 export const waitingOn = (habits: Habit[], marks: Map<string, HabitDays>, day: string, ctx: HabitContext) => habits.filter((habit) => habit.status === 'active' && !marks.get(habit.id)?.get(day)?.done && !marks.get(habit.id)?.get(day)?.skipped && isDue(habit, marks.get(habit.id) ?? new Map(), day, ctx)).length;
 
 export function isDue(habit: Habit, days: HabitDays, day: string, ctx: HabitContext) {
-  if (isQuit(habit) || ctx.off.has(day)) return false;
+  if (isQuit(habit) || isTally(habit) || ctx.off.has(day)) return false;
   if (days.get(day)?.done) return true;
   const times = perWeek(habit.frequency), gap = everyN(habit.frequency);
   if (times) return doneInWeek(days, day, ctx) < times;
@@ -141,6 +148,7 @@ const firstDay = (habit: Habit, days: HabitDays) => [dateKey(habit.createdAt), .
  * this week count only once they are met, because they are not over.
  */
 export function asked(habit: Habit, days: HabitDays, ctx: HabitContext, from = ''): Asked {
+  if (isTally(habit)) return [];
   const known = answers.get(days) ?? new Map<string, Asked>(), key = [dateKey(habit.createdAt), JSON.stringify(habit.frequency), ctx.today, ctx.weekStartsOn, from, ...ctx.off].join('|');
   let rows = known.get(key);
   if (!rows) {

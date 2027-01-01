@@ -54,6 +54,8 @@ export interface Habit {
   status: HabitStatus;
   /** 'quit' is a habit to break: its records are slips, not completions. */
   kind?: 'build' | 'quit';
+  /** Counted each time it happens: no goal, no schedule and nothing to miss. */
+  tally?: boolean;
   /** For a habit to break: the day it was given up, and what a day of it cost. */
   quitFrom?: string;
   costPerDay?: number;
