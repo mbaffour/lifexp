@@ -8,9 +8,11 @@ import { logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTodo, t
 import { momentOn, todayKey } from '../utils/dates';
 import { plural, unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
-import { amount } from '../utils/insights';
+import type { Library } from '../utils/answers';
+import { amount, subjectsOf } from '../utils/insights';
 import { MORE_PLACES, quickList, type Moment, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
+import { undoLastAction } from '../db/lifexpDb';
 import { leave } from '../utils/motion';
 import { forDay, plainCategory, readingOf } from '../utils/todos';
 import { SlipSheet } from './HabitCheck';
@@ -30,7 +32,9 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   // After a sheet: the next one that was asked for, then what is still in the box.
   const after = () => { if (queue.length === 1 && !text) return onClose(); setQueue(queue.slice(1)); };
   const marks = useMemo(() => allMarks(data.habits, data.habitCompletions), [data.habits, data.habitCompletions]);
-  const list = quickList(text, { habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES], read: readingOf(data.settings) }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
+  // Only worked out once a question is typed.
+  const library = useMemo(() => { let made: Library | undefined; return () => (made ??= { subjects: subjectsOf(data, today), notes: data.dayNotes, todos: data.todoItems }); }, [data, today]);
+  const list = quickList(text, { library, habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES], read: readingOf(data.settings) }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
   const here = Math.min(at, list.length - 1);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [here]);
 
@@ -47,6 +51,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     const said = (value: number | boolean | string, metric: MetricDefinition) => (typeof value === 'number' ? amount(value, metric.unit) : typeof value === 'string' ? value : value ? 'yes' : 'no');
     const at = momentOf(item.when), back = item.when && item.when.date !== today, on = back ? ' for yesterday' : '';
     if (item.kind === 'go') navigate(item.to);
+    else if (item.kind === 'answer') { if (!item.to) return; navigate(item.to); }
     else if (item.kind === 'many') {
       const ask: Next[] = []; let xp = 0, n = 0;
       for (const part of item.parts) {
@@ -58,7 +63,9 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         if (part.value === undefined || odd) { ask.push({ kind: 'open', metric, when: part.when, ...(odd ? { doubt: { ...odd, value: String(part.value) } } : {}) }); continue; }
         xp += await logMetric(metric, { value: part.value, at: on, tags: part.tags }); n++;
       }
-      if (n) toast(`${plural(n, 'thing')} logged${item.parts.every((part) => part.when && part.when.date !== today) ? ' for yesterday' : ''}.${xp ? ` +${xp} XP` : ''}`, 'logged');
+      // Undo takes back every one of them, and nothing that came after.
+      const count = n, end = Date.now();
+      if (n) toast(`${plural(n, 'thing')} logged${item.parts.every((part) => part.when && part.when.date !== today) ? ' for yesterday' : ''}.${xp ? ` +${xp} XP` : ''}`, 'logged', async () => { for (let i = 0; i < count; i++) await undoLastAction(end); });
       setText(item.left); setAt(0);
       if (ask.length) return setQueue(ask);
       if (item.left) return ref.current?.querySelector('input')?.focus();
@@ -123,7 +130,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         {text ? null : (
           <footer>
             <button type="button" className="btn small ghost" onClick={() => { leave(ref.current); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
-            <small>Say it your way: “slept 7h30”, “eggs for breakfast yesterday”, “weight 181, slept 7”.</small>
+            <small>Say it your way: “slept 7h30”, “eggs for breakfast yesterday”, “weight 181, slept 7”. Or ask: “when did I last…”, “average sleep this month”.</small>
           </footer>
         )}
       </form>
