@@ -91,6 +91,9 @@ await test('undo puts everything back', async () => {
   const before = clean(await contents(B)), about = clean((await B.db.carried.toArray()).map((row) => row.id).sort()); await todo(A, 'Oops'); const taken = await pass(A, B); assert.equal(taken.added, 1); await taken.undo();
   assert.deepEqual(clean(await contents(B)), before); assert.deepEqual(clean((await B.db.carried.toArray()).map((row) => row.id).sort()), about); await both(); await agree(A, B);
 });
+await test('undo never eats what was written since', async () => {
+  await todo(A, 'Came'); const taken = await pass(A, B), mine = await todo(B, 'Just now'); assert.equal(await taken.undo(), false); assert.ok(await B.db.todoItems.get(mine)); await both(); await agree(A, B);
+});
 await test('the look and the backup date stay with the device', async () => {
   await B.db.settings.update('settings', { theme: 'dark', lastBackupAt: 'x' }); await A.db.settings.update('settings', { theme: 'light' }); await pass(A, B); const own = await B.db.settings.get('settings'); assert.equal(own.theme, 'dark'); assert.equal(own.lastBackupAt, 'x');
 });

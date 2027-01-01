@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.21.2:** Undo after bringing in a file never takes along something you wrote since.
 - **1.21.1:** the old sync through a server is gone from the app and the project. Devices pass a file.
 - **1.21:** Keep your phone and computer the same with one file you send yourself. No server and no account. What you added, changed or deleted on either is joined.
 - **1.20:** Reviews, past days and the calendar remember your challenges and dares.
