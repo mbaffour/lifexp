@@ -43,16 +43,22 @@ type MetricIdea = [name: string, unit: string, icon: string, color: string, more
 export const COUNT_IDEAS: [group: string, ideas: MetricIdea[]][] = [
   ['Body', [
     ['Pees', 'times', 'Toilet', '#ca8a04'], ['Poops', 'times', 'SmilePlus', '#a16207'], ['Sex', 'times', 'Heart', '#db2777'], ['Headaches', 'times', 'Brain', '#e11d48'],
-    ['Farts', 'times', 'Wind', '#65a30d'], ['Sneezes', 'times', 'Wind', '#0891b2'], ['Hot flushes', 'times', 'Thermometer', '#dc2626'], ['Night wakings', 'times', 'Moon', '#475569'], ['Naps', 'naps', 'BedDouble', '#6366f1'],
+    ['Farts', 'times', 'Wind', '#65a30d'], ['Sneezes', 'times', 'Wind', '#0891b2'], ['Hot flashes', 'times', 'Thermometer', '#dc2626'], ['Night wakings', 'times', 'Moon', '#475569'], ['Naps', 'naps', 'BedDouble', '#6366f1'],
   ]],
   ['Food and drink', [
     ['Coffees', 'cups', 'Coffee', '#92400e'], ['Teas', 'cups', 'Coffee', '#4d7c0f'], ['Sodas', 'drinks', 'CupSoda', '#b91c1c'], ['Alcohol', 'drinks', 'Wine', '#9f1239'], ['Meals', 'meals', 'UtensilsCrossed', '#65a30d'],
-    ['Snacks', 'times', 'Cookie', '#ea580c'], ['Sweets', 'times', 'Candy', '#db2777'], ['Takeaways', 'times', 'Pizza', '#ea580c'], ['Fruit and veg', 'portions', 'Apple', '#16a34a'],
+    ['Snacks', 'times', 'Cookie', '#ea580c'], ['Sweets', 'times', 'Candy', '#db2777'], ['Takeout', 'times', 'Pizza', '#ea580c'], ['Meals out', 'meals', 'UtensilsCrossed', '#b45309'], ['Meals cooked', 'meals', 'ChefHat', '#16a34a'], ['Fruit and veg', 'portions', 'Apple', '#16a34a'],
   ]],
   ['Care', [
-    ['Showers', 'showers', 'ShowerHead', '#0ea5e9'], ['Teeth brushed', 'times', 'Sparkles', '#14b8a6'], ['Pills', 'pills', 'Pill', '#ec4899'], ['Stretches', 'times', 'Activity', '#0d9488'], ['Walks', 'walks', 'Footprints', '#16a34a'],
+    ['Showers', 'showers', 'ShowerHead', '#0ea5e9'], ['Hair washes', 'times', 'Droplets', '#0891b2'], ['Flossing', 'times', 'Smile', '#0d9488'], ['Haircuts', 'times', 'Scissors', '#64748b'], ['Doctor visits', 'visits', 'HeartPulse', '#dc2626'], ['Teeth brushed', 'times', 'Sparkles', '#14b8a6'], ['Pills', 'pills', 'Pill', '#ec4899'], ['Stretches', 'times', 'Activity', '#0d9488'], ['Walks', 'walks', 'Footprints', '#16a34a'],
   ]],
-  ['Home', [['Laundry', 'loads', 'WashingMachine', '#2563eb'], ['Dishes', 'times', 'UtensilsCrossed', '#0284c7'], ['Dog walks', 'walks', 'Dog', '#a16207'], ['Nappies', 'times', 'Baby', '#0ea5e9'], ['Feeds', 'feeds', 'Milk', '#6366f1']]],
+  ['Home', [['Laundry', 'loads', 'WashingMachine', '#2563eb'], ['Dishes', 'times', 'UtensilsCrossed', '#0284c7'], ['Cleaning', 'times', 'Sparkles', '#0d9488'], ['Vacuuming', 'times', 'Wind', '#64748b'], ['Trash out', 'times', 'Trash2', '#475569'], ['Beds made', 'times', 'BedDouble', '#6366f1'], ['Sheets changed', 'times', 'BedDouble', '#0284c7'], ['Grocery trips', 'trips', 'ShoppingCart', '#16a34a'], ['Plants watered', 'times', 'Leaf', '#16a34a'], ['Dog walks', 'walks', 'Dog', '#a16207'], ['Pet feeds', 'feeds', 'Dog', '#b45309'], ['Diapers', 'times', 'Baby', '#0ea5e9'], ['Feeds', 'feeds', 'Milk', '#6366f1']]],
+  ['Work and study', [
+    ['Experiments', 'times', 'FlaskConical', '#7c3aed'], ['Presentations', 'times', 'Presentation', '#2563eb'], ['Meetings', 'meetings', 'UsersRound', '#475569'], ['Emails sent', 'emails', 'Mail', '#0ea5e9'], ['Papers read', 'papers', 'Microscope', '#0d9488'],
+    ['Classes', 'classes', 'GraduationCap', '#6d5dfc'], ['Exams', 'exams', 'ListChecks', '#b91c1c'], ['Homework', 'times', 'NotebookPen', '#ca8a04'], ['Study sessions', 'times', 'BookOpen', '#6366f1'], ['Job applications', 'applications', 'Briefcase', '#0284c7'], ['Interviews', 'interviews', 'MessagesSquare', '#db2777'],
+  ]],
+  ['Out and about', [['Drives', 'drives', 'Car', '#475569'], ['Rides', 'rides', 'Bus', '#0284c7'], ['Flights', 'flights', 'Plane', '#0ea5e9'], ['Gas fill-ups', 'times', 'Fuel', '#b91c1c']]],
+  ['Fun', [['Movies', 'movies', 'Clapperboard', '#9333ea'], ['Episodes', 'episodes', 'Monitor', '#6366f1'], ['Games played', 'games', 'Gamepad2', '#16a34a'], ['Books finished', 'books', 'BookOpen', '#6d5dfc'], ['Dates', 'dates', 'Heart', '#db2777'], ['Time with friends', 'times', 'UsersRound', '#ea580c']]],
   ['People and mind', [
     ['Hugs', 'hugs', 'UsersRound', '#0d9488'], ['Kisses', 'kisses', 'Heart', '#e11d48'], ['Calls', 'calls', 'Phone', '#0ea5e9'], ['Laughs', 'times', 'Laugh', '#ca8a04'], ['Arguments', 'times', 'MessagesSquare', '#b91c1c'],
     ['Worries', 'times', 'Zap', '#7c3aed'], ['Cries', 'times', 'Droplets', '#3b82f6'], ['Prayers', 'times', 'Sparkles', '#7c3aed'],

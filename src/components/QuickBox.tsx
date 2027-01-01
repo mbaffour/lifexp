@@ -9,7 +9,7 @@ import { momentOn, todayKey } from '../utils/dates';
 import { num, plural, unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import type { Library } from '../utils/answers';
-import { amount, subjectsOf } from '../utils/insights';
+import { amount, isCounter, subjectsOf } from '../utils/insights';
 import { MORE_PLACES, quickList, type Moment, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
 import { undoLastAction } from '../db/lifexpDb';
@@ -58,10 +58,10 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         const on = momentOf(part.when);
         if (part.kind === 'open') { ask.push(part); continue; }
         if (part.kind === 'habit') { xp += (await logHabit(part.habit, { count: part.count, ...(part.when && part.when.date !== today ? { date: part.when.date } : {}) })).xp; n++; continue; }
-        const metric = part.kind === 'track' ? await trackMetric(part.metric) : part.metric;
+        const metric = part.kind === 'track' ? await trackMetric(part.metric) : part.kind === 'new' ? await trackMetric(part.draft) : part.metric;
         const odd = part.value === undefined ? undefined : await oddReading(metric, part.value, { at: on });
         if (part.value === undefined || odd) { ask.push({ kind: 'open', metric, when: part.when, ...(odd ? { doubt: { ...odd, value: String(part.value) } } : {}) }); continue; }
-        xp += await logMetric(metric, { value: part.value, at: on, tags: part.tags }); n++;
+        xp += await logMetric(metric, { value: part.value, at: on, tags: part.kind === 'new' ? undefined : part.tags, note: part.note }); n++;
       }
       // Undo takes back every one of them, and nothing that came after.
       const count = n, end = Date.now();
@@ -76,13 +76,13 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     } else if (item.kind === 'log') {
       const odd = await oddReading(item.metric, item.value, { at });
       if (odd) return setNext({ kind: 'open', metric: item.metric, when: item.when, doubt: { ...odd, value: String(item.value) } });
-      const xp = await logMetric(item.metric, { value: item.value, at, tags: item.tags });
+      const xp = await logMetric(item.metric, { value: item.value, at, tags: item.tags, note: item.note });
       say(`${item.metric.name} logged${on}: ${said(item.value, item.metric)}.`, xp);
     } else if (item.kind === 'track' || item.kind === 'new') {
       const metric = await trackMetric(item.kind === 'new' ? item.draft : item.metric);
       if (item.value === undefined) return setNext({ kind: 'open', metric, when: item.when });
-      const xp = await logMetric(metric, { value: item.value, at, tags: item.kind === 'track' ? item.tags : undefined });
-      say(`${metric.name} is on your metrics now. Logged ${said(item.value, metric)}${on}.`, xp);
+      const xp = await logMetric(metric, { value: item.value, at, tags: item.kind === 'track' ? item.tags : undefined, note: item.note });
+      say(`${metric.name} ${isCounter(metric) ? 'has a button on Today' : 'is on your metrics'} now. Logged ${said(item.value, metric)}${on}.`, xp);
     } else if (item.kind === 'note') {
       const old = data.dayNotes.find((note) => note.date === today)?.text;
       await saveDayNote(today, { text: old ? `${old}\n${item.text}` : item.text });
@@ -130,7 +130,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         {text ? null : (
           <footer>
             <button type="button" className="btn small ghost" onClick={() => { leave(ref.current); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
-            <small>Say it your way: “slept 7h30”, “eggs for breakfast yesterday”, “weight 181, slept 7”. Or ask: “when did I last…”, “average sleep this month”.</small>
+            <small>Say it your way: “did 2 loads of laundry”, “ate lunch”, “gave a presentation yesterday”, “weight 181, slept 7”. Or ask: “when did I last…”, “average sleep this month”.</small>
           </footer>
         )}
       </form>
