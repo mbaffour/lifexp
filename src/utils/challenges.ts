@@ -27,6 +27,20 @@ const squareOf = (mark: string) => Number(mark.slice(0, mark.indexOf('@')));
 /** Days something was ticked, which count as days on which the person showed up. */
 export const challengeDays = (quests: Quest[] = []) => quests.flatMap((row) => (row.type === 'challenge' ? (row.marks ?? []).map(dayOfMark) : row.type === 'dare' && row.status === 'completed' ? [row.date] : []));
 
+/** What was ticked, finished or dared on a day, in words. */
+export function challengesOn(quests: Quest[], day: string): { id: string; name: string; value: string }[] {
+  return quests.flatMap((row) => {
+    if (row.type === 'dare') return row.status === 'completed' && row.date === day ? [{ id: row.id, name: row.title, value: 'Dare done' }] : [];
+    const idea = row.type === 'challenge' ? ideaOf(row.key) : undefined;
+    if (!idea) return [];
+    const marks = [...new Set(row.marks ?? [])].sort((a, b) => dayOfMark(a).localeCompare(dayOfMark(b))), here = marks.filter((mark) => dayOfMark(mark) === day);
+    const ended = row.status !== 'open' && row.doneAt && dateKey(row.doneAt) === day;
+    if (!here.length && !ended) return [];
+    const did = idea.cells ? here.map((mark) => idea.cells![squareOf(mark)]).filter(Boolean).join(', ') : here.length ? idea.list?.[marks.indexOf(here[0])] : '';
+    return [{ id: row.id, name: did ? `${idea.title}: ${did}` : idea.title, value: ended ? 'Finished' : 'Ticked' }];
+  });
+}
+
 const hash = (text: string) => { let h = 2166136261; for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ (h >>> 13)) >>> 0; };
 /** Where each square lies, mixed by when the card was taken, so the next card is another one. */
 export const cardOrder = (id: string, count = SIDE * SIDE) => Array.from({ length: count }, (_, i) => i).sort((a, b) => hash(`${id}:${a}`) - hash(`${id}:${b}`) || a - b);

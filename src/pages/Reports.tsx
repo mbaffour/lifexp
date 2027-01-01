@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, HeartPulse, Images, Printer, Share2, Trophy } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileSpreadsheet, Flag, HeartPulse, Images, Printer, Share2, Trophy } from 'lucide-react';
 import { ShareRing, TimeChart } from '../components/Charts';
 import { DayInput } from '../components/DayInput';
 import { HealthReport } from '../components/HealthReport';
@@ -11,6 +11,7 @@ import { RowMenu } from '../components/RowMenu';
 import { Share } from '../components/Share';
 import { useLifeData } from '../hooks/useLifeData';
 import { saveReflection } from '../utils/actions';
+import { challengeDays } from '../utils/challenges';
 import { addDaysToKey, dateKey, daySpan, isRealDay, longDay, todayKey } from '../utils/dates';
 import { downloadBlob, entriesCsv } from '../utils/export';
 import { num, plural } from '../utils/format';
@@ -81,7 +82,7 @@ export function Reports() {
   const go = (step: 1 | -1) => { const next = stepPeriod(period, step, starts, today); if (next) setParams({ span, at: next.start }); };
   const change = (next: Span) => setParams(next === 'dates' ? { span: next, at: addDaysToKey(today, -29), to: today } : { span: next, at: period.through });
   // Nothing before the first record is worth paging to.
-  const first = [...data.habitCompletions.map((row) => row.date), ...data.metricLogs.map((row) => row.date), ...data.timeEntries.map((row) => dateKey(row.startTime)), ...data.dayNotes.map((row) => row.date)].reduce((least, day) => (day < least ? day : least), today);
+  const first = [...data.habitCompletions.map((row) => row.date), ...data.metricLogs.map((row) => row.date), ...data.timeEntries.map((row) => dateKey(row.startTime)), ...data.dayNotes.map((row) => row.date), ...challengeDays(data.quests)].reduce((least, day) => (day < least ? day : least), today);
   const rate = habits.reduce((sum, line) => ({ done: sum.done + (line.met ?? 0), asked: sum.asked + (line.asked ?? 0) }), { done: 0, asked: 0 });
   const written = data.reports.find((row) => row.id === reflectionId(period))?.payload.text;
   const parts = [...review.time.slice(0, 5).map((row) => ({ id: row.id, name: row.name, value: row.hours, color: row.color })), ...(review.time.length > 5 ? [{ id: 'others', name: 'Everything else', value: Math.round(review.time.slice(5).reduce((sum, row) => sum + row.hours, 0) * 10) / 10, color: 'var(--text-3)' }] : [])];
@@ -157,13 +158,16 @@ export function Reports() {
             </section>
           ) : null}
 
-          {review.best || (xpOn && review.awards.length) ? (
+          {review.best || review.challenges.length || review.dares || (xpOn && review.awards.length) ? (
             <section className="card">
               <header className="card-head"><h2>Worth remembering</h2></header>
               <ul className="review-moments">
                 {review.best ? <li><Link to={`/app/day/${review.best.date}`}><strong>{longDay(review.best.date)}</strong><small>Your fullest day: {review.best.words}</small></Link></li> : null}
+                {review.challenges.slice(0, 6).map((row) => <li key={row.id}><Link to={`/app/day/${row.day}`}><strong><Flag size={14} /> {row.title}</strong><small>Challenge finished {longDay(row.day)}</small></Link></li>)}
+                {review.dares ? <li><Link to="/app/challenges"><strong><Flag size={14} /> {plural(review.dares, 'dare')}</strong><small>Done on the day</small></Link></li> : null}
                 {xpOn ? review.awards.slice(0, 6).map((award) => <li key={award.id}><span><strong><Trophy size={14} /> {award.name}</strong><small>{award.description}</small></span></li>) : null}
               </ul>
+              {review.challenges.length > 6 ? <p className="note"><Link to="/app/challenges">{plural(review.challenges.length - 6, 'more challenge')}</Link></p> : null}
               {xpOn && review.awards.length > 6 ? <p className="note"><Link to="/app/achievements">{plural(review.awards.length - 6, 'more award')}</Link></p> : null}
             </section>
           ) : null}

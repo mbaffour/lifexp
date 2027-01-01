@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.20:** Reviews, past days and the calendar remember your challenges and dares.
 - **1.19:** Challenges: 85 to take on, from three-day ones to a month, with ones your logs tick by themselves, six bingo cards and a new dare each day. Miss a day and nothing is lost.
 - **1.18:** Progress starts with the awards still to earn and folds older ones away, Settings folds unused categories, the phone review is tidier, and dark icons are easier to see at night.
 - **1.17:** Ask the quick box: “when did I last poop”, “average sleep this month”, “when did I last have pizza”. It answers from your logs, notes and finished to-dos, on your device. Undo after several things in one line takes all of them back.
