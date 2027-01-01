@@ -30,6 +30,8 @@ export interface Subject {
   /** Weight and other body measures that drift slowly. */
   weight: boolean;
   stool: boolean;
+  /** Two numbers in one reading. `days` holds the upper one. */
+  pressure?: boolean;
   /** Takes words, such as Food. */
   text?: boolean;
   goal?: number;
@@ -77,8 +79,15 @@ export const shownNames = <T extends { name: string }>(metrics: T[]): T[] =>
 export const isFood = (name: string) => /\b(food|meals?|eat(en|ing)?|ate|diet)\b/i.test(name);
 export const isStool = (name: string) => /\b(poops?|stools?|bowels?)\b/i.test(name);
 
+/** Blood pressure is written as two numbers, "120/80", and kept as it was written. */
+export const isPressure = (metric: Pick<MetricDefinition, 'name' | 'type'>) => metric.type === 'text' && /^(bp|blood pressure)$/i.test(metric.name.trim());
+export function readPressure(text: unknown): [upper: number, lower: number] | undefined {
+  const [, upper, lower] = String(text).trim().match(/^(\d{2,3})\s*(?:\/|\\|-|,|\s|over)\s*(\d{2,3})$/i) ?? [];
+  return upper && +upper > +lower && +upper <= 300 && +lower >= 20 ? [+upper, +lower] : undefined;
+}
+
 export function wayOf(metric: MetricDefinition): Way {
-  if (['scale', 'rating', 'time'].includes(metric.type) || WEIGHT_UNIT.test(metric.unit) || READING_UNIT.test(metric.unit)) return 'measure';
+  if (isPressure(metric) || ['scale', 'rating', 'time'].includes(metric.type) || WEIGHT_UNIT.test(metric.unit) || READING_UNIT.test(metric.unit)) return 'measure';
   return metric.logMode === 'dailySummary' && metric.type !== 'boolean' ? 'daily' : 'event';
 }
 
@@ -89,6 +98,7 @@ export const isTap = (metric: MetricDefinition) =>
 /** A log as a number. Text counts as one, "7:30" as 7.5, and what cannot be read is left out. */
 export function valueOf(log: MetricLog, metric?: MetricDefinition): number | null {
   if (typeof log.value === 'boolean') return log.value ? 1 : 0;
+  if (metric && isPressure(metric)) return readPressure(log.value)?.[0] ?? null;
   if (metric?.type === 'text' || metric?.type === 'select' || metric?.type === 'multi-select') return 1;
   if (typeof log.value === 'string') {
     const clock = log.value.match(/^(\d{1,2}):(\d{2})$/);
@@ -136,8 +146,8 @@ export function subjectsOf(data: InsightData, today = todayKey()): Subject[] {
     // A day counts as 0 only if something else was logged on it. Otherwise nobody was looking.
     const dates = way === 'event' && known.length ? between(known[0], today).filter((day) => byDay.has(day) || (day !== today && opened.has(day))) : known;
     return {
-      id: metric.id, name: metric.name, icon: metric.icon, color: metric.color, unit: metric.unit, way, logs,
-      weight: WEIGHT_UNIT.test(metric.unit), stool: isStool(metric.name), text: metric.type === 'text' || undefined, ...goalOf(metric, way), path: `/app/metrics/${metric.id}`,
+      id: metric.id, name: metric.name, icon: metric.icon, color: metric.color, unit: isPressure(metric) ? 'mmHg' : metric.unit, way, logs, pressure: isPressure(metric) || undefined,
+      weight: WEIGHT_UNIT.test(metric.unit), stool: isStool(metric.name), text: (metric.type === 'text' && !isPressure(metric)) || undefined, ...goalOf(metric, way), path: `/app/metrics/${metric.id}`,
       days: dates.map((date) => {
         const values = byDay.get(date) ?? [0];
         return { date, value: way === 'measure' ? mean(values) : values.reduce((sum, value) => sum + value, 0) };
@@ -266,6 +276,11 @@ export function stoolCounts(logs: MetricLog[]) {
   return counts;
 }
 
+/** The readings of a blood pressure, oldest first, in the last `range` days. 0 means everything. */
+export const pressures = (subject: Subject, range: number, today = todayKey()) =>
+  subject.logs.flatMap((log) => { const pair = readPressure(log.value); return pair && log.date <= today && (!range || log.date > addDaysToKey(today, -range)) ? [{ date: log.date, upper: pair[0], lower: pair[1] }] : []; });
+const pairMean = (rows: { upper: number; lower: number }[]) => `${Math.round(mean(rows.map((row) => row.upper)))}/${Math.round(mean(rows.map((row) => row.lower)))}`;
+
 /** The headline for one thing: today's count for what happens, the latest reading for what is measured. */
 export function headline(subject: Subject): { value: string; note: string } {
   if (subject.habit && !subject.quit) {
@@ -274,6 +289,7 @@ export function headline(subject: Subject): { value: string; note: string } {
   }
   const recent = lastDays(subject.days, 30), latest = subject.days[subject.days.length - 1];
   if (!latest) return { value: 'Nothing yet', note: 'Log one to start' };
+  if (subject.pressure) { const all = pressures(subject, 0), last = all[all.length - 1]; return { value: `${last.upper}/${last.lower}`, note: ago(last.date) }; }
   const average = averageOf(fullDays(subject, recent));
   if (subject.quit) return { value: `${subject.quit.days} ${unitFor(subject.quit.days, 'days')}`, note: subject.quit.slips ? `Since the last slip. Best ${subject.quit.best}` : 'No slips so far' };
   if (subject.way === 'event') {
@@ -324,6 +340,15 @@ export function statsFor(subject: Subject, range: number, today = todayKey()): S
       { label: 'Slips', value: String(slips), note: before === undefined ? 'In this range' : `${Math.round(before * earlier.length)} in the period before` },
       ...(quit.saved ? [{ label: 'Saved', value: money(quit.saved), note: `Over ${quit.clean} days without` }] : []),
       ...(time ? [{ label: 'Hardest time', value: time.name, note: time.note }] : []),
+    ];
+  }
+  if (subject.pressure) {
+    const rows = pressures(subject, range, today), last = rows[rows.length - 1], uppers = rows.map((row) => row.upper), lowers = rows.map((row) => row.lower);
+    return [
+      { label: 'Latest', value: `${last.upper}/${last.lower}`, note: ago(last.date, today) },
+      { label: 'Average', value: pairMean(rows), note: rows.length === 1 ? 'One reading' : `Of ${rows.length} readings` },
+      { label: 'Upper number', value: `${Math.min(...uppers)} to ${Math.max(...uppers)}`, note: 'Lowest and highest' },
+      { label: 'Lower number', value: `${Math.min(...lowers)} to ${Math.max(...lowers)}`, note: 'Lowest and highest' },
     ];
   }
   if (subject.way === 'measure') {

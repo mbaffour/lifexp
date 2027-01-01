@@ -26,7 +26,7 @@ import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, 
 import { num, plural } from '../utils/format';
 import { hasTag, tagKey, tagUse } from '../utils/tags';
 import { offDays, strengthOf, weekStartOf, type HabitDays } from '../utils/habits';
-import { STOOL_TYPES, amount, beside, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
+import { STOOL_TYPES, amount, beside, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, pressures, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
 import { UnitPick } from '../components/UnitPick';
 import { readNumber } from '../utils/format';
@@ -200,6 +200,12 @@ function MainChart({ subject, days, start }: { subject: Subject; days: Subject['
     if (weeks.size < 2) return null;
     return <>{strength.length > 2 ? <section className="card"><header className="card-head"><h2>Strength</h2></header><TimeChart data={strength} unit="%" color={subject.color} average={false} /><p className="note">It climbs each time you do it and dips a little when you miss, so one bad day never sets you back to zero.</p></section> : null}<section className="card"><header className="card-head"><h2>Days done each week</h2></header><TimeChart data={[...weeks].map(([date, value]) => ({ date, value }))} unit="days" color={subject.color} kind="bars" average={false} /></section></>;
   }
+  if (subject.pressure) {
+    const rows = pressures(subject, 0).filter((row) => row.date >= start), dates = [...new Set(rows.map((row) => row.date))];
+    if (dates.length < 2) return null;
+    const daily = (part: 'upper' | 'lower') => dates.map((date) => { const own = rows.filter((row) => row.date === date); return { date, value: own.reduce((sum, row) => sum + row[part], 0) / own.length }; });
+    return <>{(['upper', 'lower'] as const).map((part) => <section className="card" key={part}><header className="card-head"><h2>{part === 'upper' ? 'Upper number' : 'Lower number'}, by day</h2></header><TimeChart data={daily(part)} unit="mmHg" color={subject.color} height={180} fit /></section>)}</>;
+  }
   const { points, weekly } = forChart(days);
   const smooth = subject.weight && days.length >= 7;
   const measure = subject.way === 'measure';
@@ -236,7 +242,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 function Weekdays({ subject, days, monday }: { subject: Subject; days: Subject['days']; monday: boolean }) {
   const values = byWeekday(fullDays(subject, days));
   const order = monday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
-  if (subject.weight) return null;
+  if (subject.weight || subject.pressure) return null;
   const few = subject.quit && days.reduce((sum, day) => sum + day.value, 0) < 5;
   return (
     <Panel title="By day of the week">

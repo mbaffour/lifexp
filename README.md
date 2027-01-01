@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.15:** More of it: “pooped twice”, “slept from 11 to 7”, “spent 20 on lunch”, “glass of water”. “Slept badly” opens the sheet to score it, and what is already over (“took my meds”) goes in the day's note instead of the to-do list. Blood pressure is kept as two numbers, with the average and a line for each.
 - **1.14:** The quick box understands what people actually type: “i weigh 181 lbs”, “slept 7h30”, “had pizza for lunch”, “worked out yesterday”, “poop type 4”, “remind me to call mum tomorrow at 5”.
 - **1.13:** Quarter and half year reviews beside week, month and year, with totals for what you count and spend, and a note on Today when a month, quarter or half year is ready. Hold a check to fill a counted habit at once.
 - **1.12:** What you ate, bloating and stomach pain as ready choices. Tap a tag to see how those days compare, and links now cover what poops are like. A doctor's page that reads well on a phone, an icon and colour for every metric, classes that run every other week and end with the term, to-dos inside the day and week plan, and awards that no longer stop you mid-log.

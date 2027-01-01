@@ -41,6 +41,7 @@ export function makeHabit(idea: HabitIdea, categories: Category[]): Habit {
 /** Everyday things people like to count, ready to add in one tap. */
 export const METRIC_IDEAS: [name: string, unit: string, icon: string, color: string, more?: Partial<MetricDefinition>][] = [
   ['Food', '', 'UtensilsCrossed', '#65a30d', { type: 'text' }],
+  ['Blood pressure', '', 'HeartPulse', '#dc2626', { type: 'text' }],
   ['Bloating', '/10', 'CircleDot', '#c2410c', { type: 'scale' }],
   ['Stomach pain', '/10', 'Zap', '#be123c', { type: 'scale' }],
   ['Coffees', 'cups', 'Coffee', '#92400e'],
