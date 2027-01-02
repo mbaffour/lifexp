@@ -207,7 +207,7 @@ const round = num;
 export function amount(value: number, unit: string, digits = 1) {
   if (CURRENCIES.includes(unit)) return money(value, unit);
   if (/^times?$/i.test(unit)) return round(value, digits);
-  return unit.startsWith('/') || unit === '%' ? `${round(value, digits)}${unit}` : `${round(value, digits)} ${unitFor(value, unit)}`.trim();
+  return unit.startsWith('/') || unit === '%' ? `${round(value, digits)}${unit}` : `${round(value, digits)} ${unitFor(round(value, digits) === '1' ? 1 : value, unit)}`.trim();
 }
 export function ago(date: string, today = todayKey()) {
   const days = differenceInCalendarDays(parseISO(today), parseISO(date));

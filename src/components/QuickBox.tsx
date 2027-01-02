@@ -4,8 +4,8 @@ import { CornerDownLeft, RotateCcw, Search } from 'lucide-react';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
-import { beginHabit, startCounting, logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTime, saveTodo, trackMetric } from '../utils/actions';
-import { momentOn, todayKey } from '../utils/dates';
+import { beginHabit, deleteMetricLog, editMetricLog, startCounting, logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTime, saveTodo, trackMetric } from '../utils/actions';
+import { dayWords, momentOn, todayKey } from '../utils/dates';
 import { num, plural, unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import type { Library } from '../utils/answers';
@@ -52,10 +52,15 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, ['habit', 'log', 'track', 'new'].includes(item.kind) ? 'logged' : 'success');
     const category = (title: string) => data.timeEntries.find((entry) => entry.title.toLowerCase() === title.toLowerCase())?.categoryId ?? plainCategory(data.categories);
     const said = (value: number | boolean | string, metric: MetricDefinition) => (typeof value === 'number' ? amount(value, metric.unit) : typeof value === 'string' ? value : value ? 'yes' : 'no');
-    const at = momentOf(item.when), back = item.when && item.when.date !== today, on = back ? ' for yesterday' : '';
+    const at = momentOf(item.when), back = item.when && item.when.date !== today, on = back ? ` for ${dayWords(item.when!.date, today)}` : '';
     if (item.night) setNight(item.night);
     if (item.kind === 'go') navigate(item.to);
     else if (item.kind === 'night') say(`${item.title}. ${item.hint}.`);
+    else if (item.kind === 'mend') {
+      const { log, value } = item.fix;
+      if (value === undefined) toast('Entry deleted.', 'success', await deleteMetricLog(log));
+      else { await editMetricLog(log, { value, note: log.note }); toast(`${item.title}.`, 'success', () => editMetricLog({ ...log }, { value: log.value, note: log.note })); }
+    }
     else if (item.kind === 'answer') { if (!item.to) return; navigate(item.to); }
     else if (item.kind === 'many') {
       const ask: Next[] = []; let xp = 0, n = 0;
@@ -103,9 +108,9 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
       const xp = await saveTime({ title: item.name, categoryId: category(item.name), startTime: start.toISOString(), endTime: end.toISOString(), durationMinutes: item.minutes, mode: 'manual', tags: [], notes: '' });
       toast(`${item.name}: ${long(item.minutes)} added to your time${on}.${xp ? ` +${xp} XP` : ''}`, 'logged');
     } else if (item.kind === 'note') {
-      const old = data.dayNotes.find((note) => note.date === today)?.text;
-      await saveDayNote(today, { text: old ? `${old}\n${item.text}` : item.text });
-      say("Added to today's note.");
+      const day = item.when?.date ?? today, old = data.dayNotes.find((note) => note.date === day)?.text;
+      await saveDayNote(day, { text: old ? `${old}\n${item.text}` : item.text });
+      say(back ? `Added to the note${on}.` : "Added to today's note.");
     } else if (item.kind === 'todo') {
       const { todo } = item, due = todo.due ?? today;
       await saveTodo({ title: todo.title, description: '', checklist: [], due, repeat: todo.repeat, every: todo.every, time: todo.time, priority: todo.priority ?? 'normal', categoryId: plainCategory(data.categories, todo.title, data.todoItems) });

@@ -3,8 +3,9 @@ import type { Habit, MetricDefinition } from '../types';
 import { answer, type Library } from './answers';
 import { plural, unitFor } from './format';
 import { asksAmount, isDue, isQuit, isTally, type HabitContext, type HabitDays } from './habits';
-import { addDaysToKey, prettyClock } from './dates';
+import { addDaysToKey, dayWords, prettyClock, weekdayOf } from './dates';
 import { everyday, isFamily } from './everyday';
+import { mend, wonder, type Mend } from './wonder';
 import { joinNight, readNight, sleptBetween, type Night } from './night';
 import { isThanks, isUndo, onDays, spentTime, toBreak } from './spoken';
 import { isCounter, isFood, wayOf, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
@@ -31,6 +32,7 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'spent'; name: string; minutes: number }
   | { kind: 'begin'; name: string; quit?: boolean; days?: number[]; count?: boolean }
   | { kind: 'night' }
+  | { kind: 'mend'; fix: Mend }
   | { kind: 'undo' }
   | { kind: 'go'; to: string }
   | { kind: 'answer'; to?: string }
@@ -159,13 +161,17 @@ export function happened(typed: string, today: string, now = '') {
     time = `${String((+clock[1] % 12) + (clock[3].toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0')}:${clock[2] ?? '00'}`;
     rest = text.replace(clock[0], '');
   }
-  const back = rest.match(/(?:^|\s)(?:yesterday(?: (morning|afternoon|evening|night))?|(last night))(?=\s|$)/i);
+  const back = rest.match(/(?:^|(?<!day before)\s)(?:yesterday(?: (morning|afternoon|evening|night))?|(last night))(?=\s|$)/i);
   if (back) {
     text = rest.replace(back[0], ' ').replace(/\s+/g, ' ').trim();
     // Last night's sleep belongs to the morning it ended.
     const slept = Boolean(back[2]) && /\b(sle(ep|pt))/i.test(text), part = (back[1] ?? (back[2] ? 'night' : ''))?.toLowerCase() as keyof typeof HOURS;
     if (!slept) when = { date: addDaysToKey(today, -1), ...(time ?? HOURS[part] ? { time: time ?? HOURS[part] } : {}) };
   } else if (time && now && time <= now) { text = rest; when = { date: today, time }; }
+  // "Had coffee on sunday", "pooped 3 days ago": the day it was. "Coffee on friday" alone may be a plan.
+  const ago = when ? undefined : rest.match(/\s(?:(\d{1,2}|two|three|four|five|six) days ago|(?:the )?(day before yesterday))$/i), named = when || ago ? undefined : rest.match(/\s(?:(on|last) )?((?:sun|mon|tues|wednes|thurs|fri|satur)day)$/i);
+  const gone = ago ? (ago[2] ? 2 : COUNT[ago[1].toLowerCase()] ?? +ago[1]) : named && (/last/i.test(named[1] ?? '') || TOLD.exec(rest)?.[1] || DONE.test(rest)) ? (weekdayOf(today) - ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(named[2].toLowerCase()) + 7) % 7 || (/last/i.test(named[1] ?? '') ? 7 : 0) : 0;
+  if (gone) { text = rest.replace((ago ?? named)![0], ''); when = { date: addDaysToKey(today, -gone), ...(time ? { time } : {}) }; }
   text = text.replace(/\s(?:this morning|earlier(?: today)?|just now)$/i, '');
   const lead = text.match(TOLD)!, told = Boolean(lead[1]) || Boolean(when) || /^(?:i(?:['’]?ve)? )?(?:just )?(?:ate|eaten) /i.test(text), after = text.slice(lead[0].length);
   if (told || /\d/.test(text)) text = text.replace(/\s(?:today)$/i, '');
@@ -238,7 +244,8 @@ function several(text: string, data: QuickData): Quick | undefined {
 
 /** What the text could mean, best first. Nothing typed gives what is still open today. */
 export function quickList(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
-  const told = text.trim() && data.library ? answer(text, data.library(), data.ctx, fit) : undefined;
+  const told = text.trim() && data.library ? wonder(text, data.library(), data.ctx, fit) ?? answer(text, data.library(), data.ctx, fit) : undefined, fix = text.trim() && data.library ? mend(text, data.library(), data.ctx, fit) : undefined;
+  if (fix) return [{ id: 'mend', kind: 'mend', fix, title: fix.title, hint: fix.hint, icon: fix.icon, color: fix.color }, ...meanings(text, data, starters).filter((row) => row.kind === 'todo')];
   if (told) return [{ id: 'answer', kind: 'answer', ...told }, ...meanings(text, data, starters).filter((row) => row.kind === 'todo')];
   const rows = meanings(text, data, starters), all = /^(?:note|journal)[:\s]/i.test(text.trim()) ? undefined : several(text, data);
   // "Read and write" can be the name of one thing, and "pasta and salad" one meal.
@@ -288,7 +295,7 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   const kept = [...live.filter((habit) => !isQuit(habit) && inUnit(spent.minutes, 'min', habit.unit) !== undefined && /^(h|min)$/.test(unitOf(habit.unit)) && fit(spent.title, habit.name) > 0).map((habit) => forHabit(habit, data, { value: spent.minutes, unit: 'min' }, past.when?.date)),
     ...data.metrics.filter((metric) => !metric.archived && metric.type === 'number' && /^(h|min)$/.test(unitOf(metric.unit)) && fit(spent.title, metric.name) > 0).map((metric) => forMetric(metric, { value: spent.minutes, unit: 'min' }))].map((item) => (past.when ? { ...item, when: past.when } : item));
   const back = past.when && past.when.date !== data.ctx.today;
-  const time: Quick = { id: 'spent', kind: 'spent', name: spent.title, minutes: spent.minutes, title: spent.title, icon: 'Timer', hint: `Add ${long(spent.minutes)} to your time${back ? ' for yesterday' : ''}`, ...(past.when ? { when: past.when } : {}) };
+  const time: Quick = { id: 'spent', kind: 'spent', name: spent.title, minutes: spent.minutes, title: spent.title, icon: 'Timer', hint: `Add ${long(spent.minutes)} to your time${back ? ` for ${dayWords(past.when!.date, data.ctx.today)}` : ''}`, ...(past.when ? { when: past.when } : {}) };
   const rest = rows.filter((row) => !kept.some((item) => item.id === row.id)), known = !spent.sure && isPart(rest[0]) && rest[0].kind !== 'new' && !(rest[0].kind === 'track' && rest[0].value === undefined) ? 1 : 0;
   return [...kept, ...rest.slice(0, known), time, ...rest.slice(known)];
 }
@@ -375,9 +382,9 @@ function readings(text: string, data: QuickData, starters: MetricDefinition[] = 
   }
   data.places.forEach((place) => add(fit(typed, place.label) * 0.9, { id: place.to, kind: 'go', to: place.to, title: place.label, icon: 'MapPin', hint: 'Go to page' }));
 
-  const ago = when ? [when.date === today ? '' : 'yesterday', when.time ? prettyClock(when.time) : ''].filter(Boolean).join(', ') : '';
+  const ago = when ? [when.date === today ? '' : dayWords(when.date, today), when.time ? prettyClock(when.time) : ''].filter(Boolean).join(', ') : '';
   // The same thing found two ways is one row: the surest.
-  const dated = (item: Quick): Quick => (when && ['habit', 'log', 'track', 'new', 'open'].includes(item.kind) && !(item.kind === 'habit' && when.date === today) ? { ...item, when, hint: item.kind === 'habit' ? `${item.hint} for yesterday` : `${item.hint}, ${ago}` } : item);
+  const dated = (item: Quick): Quick => (when && ['habit', 'log', 'track', 'new', 'open'].includes(item.kind) && !(item.kind === 'habit' && when.date === today) ? { ...item, when, hint: item.kind === 'habit' ? `${item.hint} for ${dayWords(when.date, today)}` : `${item.hint}, ${ago}` } : item);
   const best = found.sort((a, b) => b.score - a.score).filter((row, i, all) => all.findIndex((other) => other.item.id === row.item.id) === i).slice(0, 6).map((row) => dated(row.item)), todo = parseQuick(typed, today, data.read);
   if (!todo.title) return best;
   const left = unreadDate(todo.title), due = whenWords(todo, todo.due ?? today, today).join(', ');
@@ -386,7 +393,7 @@ function readings(text: string, data: QuickData, starters: MetricDefinition[] = 
   const track: Quick[] = fresh ? [dated({ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}${fresh.value === undefined ? '' : `, ${show(fresh.value)}`}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : fresh.draft.type === 'text' ? 'in your own words' : `in ${fresh.draft.unit}`}` })] : maybe ? [dated(meal(maybe))] : [];
   // With a day in it, "food shopping tomorrow" is a plan before it is a meal.
   // What is over goes in the note of the day before it is made a to-do.
-  const over: Quick | undefined = !best.length && !track.length && !when && (told || DONE.test(typed) || (/\s(?:accepted|rejected|arrived|passed|failed|broke|died)$/i.test(typed) && !DO.test(typed.split(' ')[0]))) ? { id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" } : undefined;
+  const over: Quick | undefined = !best.length && !track.length && ((told && (!when || Boolean(TOLD.exec(typed)?.[1]))) || DONE.test(typed) || (/\s(?:accepted|rejected|arrived|passed|failed|broke|died)$/i.test(typed) && !DO.test(typed.split(' ')[0]))) ? { id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', ...(when && when.date !== today ? { text: past.text, when, hint: `Add to the note for ${dayWords(when.date, today)}` } : { hint: "Add to today's note" }) } : undefined;
   // Anything that was done can be counted from now on: "passaged cells", "missed the bus".
   const again = past.bare.replace(/\b(?:the|my|an?|some) /gi, '').replace(/[.!]+$/, ''), tally: Quick[] = over && /^\p{L}[\p{L}' -]{2,30}$/u.test(again) && again.split(' ').length <= 4 && !/n['’]?t\b|^(?:had|got|felt|was|were)\b/i.test(again) ? [{ id: 'new', kind: 'new', draft: { name: again[0].toUpperCase() + again.slice(1), type: 'number', unit: 'times' }, value: 1, title: `Count “${again}”`, icon: 'PlusCircle', hint: 'Gives it a button on Today. 1 so far' }] : [];
   if (over) return [over, ...tally, plan];
