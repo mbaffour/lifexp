@@ -28,7 +28,7 @@ try {
   });
   check('time that was spent, habits begun or broken, and taking back', () => {
     const said = (text) => { const q = first(text); return [q.kind, q.name ?? q.title, q.minutes ?? q.days?.join('') ?? (q.quit ? 'quit' : q.value ?? ''), q.when?.date ?? ''].filter((x) => x !== '').join(' '); };
-    const cases = { 'worked on my thesis for 2 hours': 'spent Thesis 120', 'spent 30 min on instagram': 'spent Instagram 30', 'I spent an hour and 15 min with mom': '', 'spent 1 hour 15 min with mom': 'spent Mom 75', 'studied organic chemistry 90 minutes': 'spent Organic chemistry 90', 'played guitar for an hour': 'spent Played guitar 60', 'worked on my grant yesterday for half an hour': 'spent Grant 30 2026-06-16',
+    const cases = { 'worked on my thesis for 2 hours': 'spent Thesis 120', 'spent 30 min on instagram': 'spent Instagram 30', 'I spent an hour and 15 min with mom': '', 'spent 1 hour 15 min with mom': 'spent Mom 75', 'studied organic chemistry 90 minutes': 'spent Organic chemistry 90', 'played guitar for an hour': 'spent Guitar 60', 'worked on my grant yesterday for half an hour': 'spent Grant 30 2026-06-16',
       'worked out 45 min': '', 'slept for 7 hours': 'log Sleep hours 7', 'play guitar for an hour': '', 'call mom for 20 min': '', 'stop smoking': 'begin Smoking quit', 'quit sugar': 'begin Sugar quit', 'stop biting my nails': 'begin Biting my nails quit', 'stop late-night scrolling': 'go Late-night scrolling', 'stop by the bank': 'todo stop by the bank', 'no more milk': 'todo no more milk', 'stop the newspaper': 'todo stop the newspaper',
       'gym every monday and thursday': 'begin Gym 14', 'yoga on tue, thu and sat': 'begin Yoga 246', 'undo': 'undo Undo the last log', 'grateful for my friends': 'note grateful for my friends', 'breakfast': 'new Meals 1', 'experiment failed': 'new Experiments 1', 'gave lab meeting talk': 'new Presentations 1' };
     const not = { 'worked out 45 min': 'spent', 'play guitar for an hour': 'spent', 'call mom for 20 min': 'spent', 'I spent an hour and 15 min with mom': 'log' };
@@ -51,10 +51,18 @@ try {
     const entry = (title, day, durationMinutes) => ({ title, startTime: new Date(`${day}T10:00`).toISOString(), endTime: new Date(`${day}T11:00`).toISOString(), durationMinutes }), library = () => ({ subjects: [], notes: [], todos: [], time: [entry('Thesis', '2026-06-16', 90), entry('Thesis', '2026-06-01', 60), entry('Instagram', '2026-06-17', 30)] });
     const ask = (text) => row(text, { library }).title; assert.equal(ask('how long did i work on my thesis this week?'), 'Thesis: 1 h 30 min this week'); assert.equal(ask('time on thesis'), 'Thesis: 2 h 30 min'); assert.equal(ask('how much time did i spend on instagram today'), 'Instagram: 30 min today'); assert.equal(ask('how much time did i track this week'), 'Your time: 2 h this week');
   });
+  check('time without "for", work days, and days without', () => {
+    const say = (text) => { const one = quickList(text, data)[0]; return [one.kind, one.title].join(' '); }, time = (text) => { const one = quickList(text, data)[0]; return one.kind === 'spent' ? `${one.name ?? one.title} ${one.minutes}` : one.kind; };
+    assert.deepEqual(['worked 8 hours', 'studied 2 hours', 'read for 30 min', 'watched netflix 2 hours', 'edited my thesis 1 hour', 'cleaned my room 30 min', 'played games 1 hour'].map(time), ['Work 480', 'Studying 120', 'Reading 30', 'Netflix 120', 'Thesis 60', 'Cleaning 30', 'Games 60']);
+    assert.notEqual(time('worked out 45 min'), 'Out 45'); assert.notEqual(time('watch netflix 2 hours').slice(0, 7), 'Netflix');
+    assert.deepEqual(['went to work', 'went to the lab', 'failed experiment', 'took melatonin', 'journaled'].map((text) => quickList(text, data)[0].title), ['Work days', 'Work days', 'Experiments', 'Pills', 'Journaling']);
+    assert.deepEqual(['no coffee today', 'saved 100', 'period day 2', 'diarrhea'].map((text) => quickList(text, data)[0].kind), ['note', 'note', 'note', 'note']);
+    assert.equal(quickList('minipreps 4', data)[0].value, 4); assert.equal(say('room 4').split(' ')[0], 'todo');
+  });
   check('units are read, changed where they can be, and never guessed', () => {
     assert.equal(first('2 cups of water').kind, 'log'); assert.equal(first('2 cups of water').value, 2); assert.equal(first('2 glasses of water').value, 2);
     assert.equal(first('weight 82 kg').value, 180.78); assert.equal(first('82kg weight').value, 180.78); assert.equal(first('slept 450 min').value, 7.5); assert.equal(first('8h sleep').value, 8);
-    assert.equal(first('water 500 ml').kind, 'open'); assert.equal(first('read 20 min').kind, 'go'); assert.equal(first('30 pages read').count, 30);
+    assert.equal(first('water 500 ml').kind, 'open'); assert.equal(first('read 20 min').kind, 'spent'); assert.equal(first('30 pages read').count, 30);
     assert.notEqual(first('weight 181 monday').kind, 'log'); assert.equal(first('read 0').kind, 'go');
   });
   check('a number that cannot be right opens the sheet', () => assert.equal(first('mood 70').kind, 'open'));

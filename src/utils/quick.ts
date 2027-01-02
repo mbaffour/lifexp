@@ -263,6 +263,11 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   const live = data.habits.filter((habit) => habit.status === 'active'), has = (name: string) => live.some((habit) => habit.name.toLowerCase() === name.toLowerCase());
   const broken = toBreak(typed), own = broken ? live.find((habit) => isQuit(habit) && fit(broken, habit.name) > 0) : undefined;
   if (broken) return [own ? { id: `h-${own.id}`, kind: 'go', to: `/app/habits/${own.id}`, title: own.name, icon: own.icon, color: own.color, hint: 'You are breaking this one. Open' } : { id: 'begin', kind: 'begin', name: broken, quit: true, title: broken, icon: 'Flame', hint: 'Start a habit to break. It counts the days since' }, ...rows.filter((row) => row.id !== `h-${own?.id}`)];
+  // "No coffee today" is how the day went, and no coffee was had.
+  if (/^(?:no|didn['’]?t (?:have|drink|eat)(?: any)?) (?!more\b)\p{L}[\p{L} ]* (?:today|yesterday)$/iu.test(typed) || /^(?:saved [$£€]?\d[\d,.]*|(?:period|cycle) day \d+|(?:diarrh(?:o?ea)|constipated|constipation))$/i.test(typed)) return [{ id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" }, ...rows.filter((row) => row.kind !== 'note')];
+  // "Minipreps 4": so many of something.
+  const many = typed.match(/^(\p{L}{3,}[^\Ws]s) (\d{1,3})$/iu);
+  if (many && rows[0]?.kind === 'todo') return [{ id: 'new', kind: 'new', draft: { name: many[1][0].toUpperCase() + many[1].slice(1), type: 'number', unit: 'times' }, value: Number(many[2]), title: `Count ${many[1]}, ${many[2]}`, icon: 'PlusCircle', hint: `Gives it a button on Today. ${many[2]} so far` }, ...rows];
   const set = onDays(typed);
   if (set && !has(set.name)) return [{ id: 'begin', kind: 'begin', ...set, title: set.name, icon: 'CalendarCheck', hint: `New habit, on ${set.days.map((day) => DAY_NAMES[day]).join(', ').replace(/, (\w+)$/, ' and $1')}` }, ...rows];
   // "Track coffee", "count push-ups", "new habit: floss": something new with a button to tap.
@@ -284,7 +289,7 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
     ...data.metrics.filter((metric) => !metric.archived && metric.type === 'number' && /^(h|min)$/.test(unitOf(metric.unit)) && fit(spent.title, metric.name) > 0).map((metric) => forMetric(metric, { value: spent.minutes, unit: 'min' }))].map((item) => (past.when ? { ...item, when: past.when } : item));
   const back = past.when && past.when.date !== data.ctx.today;
   const time: Quick = { id: 'spent', kind: 'spent', name: spent.title, minutes: spent.minutes, title: spent.title, icon: 'Timer', hint: `Add ${long(spent.minutes)} to your time${back ? ' for yesterday' : ''}`, ...(past.when ? { when: past.when } : {}) };
-  const rest = rows.filter((row) => !kept.some((item) => item.id === row.id)), known = !spent.sure && isPart(rest[0]) ? 1 : 0;
+  const rest = rows.filter((row) => !kept.some((item) => item.id === row.id)), known = !spent.sure && isPart(rest[0]) && rest[0].kind !== 'new' && !(rest[0].kind === 'track' && rest[0].value === undefined) ? 1 : 0;
   return [...kept, ...rest.slice(0, known), time, ...rest.slice(known)];
 }
 function readings(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
