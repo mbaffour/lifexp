@@ -5,8 +5,10 @@ import { db, uuid } from '../db/lifexpDb';
 import { COUNT_IDEAS, ideaFor } from '../data/ideas';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
-import { deleteMetricLog, hideMetric, logHabit, logMetric, startCounting } from '../utils/actions';
+import { deleteMetricLog, editMetricLog, hideMetric, logHabit, logMetric, startCounting } from '../utils/actions';
 import { addDaysToKey, lastNDays, prettyTime, todayKey } from '../utils/dates';
+import { oneEach, tagUse, tagsOf } from '../utils/tags';
+import { kindOf } from '../data/kinds';
 import { ago, isCounter, nameKey, shownName, valueOf, type Subject } from '../utils/insights';
 import { num, unitFor } from '../utils/format';
 import { asksAmount, tallied, type HabitDays } from '../utils/habits';
@@ -25,7 +27,7 @@ const when = ({ week, latest }: { week: number; latest: string }) => (week ? `${
 
 export function TallyCard({ data, habits, marks, counters, subjects }: { data: NonNullable<ReturnType<typeof useLifeData>>; habits: Habit[]; marks: Map<string, HabitDays>; counters: MetricDefinition[]; subjects: Map<string, Subject> }) {
   const toast = useToast(), today = todayKey();
-  const [all, setAll] = useState(false), [choosing, setChoosing] = useState(false), [lastId, setLastId] = useState(''), [editing, setEditing] = useState<MetricLog | null>(null), [several, setSeveral] = useState<MetricDefinition | null>(null), [amount, setAmount] = useState<Habit | null>(null);
+  const [all, setAll] = useState(false), [choosing, setChoosing] = useState(false), [lastId, setLastId] = useState(''), [editing, setEditing] = useState<MetricLog | null>(null), [several, setSeveral] = useState<MetricDefinition | null>(null), [amount, setAmount] = useState<Habit | null>(null), [naming, setNaming] = useState<MetricLog | null>(null);
   // One walk through the records, however many buttons there are. How many days it was logged on lately
   // leaves today out, so the buttons stay where they are while they are used.
   const tallies = useMemo(() => {
@@ -41,7 +43,7 @@ export function TallyCard({ data, habits, marks, counters, subjects }: { data: N
     }
     return by;
   }, [data.metricLogs, counters, today]);
-  const last = data.metricLogs.find((log) => log.id === lastId), lastMetric = last && counters.find((metric) => metric.id === last.metricId);
+  const last = data.metricLogs.find((log) => log.id === lastId), lastMetric = last && counters.find((metric) => metric.id === last.metricId), kind = lastMetric && kindOf(lastMetric.name, subjects.get(lastMetric.id)?.logs.some((log) => tagsOf(log).length)), what = last ? tagsOf(last).join(', ') : '';
 
   const tap = async (metric: MetricDefinition) => {
     const id = uuid('ml_');
@@ -80,7 +82,7 @@ export function TallyCard({ data, habits, marks, counters, subjects }: { data: N
                 <b>{num(item.count)}{item.goal ? <small> of {num(item.goal)}</small> : null}</b>
                 <strong>{item.name}{item.unit ? <small>{item.unit}</small> : null}</strong>
               </TallyButton>
-              <Link className="tally-week" to={item.to} aria-label={`${item.name}, ${when(item)}. Open history`}>{when(item)} <ChevronRight size={14} /></Link>
+              {last && kind && !what && item.id === last.metricId ? <button className="tally-week ask" aria-label={`${kind.ask} ${item.name}`} onClick={() => setNaming(last)}><span>What was it?</span> <PencilLine size={14} /></button> : <Link className="tally-week" to={item.to} aria-label={`${item.name}, ${when(item)}. Open history`}>{when(item)} <ChevronRight size={14} /></Link>}
             </div>
           ))}
         </div>
@@ -88,12 +90,36 @@ export function TallyCard({ data, habits, marks, counters, subjects }: { data: N
         <div className="empty"><p>Bathroom trips, coffees, headaches, sex: pick what you want a tally of, then one tap adds one.</p><button className="btn small" onClick={() => setChoosing(true)}><Plus size={15} /> Choose what to count</button></div>
       )}
       {shown.length < items.length || all ? <button className="btn small tally-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button> : null}
-      {last && lastMetric ? <p className="tally-last"><span>{lastMetric.name}, {prettyTime(last.timestamp)}</span><button className="btn small" onClick={() => setEditing(last)}><PencilLine size={14} /> Add details</button></p> : items.length ? <p className="note tally-hint">Tap to add one. Hold to add several or pick another time.</p> : null}
+      {last && lastMetric ? <p className="tally-last"><span>{lastMetric.name}, {prettyTime(last.timestamp)}{what ? `, ${what}` : ''}</span><button className="btn small" onClick={() => setEditing(last)}><PencilLine size={14} /> Add details</button></p> : items.length ? <p className="note tally-hint">Tap to add one. Hold to add several or pick another time.</p> : null}
       {several ? <LogSheet metric={several} last={subjects.get(several.id)?.logs.at(-1)} onClose={() => setSeveral(null)} /> : null}
       {amount ? <AmountSheet habit={amount} count={marks.get(amount.id)?.get(today)?.count ?? 0} onClose={() => setAmount(null)} /> : null}
       {choosing ? <CountSheet metrics={data.metricDefinitions} onClose={() => setChoosing(false)} /> : null}
+      {naming ? <WhatSheet log={naming} metric={counters.find((metric) => metric.id === naming.metricId)!} logs={subjects.get(naming.metricId)?.logs ?? []} onClose={() => setNaming(null)} /> : null}
       {editing && lastMetric ? <LogSheet metric={lastMetric} log={editing} onClose={() => setEditing(null)} /> : null}
     </section>
+  );
+}
+
+/** What the last one was: one tap on something had before, or a few words. */
+function WhatSheet({ log, metric, logs, onClose }: { log: MetricLog; metric: MetricDefinition; logs: MetricLog[]; onClose: () => void }) {
+  const toast = useToast(), { ask, ideas } = kindOf(metric.name, true)!, [text, setText] = useState(''), picked = useRef('');
+  const [offered] = useState(() => oneEach([...tagUse(logs).map((tag) => tag.name), ...ideas]).slice(0, 12));
+  const save = async () => {
+    const own = oneEach([...picked.current ? [picked.current] : [], ...text.split(',')]), now = await db.metricLogs.get(log.id);
+    picked.current = '';
+    // Taken back in the meantime, or nothing said: there is nothing to name.
+    if (!own.length || !now) return;
+    const keep = { value: now.value, note: now.note, tags: now.tags.filter((tag) => tag.startsWith('type:')) };
+    await editMetricLog(now, { ...keep, own });
+    toast(`${metric.name}: ${own.join(', ')}.`, 'success', () => editMetricLog(now, { ...keep, own: [] }));
+  };
+  return (
+    <Sheet title={ask} icon={<Icon name={metric.icon} size={20} style={{ color: metric.color }} />} onClose={onClose} onSubmit={save}>
+      {offered.length ? <div className="ideas what-picks" role="group" aria-label={ask}>{offered.map((name) => <button key={name} onClick={() => { picked.current = name; }}>{name}</button>)}</div> : null}
+      <label>{offered.length ? 'Something else' : 'Write it'}<input data-focus={offered.length ? undefined : ''} value={text} maxLength={120} enterKeyHint="done" autoCapitalize="none" onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={(event) => setText(event.target.value)} /></label>
+      <p className="note">It is one tap next time. Put commas between several.</p>
+      <div className="sheet-actions"><button className="btn primary lg">Save</button></div>
+    </Sheet>
   );
 }
 

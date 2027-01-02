@@ -981,6 +981,10 @@ pre { white-space: pre-wrap; word-break: break-word; background: var(--surface-2
 .stool-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .stool-list li { display: grid; grid-template-columns: 36px 96px minmax(0, 1fr) 28px; align-items: center; gap: 12px; font-size: 0.9rem; }
 .stool-list b { text-align: right; }
+.kind-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.kind-list li { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) 32px; align-items: center; gap: 12px; font-size: 0.9rem; }
+.kind-list li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind-list b { text-align: right; }
 .stool-list .none { color: var(--text-2); }
 .stool-list .none .stool { opacity: 0.45; }
 .past-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
@@ -1702,6 +1706,13 @@ html:has(.arrange .held) { user-select: none; -webkit-user-select: none; cursor:
 @media (hover: hover) { .tally-tap:hover { background: var(--surface-2); } }
 .tally-tap:active { background: var(--accent-soft); transform: scale(0.97); transition-duration: 0s; }
 .tally-week { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 10px 0 12px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 0.8rem; }
+.tally-one .tally-week.ask { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 650; text-align: left; cursor: pointer; }
+.tally-week.ask span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tally-week.ask svg { flex: none; }
+.what-picks { margin-bottom: 4px; }
+.what-picks button { min-height: 44px; }
+.tags-ask { flex: 1 0 100%; margin: 0 0 2px; font-weight: 600; font-size: 0.9rem; }
+.tags-ask small { color: var(--text-2); font-weight: 400; }
 .tally-hint { margin: 12px 0 0; }
 .tally-tap { -webkit-touch-callout: none; user-select: none; }
 .check .over { color: #06210f; font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; }

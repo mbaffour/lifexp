@@ -12,18 +12,19 @@ const FEW = 6;
 const entries = (count: number) => (count === 1 ? '1 entry' : `${num(count)} entries`);
 
 /** The optional tags of an entry: the ones used before are one tap away, and a new one is typed. */
-export function TagPick({ known, chosen, setChosen, typed, setTyped, add }: ReturnType<typeof useTags>) {
+export function TagPick({ known, chosen, setChosen, typed, setTyped, add, ask }: ReturnType<typeof useTags> & { ask?: string }) {
   const [more, setMore] = useState(false), [start] = useState(chosen);
   // Chosen ones never hide, and nothing changes place under the finger.
   const list = oneEach([...start, ...known]), few = more ? list : list.slice(0, Math.max(FEW, start.length)), shown = oneEach([...few, ...chosen]);
   const on = (name: string) => chosen.some((other) => tagKey(other) === tagKey(name));
   const key = (event: KeyboardEvent) => { if (event.key === 'Enter' && typed?.trim()) { event.preventDefault(); add(); } };
   return (
-    <div className="ideas tags" role="group" aria-label="Tags">
+    <div className="ideas tags" role="group" aria-label={ask ?? 'Tags'}>
+      {ask ? <p className="tags-ask">{ask} <small>Optional</small></p> : null}
       {shown.map((name) => <button type="button" key={tagKey(name)} aria-pressed={on(name)} onClick={() => setChosen(on(name) ? chosen.filter((other) => tagKey(other) !== tagKey(name)) : [...chosen, name])}>{name}</button>)}
       {list.length > few.length ? <button type="button" className="quiet" onClick={() => setMore(true)}>{list.length - few.length} more</button> : null}
-      {typed === null ? <button type="button" className="quiet" onClick={() => setTyped('')}><Plus size={15} /> Tag</button>
-        : <input autoFocus aria-label="New tag" value={typed} maxLength={60} placeholder="Such as at work" enterKeyHint="done" autoCapitalize="none" onKeyDown={key} onBlur={add} onChange={(event) => setTyped(event.target.value)} />}
+      {typed === null ? <button type="button" className="quiet" onClick={() => setTyped('')}><Plus size={15} /> {ask ? 'Something else' : 'Tag'}</button>
+        : <input autoFocus aria-label={ask ?? 'New tag'} value={typed} maxLength={60} placeholder={ask ? 'Type it here' : 'Such as at work'} enterKeyHint="done" autoCapitalize="none" onKeyDown={key} onBlur={add} onChange={(event) => setTyped(event.target.value)} />}
     </div>
   );
 }
@@ -44,7 +45,7 @@ export function TagSheet({ name, onDone, onClose }: { name: string; onDone: (now
   const remove = async () => { const { undo } = await renameTag(name, ''); onDone(''); toast(`Tag “${name}” removed. The entries are still there.`, 'success', undo); onClose(); };
   return (
     <Sheet title={`Tag “${name}”`} onSubmit={save} onClose={onClose}>
-      <label>Name<input data-focus onFocus={(event) => event.target.select()} value={text} maxLength={30} autoCapitalize="none" onChange={(event) => setText(event.target.value)} /></label>
+      <label>Name<input data-focus onFocus={(event) => event.target.select()} value={text} maxLength={60} autoCapitalize="none" onChange={(event) => setText(event.target.value)} /></label>
       <p className="note">{other ? `You already have “${other.name}” on ${entries(other.count)}. Saving joins the two.` : `On ${entries(count)}. A new name shows on all of them.`}</p>
       <div className="sheet-actions">
         <button type="button" className="btn danger lg" onClick={remove}>Remove tag</button>

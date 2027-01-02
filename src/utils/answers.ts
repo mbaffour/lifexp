@@ -1,7 +1,8 @@
 import type { DayNote, TimeEntry, TodoItem } from '../types';
 import { dateKey, addDaysToKey, longDay, prettyDate, prettyTime, weekdayOf } from './dates';
-import { plural, unitFor } from './format';
+import { num, plural, unitFor } from './format';
 import { streakOf, weekStartOf, type HabitContext } from './habits';
+import { tagKey, tagUse, tagsOf } from './tags';
 import { ago, amount, averageOf, fullDays, pressures, showValue, type Subject } from './insights';
 
 export interface Library { subjects: Subject[]; notes: DayNote[]; todos: TodoItem[]; time?: TimeEntry[] }
@@ -146,8 +147,25 @@ function timeSpent(typed: string, { time = [] }: Library, ctx: HabitContext, fit
 }
 
 /** Answers "when did I last have pizza" and "average sleep this month" from what is kept here. */
+/** What kinds there were and how many of each, the most first. */
+export function kindsIn(logs: Subject['logs']) {
+  const by = new Map(tagUse(logs).map(({ key, name }) => [key, { name, count: 0 }]));
+  logs.forEach((log) => tagsOf(log).forEach((tag) => { by.get(tagKey(tag))!.count += Number(log.value) || 1; }));
+  return [...by.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+/** "What snacks did I have this week", "which movies". */
+function whichOnes(typed: string, { subjects }: Library, ctx: HabitContext, fit: (typed: string, name: string) => number): Answer | undefined {
+  const { rest, span } = spanOf(typed.replace(/\?+$/, '').trim(), ctx), said = rest.match(/^(?:what|which)(?: (?:kinds?|types?|sorts?) of)? (.+?)(?: (?:did|have|do) i(?: [a-z]+)?)?$/i)?.[1];
+  if (!said || /^(?:did|do|have|is|was|are|should|can|time|day)\b/i.test(said)) return undefined;
+  const subject = subjects.filter((item) => item.way === 'event' && !item.text && !item.quit).map((item) => ({ item, score: fit(said, item.name) })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score)[0]?.item;
+  if (!subject) return undefined;
+  const logs = subject.logs.filter((log) => log.date <= ctx.today && (!span || (log.date >= span.from && log.date <= span.to))), kinds = kindsIn(logs), when = span ? ` ${span.words}` : '';
+  return { title: `${subject.name}${when}: ${kinds.length ? kinds.slice(0, 5).map((kind) => (kind.count > 1 ? `${kind.name} ${num(kind.count)}` : kind.name)).join(', ') : logs.length ? `${amount(logs.reduce((sum, log) => sum + (Number(log.value) || 1), 0), subject.unit || 'times')}, not named` : 'nothing logged'}`, hint: kinds.length > 5 ? `And ${kinds.length - 5} more` : kinds.length ? 'Open it to see when' : 'Tap “What was it?” after you log one to name it', to: subject.path, icon: subject.icon, color: subject.color };
+}
+
 export function answer(typed: string, library: Library, ctx: HabitContext, fit: (typed: string, name: string) => number): Answer | undefined {
   const spent = timeSpent(typed, library, ctx, fit); if (spent) return spent;
+  const list = whichOnes(typed, library, ctx, fit); if (list) return list;
   const question = asked(typed, ctx); if (!question) return undefined;
   const { ask, span } = question, all = wordsOf(question.rest).filter((word) => !FILLER.has(word)), words = all.some((word) => !MEASURES.has(word)) ? all.filter((word) => !MEASURES.has(word)) : all, looked = words.join(' ');
   // "How much did I sleep" has no other word than one in the list.
@@ -158,10 +176,17 @@ export function answer(typed: string, library: Library, ctx: HabitContext, fit: 
     if (todo) return { title: `${todo.title}: ${todo.dueDate === ctx.today ? 'today' : prettyDate(todo.dueDate!)}`, hint: 'On your to-do list', to: '/app/planner', icon: 'ListChecks' };
   }
   // "How many experiments failed": the notes say which.
-  const noted = ask === 'count' && words.length === 2 ? words.flatMap((word, i) => library.subjects.filter((item) => !item.text && fit(word, item.name) > 0).map((item) => ({ item, other: words[1 - i], logs: item.logs.filter((log) => log.date <= ctx.today && (!span || (log.date >= span.from && log.date <= span.to)) && wordsOf(log.note).includes(words[1 - i])) }))).find((row) => row.logs.length) : undefined;
+  const noted = ask === 'count' && words.length === 2 ? words.flatMap((word, i) => library.subjects.filter((item) => !item.text && fit(word, item.name) > 0).map((item) => ({ item, other: words[1 - i], logs: item.logs.filter((log) => log.date <= ctx.today && (!span || (log.date >= span.from && log.date <= span.to)) && [...wordsOf(log.note), ...tagsOf(log).flatMap(wordsOf)].includes(words[1 - i])) }))).find((row) => row.logs.length) : undefined;
   if (noted) return { title: `${noted.item.name}: ${noted.logs.length} with “${noted.other}”${span ? ` ${span.words}` : ''}`, hint: `The last was ${ago(last(noted.logs).date, ctx.today).toLowerCase()}`, to: noted.item.path, icon: noted.item.icon, color: noted.item.color };
   const subject = library.subjects.map((item) => ({ item, score: Math.max(fit(said, item.name), item.stool && /^(poo\w*|stools?|bowel)/.test(said) ? 1 : 0) })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score)[0]?.item;
   if (subject) return about(subject, ask, span, ctx);
+  // "How many times did I have chips": one kind of something that is counted.
+  const same = (log: Subject['logs'][number]) => tagsOf(log).some((tag) => wordsOf(tag).join(' ').replace(/s$/, '') === said.replace(/s$/, '')), of = library.subjects.find((item) => item.way === 'event' && item.logs.some(same));
+  if (of) {
+    const every = of.logs.filter((log) => log.date <= ctx.today && same(log)), logs = every.filter((log) => !span || (log.date >= span.from && log.date <= span.to)), latest = last(every), name = said[0].toUpperCase() + said.slice(1), in1 = span ? ` ${span.words}` : '', total = logs.reduce((sum, log) => sum + (Number(log.value) || 1), 0), base = { to: of.path, icon: of.icon, color: of.color };
+    if (latest && ask === 'last') return { ...base, title: `${name}: ${ago(latest.date, ctx.today)}${clockOf(latest)}`, hint: `In ${of.name}, ${prettyDate(latest.date)}` };
+    if (latest && ['count', 'did'].includes(ask)) return { ...base, title: `${name}: ${ask === 'did' ? (total ? 'yes, ' : 'not ') : ''}${ask === 'did' && !total ? span?.words ?? 'yet' : `${amount(total, 'times')}${in1}`}`, hint: `In ${of.name}. The last was ${ago(latest.date, ctx.today).toLowerCase()}` };
+  }
   const rows = ['last', 'count', 'next', 'did'].includes(ask) && words.length ? written(words, library, span, ctx.today) : [], row = last(rows), when = span ? ` ${span.words}` : '';
   if (row) return { title: ask === 'count' ? `${plural(new Set(rows.map((one) => one.date)).size, 'day')} with “${looked}”${when}` : `${ago(row.date, ctx.today)}: ${row.text.trim().slice(0, 90)}`, hint: `${ask === 'count' ? `Last ${ago(row.date, ctx.today).toLowerCase()}` : row.where}, ${prettyDate(row.date)}`, to: row.to, icon: row.icon, color: row.color };
   return question.open && ask !== 'next' && ['last', 'count', 'average'].includes(ask) ? { title: `Nothing here about “${looked || said}”${when}`, hint: 'Not in your logs, notes or finished to-dos', icon: 'CircleDot' } : undefined;

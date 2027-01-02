@@ -71,6 +71,16 @@ try {
     const fix = one('change coffee to 4'); assert.deepEqual([fix.kind, fix.fix.log.id, fix.fix.value, fix.hint], ['mend', 'b', 4, 'Instead of 1 cup, yesterday']); assert.equal(one('no that was 2').fix.value, 2); assert.deepEqual([one('delete coffee').fix.log.id, one('delete coffee').fix.value], ['b', undefined]);
     for (const text of ['delete my instagram', 'remove coffee stain', 'do more laundry', 'change sheets', 'compare phone plans', 'show sam the lab']) assert.equal(one(text).kind, 'todo', text);
   });
+  check('which one it was: snacks, movies and coffees by name', () => {
+    const counter = (id, name, unit = 'times') => ({ id, name, type: 'number', unit, logMode: 'both', quickLogEnabled: true, icon: 'Cookie', color: '#000', archived: false }), log = (id, metricId, date, ...own) => ({ id, metricId, date, timestamp: `${date}T12:00:00.000Z`, createdAt: `${date}T12:00:00.000Z`, value: 1, note: '', tags: ['event', ...own.map((tag) => `tag:${tag}`)] });
+    const logs = [log('a', 'sn', '2026-06-10', 'chips'), log('b', 'sn', '2026-06-15', 'fruit'), log('c', 'sn', '2026-06-16', 'chips'), log('d', 'sn', '2026-06-16')], subject = { id: 'sn', name: 'Snacks', icon: 'Cookie', color: '#000', unit: 'times', way: 'event', logs, path: '/app/metrics/sn', days: [{ date: '2026-06-10', value: 1 }, { date: '2026-06-15', value: 1 }, { date: '2026-06-16', value: 2 }] };
+    const kept = { ...data, metrics: [counter('sn', 'Snacks')], library: () => ({ subjects: [subject], notes: [], time: [], todos: [] }) }, one = (text) => quickList(text, kept)[0], got = (text) => { const item = one(text); return `${item.metric?.name ?? item.draft?.name ?? item.kind} ${item.value ?? ''} ${(item.own ?? []).join('+')}`.trim(); };
+    for (const [text, want] of Object.entries({ 'snack: chips': 'Snacks 1 chips', 'had chips as a snack': 'Snacks 1 chips', 'snacked on almonds': 'Snacks 1 almonds', 'snack: chips and salsa, apple': 'Snacks 1 chips and salsa+apple', 'had chips': 'Snacks 1 chips', 'had 2 snacks': 'Snacks 2', 'movie: dune': 'Movies 1 dune', 'had a latte': 'Coffees 1 latte', 'called mom about rent': 'Calls 1 mom' })) assert.equal(got(text), want, text);
+    assert.equal(one('called mom about rent').note, 'about rent');
+    for (const text of ['buy chips for a snack', 'make a snack', 'snacks for the party', 'meet sam: cafe', 'snack time with kids']) assert.equal(one(text).kind, 'todo', text);
+    assert.equal(one('had a blackout').kind, 'note'); assert.equal(one('had pizza').draft?.name, 'Food');
+    assert.deepEqual(['what snacks did i have', 'what snacks did i have yesterday', 'how many chips', 'did i have chips yesterday', 'when did i last have fruit'].map((text) => one(text).title.replace(/, \d.*/, '')), ['Snacks: chips 2, fruit', 'Snacks yesterday: chips', 'Chips: 2', 'Chips: yes', 'Fruit: 2 days ago']);
+  });
   check('units are read, changed where they can be, and never guessed', () => {
     assert.equal(first('2 cups of water').kind, 'log'); assert.equal(first('2 cups of water').value, 2); assert.equal(first('2 glasses of water').value, 2);
     assert.equal(first('weight 82 kg').value, 180.78); assert.equal(first('82kg weight').value, 180.78); assert.equal(first('slept 450 min').value, 7.5); assert.equal(first('8h sleep').value, 8);
@@ -120,7 +130,7 @@ try {
       'walked the dog': 'new Dog walks 1', 'skipped breakfast': 'note', 'need bread': 'todo need bread', 'feed the cat': 'todo feed the cat', 'call mum twice': 'todo call mum twice', 'water plants twice': 'todo water plants twice', 'spent 2 hours on report': 'spent', 'cook well': 'todo cook well', 'lost 2 pounds': 'note',
     })) if (says(text) !== want) bad.push(`${text}: got ${says(text)}, want ${want}`);
     assert.deepEqual(bad, []);
-    assert.equal(quickList('worked out yesterday', own)[0].hint, 'Tick for yesterday'); assert.equal(quickList('weight 180 yesterday', own)[0].hint, 'Log 180 lbs, yesterday'); assert.equal(quickList('took a poop at 8am', own)[0].hint, 'Log 1 time, 8:00 AM'); assert.equal(quickList('had pizza', own)[1].hint, 'Log “pizza”');
+    assert.equal(quickList('worked out yesterday', own)[0].hint, 'Tick for yesterday'); assert.equal(quickList('weight 180 yesterday', own)[0].hint, 'Log 180 lbs, yesterday'); assert.equal(quickList('took a poop at 8am', own)[0].hint, 'Log 1 time, 8:00 AM'); assert.equal(quickList('had pizza', own)[0].hint, 'Log “pizza”');
     assert.equal(quickList('water', { ...own, marks: new Map([['w', new Map([['2026-06-16', { count: 8, done: true, skipped: false, slips: 0 }]])]]) })[0].kind, 'habit');
   });
   check('several things in one line', () => {

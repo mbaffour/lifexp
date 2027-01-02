@@ -5,7 +5,7 @@
  */
 import type { MetricLog } from '../types';
 
-const OWN = 'tag:', LONGEST = 30;
+const OWN = 'tag:', LONGEST = 60;
 type Tagged = Pick<MetricLog, 'tags'>;
 
 /** What was typed, tidied: no # in front, single spaces, not endless. */
@@ -32,7 +32,7 @@ export function tagUse(logs: Tagged[]): TagUse[] {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 /** The tags to offer on a metric: the ones used on it, then the others. */
-export function tagsFor(metricId: string, logs: MetricLog[]) {
+export function tagsFor(metricId: string, logs: MetricLog[], ideas: string[] = []) {
   const here = tagUse(logs.filter((log) => log.metricId === metricId)), known = new Set(here.map((tag) => tag.key));
-  return [...here, ...tagUse(logs).filter((tag) => !known.has(tag.key))].map((tag) => tag.name);
+  return oneEach([...here.map((tag) => tag.name), ...ideas, ...tagUse(logs).filter((tag) => !known.has(tag.key)).map((tag) => tag.name)]);
 }

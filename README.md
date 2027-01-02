@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.30:** Say which one it was. After a tap the button asks “What was the snack?”, and one more tap answers: chips, fruit, or your own words. It works for coffees, movies, experiments and anything else you count. Type “snack: chips”, see how many of each on its page, and ask “what snacks did I have this week”.
 - **1.29:** “Had coffee on Sunday” and “pooped 3 days ago” go to the right day. Ask “what did I do yesterday”, “did I poop today”, “my week” or “what’s due tomorrow”, type “show coffee” to see how it changed, and fix a slip with “change coffee to 4” or “delete coffee”.
 - **1.28:** “Worked 8 hours”, “read for 30 min” and “watched netflix 2 hours” go to your time. “Went to work” counts a work day, and “no coffee today” goes to the note.
 - **1.27:** Say “went to bed at 11” and later “woke up at 6:30” and your sleep is worked out. “Track coffee” or “new habit: floss” adds a button to tap, anything you did can be counted from then on, and “how long did I work on my thesis this week” is answered.
