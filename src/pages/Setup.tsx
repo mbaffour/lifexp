@@ -6,6 +6,7 @@ import { COUNT_IDEAS, HABIT_IDEAS, QUIT_IDEAS, makeHabit } from '../data/ideas';
 import { makeMetricDefinitions, makeStartCategories } from '../data/seed';
 import { Icon } from '../components/Icon';
 import { BringIn } from '../components/Devices';
+import { quiet } from '../utils/undo';
 import { useToast } from '../components/Toast';
 import { startCounting } from '../utils/actions';
 import { keepStorage } from '../utils/backup';
@@ -44,7 +45,7 @@ export function Setup() {
     } catch {
       return toast('Your records are already here, so nothing was changed.', 'info');
     }
-    if (mode === 'fresh') for (const name of COUNTS) if (picked.has(counted(name))) await startCounting(name);
+    if (mode === 'fresh') for (const name of COUNTS) if (picked.has(counted(name))) await quiet(() => startCounting(name));
     if (mode === 'fresh') void keepStorage();
     toast(mode === 'demo' ? 'Sample data loaded. Have a look around.' : 'All set. One tap is enough to start.');
   };

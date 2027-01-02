@@ -74,8 +74,8 @@ export function Habits() {
   };
 
   const remove = async (habit: Habit) => {
-    if (!window.confirm(`Delete ${habit.name} and all of its history? This cannot be undone.`)) return;
-    await Promise.all([db.habits.delete(habit.id), db.habitCompletions.where('habitId').equals(habit.id).delete()]);
+    if (!window.confirm(`Delete ${habit.name} and all of its history?`)) return;
+    await db.transaction('rw', db.habits, db.habitCompletions, () => Promise.all([db.habits.delete(habit.id), db.habitCompletions.where('habitId').equals(habit.id).delete()]));
     toast('Habit deleted.');
   };
 

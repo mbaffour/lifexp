@@ -1,7 +1,7 @@
 import { showBadge } from '../utils/badge';
 import { allMarks, contextOf, waitingOn } from '../utils/habits';
 import { dueOf } from '../utils/todos';
-import { Suspense, useEffect, useState } from 'react';
+import { useCallback, Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -32,7 +32,9 @@ import { QuickBox } from './QuickBox';
 import { plural } from '../utils/format';
 import { fill } from '../utils/motion';
 import { newlyEarned } from '../utils/progression';
+import { clearOffers, flipLast } from '../utils/undo';
 import { useToast } from './Toast';
+import { UndoSheet } from './UndoSheet';
 import { RankCrest } from './RankCrest';
 import { TimerBar } from './TimerBar';
 import { Celebrations } from './Celebrations';
@@ -91,7 +93,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const { ref: menu, open: openMenu, close: closeMenu, sheet, grip } = useSheet({ auto: false });
   const location = useLocation();
-  const [quick, setQuick] = useState(false), linked = location.search.includes('quick');
+  const [undoing, setUndoing] = useState(false), [quick, setQuick] = useState(false), linked = location.search.includes('quick');
   useEffect(() => {
     const open = (event: KeyboardEvent) => {
       const typing = (event.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
@@ -122,10 +124,23 @@ export function AppShell() {
   const today = todayKey(), left = data?.settings?.setupComplete ? waitingOn(data.habits, allMarks(data.habits, data.habitCompletions), today, contextOf(data)) + data.todoItems.filter((todo) => dueOf(todo) === today && (todo.status === 'open' || todo.status === 'inProgress')).length : 0;
   useEffect(() => showBadge(left), [left]);
 
-  const undo = async () => {
+  const undo = useCallback(async function back(redo = false): Promise<void> {
+    const step = await flipLast(redo);
+    if (step) return step.why ? toast(`${step.say}: ${step.why.charAt(0).toLowerCase()}${step.why.slice(1)}.`, 'warning') : toast(`${redo ? 'Put back' : 'Undone'}: ${step.say}`, 'info', () => back(!redo), redo ? 'Undo' : 'Put back');
+    if (redo) return toast('There is nothing to put back.', 'info');
+    // What was logged before the list began.
     const result = await undoLastAction();
     toast(result.message, result.undone ? 'info' : 'warning');
-  };
+  }, [toast]);
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.altKey || (event.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      void undo(event.shiftKey);
+    };
+    document.addEventListener('keydown', keys);
+    return () => document.removeEventListener('keydown', keys);
+  }, [undo]);
 
   const streak = progress?.streak;
   const level = progress?.level;
@@ -191,7 +206,7 @@ export function AppShell() {
               </NavLink>
             ) : null}
             <button className="quick-open" onClick={() => setQuick(true)} aria-label="Quick add" aria-keyshortcuts="Control+K Meta+K" title="Quick add"><Plus size={18} /><span>Quick add</span><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</kbd></button>
-            <button className="icon-btn undo-btn" onClick={undo} title="Undo last tracked action" aria-label="Undo last tracked action">
+            <button className="icon-btn undo-btn" onClick={() => { clearOffers(); setUndoing(true); }} title="Undo" aria-label="Undo" aria-haspopup="dialog">
               <RotateCcw size={17} />
             </button>
           </div>
@@ -235,7 +250,8 @@ export function AppShell() {
         </div>
       </dialog>
 
-      {(quick || linked) && data ? <QuickBox data={data} places={nav.map(({ to, label }) => ({ to, label }))} onUndo={undo} onClose={() => { setQuick(false); if (linked && window.location.hash.includes('quick')) navigate(location.pathname, { replace: true }); }} /> : null}
+      {undoing ? <UndoSheet onClose={() => setUndoing(false)} /> : null}
+      {(quick || linked) && data ? <QuickBox data={data} places={nav.map(({ to, label }) => ({ to, label }))} onUndo={() => void undo()} onClose={() => { setQuick(false); if (linked && window.location.hash.includes('quick')) navigate(location.pathname, { replace: true }); }} /> : null}
       {progress && data?.settings ? <Celebrations progress={progress} achievements={data.achievements} settings={data.settings} /> : null}
     </div>
   );

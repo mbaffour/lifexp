@@ -6,6 +6,7 @@
  */
 import type { Table } from 'dexie';
 import { db, exportAllData, forgetLocalState, importBackup, makeSyncSettings, validateBackupPayload } from '../db/lifexpDb';
+import { quiet } from '../utils/undo';
 import { makeStats } from '../data/seed';
 import type { BackupPayload, Settings } from '../types';
 import { dateKey } from '../utils/dates';
@@ -166,7 +167,8 @@ export function readCarry(text: string): CarryFile {
 export interface Taken { from: string; added: number; /** False if something was written since: going back would take that along. */ undo: () => Promise<boolean> }
 
 /** Join a file from another device with what is here. Nothing changes if any of it fails. */
-export async function takeIn(text: string): Promise<Taken> {
+export const takeIn = (text: string) => quiet(() => join(text));
+async function join(text: string): Promise<Taken> {
   const file = readCarry(text), { carry } = file, keep = await hasOwnData();
   if (carry && carry.device === (await me())?.device) throw new CarryError('own');
   const all = tables(), before = new Map<string, unknown[]>();
@@ -205,10 +207,10 @@ export async function takeIn(text: string): Promise<Taken> {
   // What a person writes. Awards and totals may still be settling by themselves.
   const written = async () => JSON.stringify(await Promise.all(SHARED.filter((name) => !['settings', 'achievements', 'xpTransactions'].includes(name)).map(async (name) => (name === 'quests' ? db.quests.where('type').anyOf('challenge', 'dare').toArray() : db.table(name).toArray()))));
   const after = await written();
-  const undo = () => db.transaction('rw', all, async () => {
+  const undo = () => quiet(() => db.transaction('rw', all, async () => {
     if (await written() !== after) return false;
     for (const table of all) { await table.clear(); await table.bulkPut(before.get(table.name) ?? []); }
     return true;
-  });
+  }));
   return { from: String(carry?.name ?? '').slice(0, 40), added, undo };
 }

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { undoLastAction } from '../db/lifexpDb';
 import { Award, CheckCircle2, Info, TriangleAlert } from 'lucide-react';
 import { EASE, calm } from '../utils/motion';
@@ -7,9 +7,9 @@ import { Glide } from './Glide';
 
 /** `logged` is a success that can be taken back from the message itself. Anything else can too, by saying how with `undo`. */
 type ToastType = 'success' | 'logged' | 'award' | 'info' | 'warning';
-type Toast = { id: string; message: string; type: ToastType; at: number; xp?: number; leaving?: boolean; undo?: () => Promise<unknown> };
+type Toast = { id: string; message: string; type: ToastType; at: number; xp?: number; leaving?: boolean; undo?: () => Promise<unknown>; label?: string };
 
-const ToastContext = createContext<(message: string, type?: ToastType, undo?: () => Promise<unknown>) => void>(() => undefined);
+const ToastContext = createContext<(message: string, type?: ToastType, undo?: () => Promise<unknown>, label?: string) => void>(() => undefined);
 
 /** Messages that end in "+40 XP" show the reward as its own chip. */
 function splitXP(message: string) {
@@ -20,19 +20,26 @@ function splitXP(message: string) {
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((raw: string, type: ToastType = 'success', undo?: () => Promise<unknown>) => {
+  const push = useCallback((raw: string, type: ToastType = 'success', undo?: () => Promise<unknown>, label?: string) => {
     const id = crypto.randomUUID();
     const { message, xp } = splitXP(raw), stay = type === 'logged' || undo ? 5000 : 3200;
     // Cup after cup is one message that counts up, not a pile.
     const plain = (words: string) => words.replace(/\d+/g, '#').replace(/\.?( Hold to fill it)?\.?$/, ''), same = (words: string) => plain(words) === plain(message);
-    setToasts((current) => [...current.filter((toast) => type !== 'logged' || toast.type !== 'logged' || !same(toast.message)).slice(-2), { id, message, type, xp, undo, at: Date.now() }]);
+    setToasts((current) => [...current.filter((toast) => type !== 'logged' || toast.type !== 'logged' || !same(toast.message)).slice(-2), { id, message, type, xp, undo, label, at: Date.now() }]);
     window.setTimeout(() => setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast))), stay);
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), stay + 180);
   }, []);
   const value = useMemo(() => push, [push]);
   const drop = useCallback((id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
-  const undo = async ({ id, at, undo: back }: Toast) => {
+  useEffect(() => {
+    const clear = () => setToasts((current) => current.filter((toast) => !toast.undo && toast.type !== 'logged'));
+    window.addEventListener('lifexp-undone', clear);
+    return () => window.removeEventListener('lifexp-undone', clear);
+  }, []);
+  const undo = async ({ id, at, undo: back, label }: Toast) => {
     drop(id);
+    // One with its own word for it says for itself how it went.
+    if (back && label) return void await back();
     if (back) return (await back()) === false ? push('You have changed something since, so it was not taken back.', 'warning') : push('Taken back.', 'info');
     const result = await undoLastAction(at);
     push(result.message, result.undone ? 'info' : 'warning');
@@ -52,7 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <Icon size={18} />
                 <span>{toast.message}</span>
                 {toast.xp ? <b className="xp-chip">+{toast.xp} XP</b> : null}
-                {index === back && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>Undo</button> : null}
+                {index === back && !toast.leaving ? <button className="toast-undo" onClick={() => void undo(toast)}>{toast.label ?? 'Undo'}</button> : null}
               </Swipe>
             );
           })}

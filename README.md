@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.31:** Undo anything. The button at the top lists the last 50 changes, such as a log, a deleted habit, a to-do, a setting or a restored backup, each with a way back, and what was undone can be put back. It remembers them after you close the app. Typing “undo” or Ctrl Z takes back the last one.
 - **1.30:** Say which one it was. After a tap the button asks “What was the snack?”, and one more tap answers: chips, fruit, or your own words. It works for coffees, movies, experiments and anything else you count. Type “snack: chips”, see how many of each on its page, and ask “what snacks did I have this week”.
 - **1.29:** “Had coffee on Sunday” and “pooped 3 days ago” go to the right day. Ask “what did I do yesterday”, “did I poop today”, “my week” or “what’s due tomorrow”, type “show coffee” to see how it changed, and fix a slip with “change coffee to 4” or “delete coffee”.
 - **1.28:** “Worked 8 hours”, “read for 30 min” and “watched netflix 2 hours” go to your time. “Went to work” counts a work day, and “no coffee today” goes to the note.
