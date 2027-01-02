@@ -8,6 +8,8 @@ self.addEventListener('install', event => {
   // minutes, so without it a new version could be stored with the previous version's files.
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(appShell.map(url => new Request(url, { cache: 'reload' })))));
 });
+// The page asks for this when nothing is being typed or open, and then loads the new version.
+self.addEventListener('message', event => { if (event.data === 'use-now') self.skipWaiting(); });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
     .filter(key => key.startsWith('lifexp-cache-') && key !== CACHE_NAME)
