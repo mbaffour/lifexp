@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.26:** The box takes time and habits too: “worked on my thesis for 2 hours” goes to your time, “stop smoking” starts a habit to break, “gym every monday and thursday” a habit for those days, and “undo” takes the last log back.
 - **1.25:** Say what you did and it is counted: “did 2 loads of laundry”, “gave a presentation at lab meeting”, “ate twice and pooped once”. It knows about 80 everyday things and makes a button for each the first time. Plans stay to-dos. Many more ideas for home, work, study and going out, and Today shows the ones you use most.
 - **1.24:** Habits are counted, not given a goal. Tap to add one, and see how many a day changes over weeks and months. A goal or a daily tick is there when you choose it. Habits that still had the goal they came with, such as 8 cups, are simply counted now.
 - **1.23:** No limits on counting. Forty ready things to count and any name of your own, hold a button to add several at once, and habits such as 8 cups keep counting past the goal.

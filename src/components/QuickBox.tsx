@@ -4,13 +4,13 @@ import { CornerDownLeft, RotateCcw, Search } from 'lucide-react';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
-import { logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTodo, trackMetric } from '../utils/actions';
+import { beginHabit, logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTime, saveTodo, trackMetric } from '../utils/actions';
 import { momentOn, todayKey } from '../utils/dates';
 import { num, plural, unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import type { Library } from '../utils/answers';
 import { amount, isCounter, subjectsOf } from '../utils/insights';
-import { MORE_PLACES, quickList, type Moment, type Place, type Quick } from '../utils/quick';
+import { MORE_PLACES, long, quickList, type Moment, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
 import { undoLastAction } from '../db/lifexpDb';
 import { leave } from '../utils/motion';
@@ -44,6 +44,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     busy.current = true;
     try { await act(item); } finally { busy.current = false; }
   };
+  const leaveWith = (then: () => void) => { leave(ref.current); then(); };
   const act = async (item: Quick) => {
     if (item.kind === 'slip' || item.kind === 'open') return setNext(item);
     const say = (words: string, xp = 0) => toast(xp ? `${words} +${xp} XP` : words, ['habit', 'log', 'track', 'new'].includes(item.kind) ? 'logged' : 'success');
@@ -83,6 +84,15 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
       if (item.value === undefined) return setNext({ kind: 'open', metric, when: item.when });
       const xp = await logMetric(metric, { value: item.value, at, tags: item.kind === 'track' ? item.tags : undefined, note: item.note });
       say(`${metric.name} ${isCounter(metric) ? 'has a button on Today' : 'is on your metrics'} now. Logged ${said(item.value, metric)}${on}.`, xp);
+    } else if (item.kind === 'undo') return leaveWith(onUndo);
+    else if (item.kind === 'begin') {
+      const habit = await beginHabit(item, data.categories);
+      say(item.quit ? `${habit.name} added. The count starts now.` : `${habit.name} added to your habits.`);
+    } else if (item.kind === 'spent') {
+      // What was just told ends now. Another day's ends at the time that was said, or at midday.
+      const end = momentOf(item.when) ?? new Date(), start = new Date(end.getTime() - item.minutes * 60000);
+      const xp = await saveTime({ title: item.name, categoryId: category(item.name), startTime: start.toISOString(), endTime: end.toISOString(), durationMinutes: item.minutes, mode: 'manual', tags: [], notes: '' });
+      toast(`${item.name}: ${long(item.minutes)} added to your time${on}.${xp ? ` +${xp} XP` : ''}`, 'logged');
     } else if (item.kind === 'note') {
       const old = data.dayNotes.find((note) => note.date === today)?.text;
       await saveDayNote(today, { text: old ? `${old}\n${item.text}` : item.text });
@@ -129,8 +139,8 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         </ul>
         {text ? null : (
           <footer>
-            <button type="button" className="btn small ghost" onClick={() => { leave(ref.current); onUndo(); }}><RotateCcw size={15} /> Undo the last log</button>
-            <small>Say it your way: “did 2 loads of laundry”, “ate lunch”, “gave a presentation yesterday”, “weight 181, slept 7”. Or ask: “when did I last…”, “average sleep this month”.</small>
+            <button type="button" className="btn small ghost" onClick={() => leaveWith(onUndo)}><RotateCcw size={15} /> Undo the last log</button>
+            <small>Say it your way: “did 2 loads of laundry”, “ate lunch”, “worked on my thesis for 2 hours”, “weight 181, slept 7”. Or ask: “when did I last…”, “average sleep this month”.</small>
           </footer>
         )}
       </form>

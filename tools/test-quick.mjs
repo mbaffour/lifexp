@@ -26,6 +26,15 @@ try {
     assert.equal(first('weight 181.2').kind, 'log'); assert.equal(first('weight 181.2').value, 181.2);
     assert.equal(first('mood 7').hint, 'Log 7/10'); assert.equal(first('slept 7.5').metric.id, 'sl');
   });
+  check('time that was spent, habits begun or broken, and taking back', () => {
+    const said = (text) => { const q = first(text); return [q.kind, q.name ?? q.title, q.minutes ?? q.days?.join('') ?? (q.quit ? 'quit' : q.value ?? ''), q.when?.date ?? ''].filter((x) => x !== '').join(' '); };
+    const cases = { 'worked on my thesis for 2 hours': 'spent Thesis 120', 'spent 30 min on instagram': 'spent Instagram 30', 'I spent an hour and 15 min with mom': '', 'spent 1 hour 15 min with mom': 'spent Mom 75', 'studied organic chemistry 90 minutes': 'spent Organic chemistry 90', 'played guitar for an hour': 'spent Played guitar 60', 'worked on my grant yesterday for half an hour': 'spent Grant 30 2026-06-16',
+      'worked out 45 min': '', 'slept for 7 hours': 'log Sleep hours 7', 'play guitar for an hour': '', 'call mom for 20 min': '', 'stop smoking': 'begin Smoking quit', 'quit sugar': 'begin Sugar quit', 'stop biting my nails': 'begin Biting my nails quit', 'stop late-night scrolling': 'go Late-night scrolling', 'stop by the bank': 'todo stop by the bank', 'no more milk': 'todo no more milk', 'stop the newspaper': 'todo stop the newspaper',
+      'gym every monday and thursday': 'begin Gym 14', 'yoga on tue, thu and sat': 'begin Yoga 246', 'undo': 'undo Undo the last log', 'grateful for my friends': 'note grateful for my friends', 'breakfast': 'new Meals 1', 'experiment failed': 'new Experiments 1', 'gave lab meeting talk': 'new Presentations 1' };
+    const not = { 'worked out 45 min': 'spent', 'play guitar for an hour': 'spent', 'call mom for 20 min': 'spent', 'I spent an hour and 15 min with mom': 'log' };
+    const wrong = Object.entries(cases).filter(([text, want]) => (want ? said(text) !== want : said(text).startsWith(not[text]))).map(([text, want]) => `${text}: got "${said(text)}", want "${want || `not ${not[text]}`}"`);
+    assert.deepEqual(wrong, []);
+  });
   check('units are read, changed where they can be, and never guessed', () => {
     assert.equal(first('2 cups of water').kind, 'log'); assert.equal(first('2 cups of water').value, 2); assert.equal(first('2 glasses of water').value, 2);
     assert.equal(first('weight 82 kg').value, 180.78); assert.equal(first('82kg weight').value, 180.78); assert.equal(first('slept 450 min').value, 7.5); assert.equal(first('8h sleep').value, 8);
@@ -72,7 +81,7 @@ try {
       'exercise tomorrow': 'todo exercise', 'exercise today': 'todo exercise', 'call mum tomorrow at 5': 'todo call mum', 'remind me to buy milk': 'todo buy milk', 'buy eggs for breakfast': 'todo buy eggs for breakfast', 'chicken for dinner tomorrow': 'todo chicken for dinner', 'lunch with Sam friday': 'todo lunch with Sam', 'lunch with Sam': 'todo lunch with Sam', 'had a meeting': 'new Meetings 1', 'call the clinic about yesterday': 'todo call the clinic about yesterday', 'food shopping today': 'todo food shopping', 'took the bins out': 'new Trash out 1',
       'pooped twice': 'log p 2', 'poop x2': 'log p 2', 'another glass of water': 'habit w 1', 'drank two cups of water': 'habit w 2', 'weighed myself 179': 'log kg 179', 'weight down to 179': 'log kg 179', 'mood good': 'open m', 'had a bad day': 'open m', 'slept badly': 'track sl', 'i slept really well last night': 'track sl',
       'slept from 11 to 7': 'track sl 8', 'slept 10:30pm - 6am': 'track sl 7.5', 'i slept from 23:00 to 6:30 last night': 'track sl 7.5', 'napped 2 to 3': 'new Nap 1', 'walked 8000 steps': 'new Steps 8000', 'temp 99.1': 'new Temperature 99.1', 'bp 120/80': 'new Blood pressure 120/80', 'blood pressure was 118 over 76': 'new Blood pressure 118/76',
-      'walked the dog': 'new Dog walks 1', 'skipped breakfast': 'note', 'need bread': 'todo need bread', 'feed the cat': 'todo feed the cat', 'call mum twice': 'todo call mum twice', 'water plants twice': 'todo water plants twice', 'spent 2 hours on report': 'todo spent 2 hours on report', 'cook well': 'todo cook well', 'lost 2 pounds': 'note',
+      'walked the dog': 'new Dog walks 1', 'skipped breakfast': 'note', 'need bread': 'todo need bread', 'feed the cat': 'todo feed the cat', 'call mum twice': 'todo call mum twice', 'water plants twice': 'todo water plants twice', 'spent 2 hours on report': 'spent', 'cook well': 'todo cook well', 'lost 2 pounds': 'note',
     })) if (says(text) !== want) bad.push(`${text}: got ${says(text)}, want ${want}`);
     assert.deepEqual(bad, []);
     assert.equal(quickList('worked out yesterday', own)[0].hint, 'Tick for yesterday'); assert.equal(quickList('weight 180 yesterday', own)[0].hint, 'Log 180 lbs, yesterday'); assert.equal(quickList('took a poop at 8am', own)[0].hint, 'Log 1 time, 8:00 AM'); assert.equal(quickList('had pizza', own)[1].hint, 'Log “pizza”');

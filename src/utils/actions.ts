@@ -9,7 +9,8 @@ import { blockMinutes, changeFrom, firstOn, ruleFor, runsOver, startSeries, type
 import { addDaysToKey, dateKey, dayOf, todayKey } from './dates';
 import { num, unitFor } from './format';
 import { freeColor } from './looks';
-import { ideaFor } from '../data/ideas';
+import { HABIT_IDEAS, QUIT_IDEAS, ideaFor, makeHabit } from '../data/ideas';
+import { guessCategory } from './analytics';
 import type { ChallengeIdea } from '../data/challenges';
 import { DARE_XP, MOST, otherDare, worth, type Dare } from './challenges';
 import { marksOf } from './habits';
@@ -94,6 +95,16 @@ export async function logSlip(habit: Habit, { date = todayKey(), note = '' }: { 
 }
 
 /** Write about a day. An empty note on an ordinary day leaves nothing behind. */
+/** A habit begun by typing it: one to break, or one for some days of the week. */
+export async function beginHabit({ name, quit, days }: { name: string; quit?: boolean; days?: number[] }, categories: Category[]) {
+  const idea = (quit ? QUIT_IDEAS : HABIT_IDEAS).find((one) => one.name.toLowerCase() === name.toLowerCase());
+  const habit = makeHabit(idea ?? { name, icon: quit ? 'Flame' : 'CalendarCheck', color: quit ? '#64748b' : '#f97316', category: 'Custom', kind: quit ? 'quit' : 'build' }, categories);
+  if (!idea) habit.categoryId = guessCategory(categories, name, 'Custom');
+  if (days) Object.assign(habit, { tally: undefined, unit: 'times', frequency: { type: 'specificDays', days } });
+  await db.habits.add(habit);
+  return habit;
+}
+
 export async function saveDayNote(date: string, change: { text?: string; off?: boolean }) {
   await db.transaction('rw', db.dayNotes, async () => {
     const next = { date, text: '', ...(await db.dayNotes.get(date)), ...change, updatedAt: new Date().toISOString() };
