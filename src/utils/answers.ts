@@ -1,10 +1,10 @@
-import type { DayNote, TodoItem } from '../types';
+import type { DayNote, TimeEntry, TodoItem } from '../types';
 import { dateKey, addDaysToKey, prettyDate, prettyTime } from './dates';
 import { plural, unitFor } from './format';
 import { streakOf, weekStartOf, type HabitContext } from './habits';
 import { ago, amount, averageOf, fullDays, pressures, showValue, type Subject } from './insights';
 
-export interface Library { subjects: Subject[]; notes: DayNote[]; todos: TodoItem[] }
+export interface Library { subjects: Subject[]; notes: DayNote[]; todos: TodoItem[]; time?: TimeEntry[] }
 export interface Answer { title: string; hint: string; to?: string; icon: string; color?: string }
 type Span = { from: string; to: string; words: string };
 type Ask = 'last' | 'count' | 'average' | 'highest' | 'lowest' | 'streak' | 'next';
@@ -107,8 +107,20 @@ function written(words: string[], { subjects, notes, todos }: Library, span: Spa
   return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** "How long did I work on my thesis this week", "time on instagram". Undefined when no time was kept under that name. */
+function timeSpent(typed: string, { time = [] }: Library, ctx: HabitContext, fit: (typed: string, name: string) => number): Answer | undefined {
+  const { rest, span } = spanOf(typed.replace(/\?+$/, '').replace(/\s+/g, ' ').trim(), ctx);
+  const said = rest.match(/^(?:how (?:long|much time|many hours) (?:did|have|do|has) i (?:been )?(?:spend|spent|work(?:ed|ing)?|put in|track(?:ed)?|log(?:ged)?)?|(?:total |my )?time(?: spent)?(?= (?:on|with|in)\b)|(?:total )?time (?:tracked|logged))(?: (?:on|with|in|at|doing))?(?: (?:my|the))?(?: (.+))?$/i);
+  if (!said) return undefined;
+  const name = said[1]?.trim(), all = !name && /track|log|spen[dt]|work/i.test(rest), rows = time.filter((row) => dateKey(row.startTime) <= ctx.today && (all || (name && fit(name, row.title) > 0)) && (!span || (dateKey(row.endTime) >= span.from && dateKey(row.endTime) <= span.to)));
+  if (!rows.length) return undefined;
+  const minutes = Math.round(rows.reduce((sum, row) => sum + row.durationMinutes, 0)), h = Math.floor(minutes / 60), m = minutes % 60, names = [...new Set(rows.map((row) => row.title))], days = new Set(rows.map((row) => dateKey(row.endTime))), latest = [...days].sort().pop()!;
+  return { title: `${names.length === 1 ? names[0] : name ? name[0].toUpperCase() + name.slice(1) : 'Your time'}: ${[h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 min'}${span ? ` ${span.words}` : ''}`, hint: `On ${plural(days.size, 'day')}, last ${ago(latest, ctx.today).toLowerCase()}`, to: '/app/time', icon: 'Timer' };
+}
+
 /** Answers "when did I last have pizza" and "average sleep this month" from what is kept here. */
 export function answer(typed: string, library: Library, ctx: HabitContext, fit: (typed: string, name: string) => number): Answer | undefined {
+  const spent = timeSpent(typed, library, ctx, fit); if (spent) return spent;
   const question = asked(typed, ctx); if (!question) return undefined;
   const { ask, span } = question, all = wordsOf(question.rest).filter((word) => !FILLER.has(word)), words = all.some((word) => !MEASURES.has(word)) ? all.filter((word) => !MEASURES.has(word)) : all, looked = words.join(' ');
   // "How much did I sleep" has no other word than one in the list.

@@ -42,7 +42,7 @@ import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
 import type { Carried } from '../sync/track';
 
-export const APP_VERSION = '1.26.0';
+export const APP_VERSION = '1.27.0';
 export const SCHEMA_VERSION = 3;
 
 /** How the ideas were set up before version 8: how many, of what, and when. */

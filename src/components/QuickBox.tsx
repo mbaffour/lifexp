@@ -4,12 +4,13 @@ import { CornerDownLeft, RotateCcw, Search } from 'lucide-react';
 import type { useLifeData } from '../hooks/useLifeData';
 import type { Habit, MetricDefinition } from '../types';
 import { uuid } from '../db/lifexpDb';
-import { beginHabit, logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTime, saveTodo, trackMetric } from '../utils/actions';
+import { beginHabit, startCounting, logHabit, logMetric, oddReading, quickMetrics, saveDayNote, saveTime, saveTodo, trackMetric } from '../utils/actions';
 import { momentOn, todayKey } from '../utils/dates';
 import { num, plural, unitFor } from '../utils/format';
 import { allMarks, contextOf, quitInfo } from '../utils/habits';
 import type { Library } from '../utils/answers';
 import { amount, isCounter, subjectsOf } from '../utils/insights';
+import { getNight, setNight } from '../utils/night';
 import { MORE_PLACES, long, quickList, type Moment, type Place, type Quick } from '../utils/quick';
 import { clockNow, getFocus, getStopwatch, setFocus, setStopwatch } from '../utils/timer';
 import { undoLastAction } from '../db/lifexpDb';
@@ -26,6 +27,7 @@ const momentOf = (when?: Moment) => (when ? (when.time ? new Date(`${when.date}T
 /** One box for everything: log, tick, plan, time, write or go somewhere, by typing it. */
 export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<ReturnType<typeof useLifeData>>; places: Place[]; onUndo: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), toast = useToast(), navigate = useNavigate(), today = todayKey();
+  const [night] = useState(getNight);
   const [text, setText] = useState(''), [at, setAt] = useState(0), [queue, setQueue] = useState<Next[]>([]), next = queue[0], setNext = (item: Next) => { setText(''); setQueue([item]); };
   const typing = !next;
   useEffect(() => { if (!typing || !ref.current || ref.current.open) return; ref.current.showModal(); ref.current.querySelector('input')?.focus(); }, [typing]);
@@ -33,8 +35,8 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
   const after = () => { if (queue.length === 1 && !text) return onClose(); setQueue(queue.slice(1)); };
   const marks = useMemo(() => allMarks(data.habits, data.habitCompletions), [data.habits, data.habitCompletions]);
   // Only worked out once a question is typed.
-  const library = useMemo(() => { let made: Library | undefined; return () => (made ??= { subjects: subjectsOf(data, today), notes: data.dayNotes, todos: data.todoItems }); }, [data, today]);
-  const list = quickList(text, { library, habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES], read: readingOf(data.settings) }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
+  const library = useMemo(() => { let made: Library | undefined; return () => (made ??= { subjects: subjectsOf(data, today), notes: data.dayNotes, todos: data.todoItems, time: data.timeEntries }); }, [data, today]);
+  const list = quickList(text, { library, habits: data.habits, metrics: data.metricDefinitions, marks, ctx: contextOf(data, today), places: [...places, ...MORE_PLACES], read: readingOf(data.settings), night }, quickMetrics(data.metricDefinitions, data.metricLogs, 4));
   const here = Math.min(at, list.length - 1);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [here]);
 
@@ -51,7 +53,9 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     const category = (title: string) => data.timeEntries.find((entry) => entry.title.toLowerCase() === title.toLowerCase())?.categoryId ?? plainCategory(data.categories);
     const said = (value: number | boolean | string, metric: MetricDefinition) => (typeof value === 'number' ? amount(value, metric.unit) : typeof value === 'string' ? value : value ? 'yes' : 'no');
     const at = momentOf(item.when), back = item.when && item.when.date !== today, on = back ? ' for yesterday' : '';
+    if (item.night) setNight(item.night);
     if (item.kind === 'go') navigate(item.to);
+    else if (item.kind === 'night') say(`${item.title}. ${item.hint}.`);
     else if (item.kind === 'answer') { if (!item.to) return; navigate(item.to); }
     else if (item.kind === 'many') {
       const ask: Next[] = []; let xp = 0, n = 0;
@@ -86,6 +90,11 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
       say(`${metric.name} ${isCounter(metric) ? 'has a button on Today' : 'is on your metrics'} now. Logged ${said(item.value, metric)}${on}.`, xp);
     } else if (item.kind === 'undo') return leaveWith(onUndo);
     else if (item.kind === 'begin') {
+      if (item.count) {
+        const made = await startCounting(item.name);
+        toast(made ? `${item.name} has a button on Today now.` : `${item.name} is already on your metrics.`, made ? 'success' : 'warning');
+        return leave(ref.current);
+      }
       const habit = await beginHabit(item, data.categories);
       say(item.quit ? `${habit.name} added. The count starts now.` : `${habit.name} added to your habits.`);
     } else if (item.kind === 'spent') {

@@ -128,6 +128,9 @@ const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
 export function everyday(typed: string): Everyday | undefined {
   const text = typed.trim().replace(/[.!]+$/, '').replace(/^(?:i(?:['’]?ve| have)? )?(?:(?:just|already|finally|also) )*/i, '').replace(/\s+/g, ' ');
   if (!text || text.length > 120) return undefined;
+  // "Video call with mom 40 min" was a call. Without its length it may be a plan.
+  const call = text.match(/^(?:phone |video |zoom )?call with (.+ \d+ ?(?:h|hrs?|hours?|min|mins|minutes?))$/i);
+  if (call) return { name: 'Calls', unit: 'calls', count: 1, note: `with ${call[1]}`, kept: /^(?:phone )?calls?$/i };
   // "Experiment failed" says it was done, and how it went.
   const went = text.match(/^(?:(?:the|my|today['’]?s) )?(?:([\p{L}-]+) )?experiments? ((?:did(?: not|n['’]?t) work|failed|worked|succeeded|went)\b.*)$/iu);
   if (went) return { name: 'Experiments', unit: 'times', count: 1, note: [went[1], went[2]].filter(Boolean).join(' '), kept: /experiment/i };
