@@ -113,3 +113,6 @@ export function momentOn(key: string) {
   const moment = new Date(`${key}T${format(now, 'HH:mm:ss')}`);
   return dayOf(moment) === key ? moment : new Date(`${key}T12:00:00`);
 }
+
+/** "today", "yesterday" or "Fri, Jan 8", for the end of a sentence. */
+export const dayWords = (key: string, today: string) => (key === today ? 'today' : key === addDaysToKey(today, -1) ? 'yesterday' : shortDay(key));

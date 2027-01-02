@@ -1,5 +1,5 @@
 import type { DayNote, TimeEntry, TodoItem } from '../types';
-import { dateKey, addDaysToKey, prettyDate, prettyTime } from './dates';
+import { dateKey, addDaysToKey, longDay, prettyDate, prettyTime, weekdayOf } from './dates';
 import { plural, unitFor } from './format';
 import { streakOf, weekStartOf, type HabitContext } from './habits';
 import { ago, amount, averageOf, fullDays, pressures, showValue, type Subject } from './insights';
@@ -7,7 +7,7 @@ import { ago, amount, averageOf, fullDays, pressures, showValue, type Subject } 
 export interface Library { subjects: Subject[]; notes: DayNote[]; todos: TodoItem[]; time?: TimeEntry[] }
 export interface Answer { title: string; hint: string; to?: string; icon: string; color?: string }
 type Span = { from: string; to: string; words: string };
-type Ask = 'last' | 'count' | 'average' | 'highest' | 'lowest' | 'streak' | 'next';
+type Ask = 'last' | 'count' | 'average' | 'highest' | 'lowest' | 'streak' | 'next' | 'did';
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const last = <T,>(items: T[]) => items[items.length - 1];
@@ -35,7 +35,26 @@ function spanOf(text: string, ctx: Pick<HabitContext, 'today' | 'weekStartsOn'>)
     const at = MONTHS.indexOf(named2[1].toLowerCase()) + 1, own = Number(named2[2]) || (`${year}-${String(at).padStart(2, '0')}` <= month ? year : year - 1), from = `${own}-${String(at).padStart(2, '0')}-01`;
     return { rest: cut(new RegExp(named2[0], 'i')), span: { from, to: monthEnd(from) < today ? monthEnd(from) : today, words: `in ${named2[1][0].toUpperCase()}${named2[1].slice(1).toLowerCase()}${own === year ? '' : ` ${own}`}` } };
   }
+  // "On friday" in a question is the last one.
+  const week1 = text.match(/\b(?:on |last |this )?((?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i);
+  if (week1) {
+    const gap = (weekdayOf(today) - ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(week1[1].toLowerCase()) + 7) % 7, day = addDaysToKey(today, -(gap || (/last/i.test(week1[0]) ? 7 : 0)));
+    return { rest: cut(new RegExp(week1[0], 'i')), span: { from: day, to: day, words: `on ${longDay(day)}` } };
+  }
   return { rest: text };
+}
+
+/** "What did I do yesterday", "how was friday": the day itself, and what is in it. */
+export function answerDay(typed: string, { subjects, notes, todos, time = [] }: Library, ctx: HabitContext): Answer | undefined {
+  const { rest, span } = spanOf(typed, ctx);
+  if (!span || !/^(?:what (?:did i (?:do|log|get done|track)|happened|have i (?:done|logged))|how was(?: my)?|show(?: me)?|my day|see)$/i.test(rest)) return undefined;
+  const within = (date: string) => date >= span.from && date <= span.to, one = span.from === span.to, say = span.words[0].toUpperCase() + span.words.slice(1);
+  const parts = [
+    ...subjects.filter((subject) => !subject.quit).flatMap((subject) => { const days = subject.days.filter((day) => within(day.date) && day.value); return !days.length ? [] : subject.way === 'done' || subject.text ? [subject.name] : subject.way === 'measure' ? [`${subject.name} ${amount(days.reduce((sum, day) => sum + day.value, 0) / days.length, subject.unit)}`] : [`${subject.name} ${amount(days.reduce((sum, day) => sum + day.value, 0), subject.unit)}`]; }),
+    ...[...new Set(time.filter((row) => within(dateKey(row.endTime))).map((row) => row.title))], ...todos.filter((todo) => todo.completedAt && within(dateKey(todo.completedAt))).map((todo) => todo.title), ...(one && notes.some((note) => note.date === span.from && note.text) ? ['a note'] : []),
+  ];
+  const to = one ? `/app/day/${span.from}` : `/app/reports?span=${/month/.test(span.words) ? 'month' : /year/.test(span.words) ? 'year' : 'week'}&at=${span.to}`;
+  return { title: parts.length ? `${say}: ${plural(parts.length, 'thing')}` : `${say}: nothing logged`, hint: parts.length ? `${parts.slice(0, 6).join(', ')}${parts.length > 6 ? ` and ${parts.length - 6} more` : ''}` : one ? 'Open the day to add something' : 'Open the summary', to, icon: 'Calendar' };
 }
 
 /** What is asked, and the words left to find it by. Undefined when it is no question. */
@@ -43,8 +62,9 @@ const ASKS: [RegExp, Ask][] = [
   [/^when(?:['’]?s| is| do i have)(?: (?:my|the))?(?: next)? /i, 'next'],
   [/^(?:when (?:did|was|have|were)|how long (?:since|ago|has it been)|(?:how many )?days since|(?:when was )?(?:the )?last time|last|latest|(?:what(?:['’]?s| is| was) )?my (?:last|latest|current)) /i, 'last'],
   [/^(?:(?:what(?:['’]?s| is| was)|show)(?: me)?(?: my)? )?(?:average|avg|mean|usual) /i, 'average'],
-  [/^(?:(?:what(?:['’]?s| is| was)|show)(?: me)?(?: my)? )?(?:highest|most|max|biggest|heaviest) /i, 'highest'],
-  [/^(?:(?:what(?:['’]?s| is| was)|show)(?: me)?(?: my)? )?(?:lowest|least|min|lightest) /i, 'lowest'],
+  [/^(?:(?:what(?:['’]?s| is| was)|show)(?: me)?(?: my)? )?(?:highest|most|max|biggest|heaviest|best|longest) /i, 'highest'],
+  [/^(?:(?:what(?:['’]?s| is| was)|show)(?: me)?(?: my)? )?(?:lowest|least|min|lightest|worst|shortest) /i, 'lowest'],
+  [/^(?:did|have|has) i (?:already |ever )?/i, 'did'],
   [/^how (?:many|often|much|long) /i, 'count'],
   [/^total /i, 'count'],
   [/^what(?:['’]?s| is| was| did) (?:my|i) /i, 'last'],
@@ -57,7 +77,7 @@ function asked(typed: string, ctx: Pick<HabitContext, 'today' | 'weekStartsOn'>)
   const text = typed.replace(/\?+$/, '').replace(/\s+/g, ' ').trim(), streak = text.match(/^(?:(?:what(?:['’]?s| is)|how long is)(?: my)? )?(?:(?:my|best|longest|current) )*(.*?)\s*streak$/i);
   if (streak?.[1]) return { ask: 'streak' as Ask, rest: streak[1], open: true };
   const { rest, span } = spanOf(text, ctx), found = ASKS.find(([re]) => re.test(`${rest} `));
-  return found && { ask: found[1], rest: `${rest} `.replace(found[0], '').trim(), span, open: /^(when|how|what)|\?$/i.test(typed.trim()) };
+  return found && { ask: found[1], rest: `${rest} `.replace(found[0], '').trim(), span, open: /^(when|how|what|did i|have i)|\?$/i.test(typed.trim()) };
 }
 
 const clockOf = (log: Subject['logs'][number]) => (log.tags?.includes('daily-summary') ? '' : `, ${prettyTime(log.timestamp)}`);
@@ -70,6 +90,11 @@ function about(subject: Subject, ask: Ask, span: Span | undefined, ctx: HabitCon
   if (ask === 'streak' && subject.habit && subject.way === 'done') {
     const streak = streakOf(subject.habit.habit, subject.habit.marks, ctx), unit = streak.unit === 'times' ? 'times' : streak.unit;
     return say(`${streak.current} ${unitFor(streak.current, unit)} in a row`, `Best ${streak.best}`);
+  }
+  if (ask === 'did') {
+    const on = days.filter((day) => day.value > 0), latest = last(subject.days.filter((day) => day.value > 0 && day.date <= today)), total = on.reduce((sum, day) => sum + day.value, 0), before = latest ? `The last was ${ago(latest.date, today).toLowerCase()}` : 'Nothing logged yet';
+    if (!on.length) return say(`not ${span?.words ?? 'yet'}`, before);
+    return say(`yes${subject.way === 'event' && !subject.text ? `, ${amount(total, subject.unit || 'times')}` : ''}${when}`, on.length > 1 ? `On ${plural(on.length, 'day')}` : before);
   }
   if (subject.way === 'done') {
     const done = days.filter((day) => day.value), first = last(done);
@@ -110,9 +135,11 @@ function written(words: string[], { subjects, notes, todos }: Library, span: Spa
 /** "How long did I work on my thesis this week", "time on instagram". Undefined when no time was kept under that name. */
 function timeSpent(typed: string, { time = [] }: Library, ctx: HabitContext, fit: (typed: string, name: string) => number): Answer | undefined {
   const { rest, span } = spanOf(typed.replace(/\?+$/, '').replace(/\s+/g, ' ').trim(), ctx);
-  const said = rest.match(/^(?:how (?:long|much time|many hours) (?:did|have|do|has) i (?:been )?(?:spend|spent|work(?:ed|ing)?|put in|track(?:ed)?|log(?:ged)?)?|(?:total |my )?time(?: spent)?(?= (?:on|with|in)\b)|(?:total )?time (?:tracked|logged))(?: (?:on|with|in|at|doing))?(?: (?:my|the))?(?: (.+))?$/i);
+  // "How much did I work last week" and "how long did I study".
+  const own = rest.match(/^how (?:much|long|many hours) (?:did|have|do) i (work|stud|read|writ|cod|clean)(?:e|y|ed|ied|ing|ten)?$/i)?.[1], kept = own ? time.filter((row) => row.title.toLowerCase().includes(own.toLowerCase())) : [];
+  const said = own && kept.length ? ['', own] : rest.match(/^(?:how (?:long|much time|many hours) (?:did|have|do|has) i (?:been )?(?:spend|spent|work(?:ed|ing)?|put in|track(?:ed)?|log(?:ged)?)?|(?:total |my )?time(?: spent)?(?= (?:on|with|in)\b)|(?:total )?time (?:tracked|logged))(?: (?:on|with|in|at|doing))?(?: (?:my|the))?(?: (.+))?$/i);
   if (!said) return undefined;
-  const name = said[1]?.trim(), all = !name && /track|log|spen[dt]|work/i.test(rest), rows = time.filter((row) => dateKey(row.startTime) <= ctx.today && (all || (name && fit(name, row.title) > 0)) && (!span || (dateKey(row.endTime) >= span.from && dateKey(row.endTime) <= span.to)));
+  const name = said[1]?.trim(), all = !name && /track|log|spen[dt]|work/i.test(rest), rows = time.filter((row) => dateKey(row.startTime) <= ctx.today && (kept.length ? kept.includes(row) : all || (name && fit(name, row.title) > 0)) && (!span || (dateKey(row.endTime) >= span.from && dateKey(row.endTime) <= span.to)));
   if (!rows.length) return undefined;
   const minutes = Math.round(rows.reduce((sum, row) => sum + row.durationMinutes, 0)), h = Math.floor(minutes / 60), m = minutes % 60, names = [...new Set(rows.map((row) => row.title))], days = new Set(rows.map((row) => dateKey(row.endTime))), latest = [...days].sort().pop()!;
   return { title: `${names.length === 1 ? names[0] : name ? name[0].toUpperCase() + name.slice(1) : 'Your time'}: ${[h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 min'}${span ? ` ${span.words}` : ''}`, hint: `On ${plural(days.size, 'day')}, last ${ago(latest, ctx.today).toLowerCase()}`, to: '/app/time', icon: 'Timer' };
@@ -130,9 +157,12 @@ export function answer(typed: string, library: Library, ctx: HabitContext, fit: 
     const todo = library.todos.filter((item) => !item.completedAt && item.dueDate && item.dueDate >= ctx.today && words.every((word) => wordsOf(item.title).some((part) => part.startsWith(word)))).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))[0];
     if (todo) return { title: `${todo.title}: ${todo.dueDate === ctx.today ? 'today' : prettyDate(todo.dueDate!)}`, hint: 'On your to-do list', to: '/app/planner', icon: 'ListChecks' };
   }
+  // "How many experiments failed": the notes say which.
+  const noted = ask === 'count' && words.length === 2 ? words.flatMap((word, i) => library.subjects.filter((item) => !item.text && fit(word, item.name) > 0).map((item) => ({ item, other: words[1 - i], logs: item.logs.filter((log) => log.date <= ctx.today && (!span || (log.date >= span.from && log.date <= span.to)) && wordsOf(log.note).includes(words[1 - i])) }))).find((row) => row.logs.length) : undefined;
+  if (noted) return { title: `${noted.item.name}: ${noted.logs.length} with “${noted.other}”${span ? ` ${span.words}` : ''}`, hint: `The last was ${ago(last(noted.logs).date, ctx.today).toLowerCase()}`, to: noted.item.path, icon: noted.item.icon, color: noted.item.color };
   const subject = library.subjects.map((item) => ({ item, score: Math.max(fit(said, item.name), item.stool && /^(poo\w*|stools?|bowel)/.test(said) ? 1 : 0) })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score)[0]?.item;
   if (subject) return about(subject, ask, span, ctx);
-  const rows = ['last', 'count', 'next'].includes(ask) && words.length ? written(words, library, span, ctx.today) : [], row = last(rows), when = span ? ` ${span.words}` : '';
+  const rows = ['last', 'count', 'next', 'did'].includes(ask) && words.length ? written(words, library, span, ctx.today) : [], row = last(rows), when = span ? ` ${span.words}` : '';
   if (row) return { title: ask === 'count' ? `${plural(new Set(rows.map((one) => one.date)).size, 'day')} with “${looked}”${when}` : `${ago(row.date, ctx.today)}: ${row.text.trim().slice(0, 90)}`, hint: `${ask === 'count' ? `Last ${ago(row.date, ctx.today).toLowerCase()}` : row.where}, ${prettyDate(row.date)}`, to: row.to, icon: row.icon, color: row.color };
   return question.open && ask !== 'next' && ['last', 'count', 'average'].includes(ask) ? { title: `Nothing here about “${looked || said}”${when}`, hint: 'Not in your logs, notes or finished to-dos', icon: 'CircleDot' } : undefined;
 }

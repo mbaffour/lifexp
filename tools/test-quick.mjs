@@ -59,6 +59,18 @@ try {
     assert.deepEqual(['no coffee today', 'saved 100', 'period day 2', 'diarrhea'].map((text) => quickList(text, data)[0].kind), ['note', 'note', 'note', 'note']);
     assert.equal(quickList('minipreps 4', data)[0].value, 4); assert.equal(say('room 4').split(' ')[0], 'todo');
   });
+  check('days gone by, questions about a day, and fixing the last entry', () => {
+    // 2026-06-17 is a Wednesday.
+    const when = (text) => quickList(text, data)[0].when?.date; assert.deepEqual(['had coffee on sunday', 'pooped 3 days ago', 'did laundry last wednesday', 'read 2 papers last tuesday', 'pooped the day before yesterday'].map(when), ['2026-06-14', '2026-06-14', '2026-06-10', '2026-06-16', '2026-06-15']);
+    assert.deepEqual(['coffee on friday', 'gym friday', 'dinner with sam on friday'].map((text) => quickList(text, data)[0].kind), ['todo', 'todo', 'todo']); assert.equal(quickList('forgot my keys on monday', data)[0].when.date, '2026-06-15');
+    const metric = { id: 'cf', name: 'Coffees', type: 'number', unit: 'cups', logMode: 'both', quickLogEnabled: true, icon: 'Coffee', color: '#000', archived: false }, log = (id, date, value, note = '') => ({ id, metricId: 'cf', date, timestamp: `${date}T12:00:00.000Z`, createdAt: `${date}T12:00:00.000Z`, value, note, tags: ['event'] });
+    const logs = [log('a', '2026-06-12', 3), log('b', '2026-06-16', 1, 'burnt')], subject = { id: 'cf', name: 'Coffees', icon: 'Coffee', color: '#000', unit: 'cups', way: 'event', logs, path: '/app/metrics/cf', days: [{ date: '2026-06-12', value: 3 }, { date: '2026-06-16', value: 1 }] };
+    const library = () => ({ subjects: [subject], notes: [], time: [], todos: [{ id: 't', title: 'Pay rent', dueDate: '2026-06-18' }] }), one = (text) => quickList(text, { ...data, metrics: [metric], library })[0], title = (text) => one(text).title;
+    assert.deepEqual(['what did i do yesterday', 'did i have coffee today?', 'did i have coffee yesterday', 'what do i have tomorrow', 'whats due today', 'my week', 'best coffee', 'how many coffees burnt'].map(title), ['Yesterday: 1 thing', 'Coffees: not today', 'Coffees: yes, 1 cup yesterday', '1 to do tomorrow', 'Nothing to do today', 'Your week', 'Coffees: highest 3 cups in a day', 'Coffees: 1 with “burnt”']);
+    assert.equal(one('what did i do on friday').to, '/app/day/2026-06-12'); assert.equal(one('show coffee').to, '/app/metrics/cf'); assert.equal(one('may summary').to, '/app/reports?span=month&at=2026-05-01'); assert.equal(one('last month').to, '/app/reports?span=month&at=2026-05-31');
+    const fix = one('change coffee to 4'); assert.deepEqual([fix.kind, fix.fix.log.id, fix.fix.value, fix.hint], ['mend', 'b', 4, 'Instead of 1 cup, yesterday']); assert.equal(one('no that was 2').fix.value, 2); assert.deepEqual([one('delete coffee').fix.log.id, one('delete coffee').fix.value], ['b', undefined]);
+    for (const text of ['delete my instagram', 'remove coffee stain', 'do more laundry', 'change sheets', 'compare phone plans', 'show sam the lab']) assert.equal(one(text).kind, 'todo', text);
+  });
   check('units are read, changed where they can be, and never guessed', () => {
     assert.equal(first('2 cups of water').kind, 'log'); assert.equal(first('2 cups of water').value, 2); assert.equal(first('2 glasses of water').value, 2);
     assert.equal(first('weight 82 kg').value, 180.78); assert.equal(first('82kg weight').value, 180.78); assert.equal(first('slept 450 min').value, 7.5); assert.equal(first('8h sleep').value, 8);
