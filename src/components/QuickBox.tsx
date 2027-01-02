@@ -59,7 +59,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     else if (item.kind === 'mend') {
       const { log, value } = item.fix;
       if (value === undefined) toast('Entry deleted.', 'success', await deleteMetricLog(log));
-      else { await editMetricLog(log, { value, note: log.note }); toast(`${item.title}.`, 'success', () => editMetricLog({ ...log }, { value: log.value, note: log.note })); }
+      else { const shape = log.tags.filter((tag) => tag.startsWith('type:')); await editMetricLog(log, { value, note: log.note, tags: shape }); toast(`${item.title}.`, 'success', () => editMetricLog({ ...log }, { value: log.value, note: log.note, tags: shape })); }
     }
     else if (item.kind === 'answer') { if (!item.to) return; navigate(item.to); }
     else if (item.kind === 'many') {
@@ -71,11 +71,11 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         const metric = part.kind === 'track' ? await trackMetric(part.metric) : part.kind === 'new' ? await trackMetric(part.draft) : part.metric;
         const odd = part.value === undefined ? undefined : await oddReading(metric, part.value, { at: on });
         if (part.value === undefined || odd) { ask.push({ kind: 'open', metric, when: part.when, ...(odd ? { doubt: { ...odd, value: String(part.value) } } : {}) }); continue; }
-        xp += await logMetric(metric, { value: part.value, at: on, tags: part.kind === 'new' ? undefined : part.tags, note: part.note }); n++;
+        xp += await logMetric(metric, { value: part.value, at: on, tags: part.kind === 'new' ? undefined : part.tags, note: part.note, own: part.own }); n++;
       }
       // Undo takes back every one of them, and nothing that came after.
       const count = n, end = Date.now();
-      if (n) toast(`${plural(n, 'thing')} logged${item.parts.every((part) => part.when && part.when.date !== today) ? ' for yesterday' : ''}.${xp ? ` +${xp} XP` : ''}`, 'logged', async () => { for (let i = 0; i < count; i++) await undoLastAction(end); });
+      if (n) toast(`${plural(n, 'thing')} logged${item.parts.every((part) => part.when && part.when.date !== today) ? ` for ${dayWords(item.parts[0].when!.date, today)}` : ''}.${xp ? ` +${xp} XP` : ''}`, 'logged', async () => { for (let i = 0; i < count; i++) await undoLastAction(end); });
       setText(item.left); setAt(0);
       if (ask.length) return setQueue(ask);
       if (item.left) return ref.current?.querySelector('input')?.focus();
@@ -86,12 +86,12 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
     } else if (item.kind === 'log') {
       const odd = await oddReading(item.metric, item.value, { at });
       if (odd) return setNext({ kind: 'open', metric: item.metric, when: item.when, doubt: { ...odd, value: String(item.value) } });
-      const xp = await logMetric(item.metric, { value: item.value, at, tags: item.tags, note: item.note });
-      say(`${item.metric.name} logged${on}: ${said(item.value, item.metric)}.`, xp);
+      const xp = await logMetric(item.metric, { value: item.value, at, tags: item.tags, note: item.note, own: item.own });
+      say(`${item.metric.name} logged${on}: ${said(item.value, item.metric)}${item.own?.length ? `, ${item.own.join(', ')}` : ''}.`, xp);
     } else if (item.kind === 'track' || item.kind === 'new') {
       const metric = await trackMetric(item.kind === 'new' ? item.draft : item.metric);
       if (item.value === undefined) return setNext({ kind: 'open', metric, when: item.when });
-      const xp = await logMetric(metric, { value: item.value, at, tags: item.kind === 'track' ? item.tags : undefined, note: item.note });
+      const xp = await logMetric(metric, { value: item.value, at, tags: item.kind === 'track' ? item.tags : undefined, note: item.note, own: item.own });
       say(`${metric.name} ${isCounter(metric) ? 'has a button on Today' : 'is on your metrics'} now. Logged ${said(item.value, metric)}${on}.`, xp);
     } else if (item.kind === 'undo') return leaveWith(onUndo);
     else if (item.kind === 'begin') {

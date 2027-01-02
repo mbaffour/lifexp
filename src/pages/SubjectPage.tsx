@@ -24,7 +24,9 @@ import { YearGrid } from '../components/YearGrid';
 import { changeWeightUnit, clearHabitDay, deleteMetric, hideMetric, logHabit, sureToDelete } from '../utils/actions';
 import { addDaysToKey, lastNDays, longDay, prettyClock, prettyDate, prettyTime, shortDay, todayKey, weekdayName } from '../utils/dates';
 import { num, plural, unitFor } from '../utils/format';
-import { hasTag, tagKey, tagUse } from '../utils/tags';
+import { kindsIn } from '../utils/answers';
+import { kindOf } from '../data/kinds';
+import { hasTag, tagKey, tagUse, tagsOf } from '../utils/tags';
 import { isTally, offDays, strengthOf, weekStartOf, type HabitDays } from '../utils/habits';
 import { STOOL_TYPES, amount, beside, byHour, byWeekday, forChart, fullDays, lastDays, patterns, smoothed, showValue, pressures, statsFor, stoolCounts, stoolType, subjectsOf, type Subject } from '../utils/insights';
 import type { Habit, MetricDefinition, MetricLog } from '../types';
@@ -134,6 +136,7 @@ export function SubjectPage() {
         <Weekdays subject={subject} days={days} monday={data.settings.weekStartsOn === 'monday'} />
         {subject.way === 'event' && (!quit || logs.length) ? <Hours logs={logs} color={subject.color} /> : null}
         {subject.stool ? <Stools logs={logs} /> : null}
+        {metric && subject.way === 'event' && !subject.text && tags.length ? <Kinds logs={logs} color={subject.color} ask={kindOf(metric.name, true)!.ask} /> : null}
         {quit ? <Runs runs={quit.runs} color={subject.color} /> : null}
         <section className="card">
           <header className="card-head"><h2>What goes with it</h2></header>
@@ -165,12 +168,12 @@ export function SubjectPage() {
           {tag ? <TagEffects subjects={subjects} tag={tag} /> : null}
           <ul className="list">
             {[...listed].reverse().slice(0, shown).map((log) => {
-              const type = subject.stool ? stoolType(log) : undefined, more = beside(log, subject.stool);
+              const type = subject.stool ? stoolType(log) : undefined, what = subject.way === 'event' && !subject.text ? tagsOf(log).join(', ') : '', more = what ? [stamp(log), ...beside({ ...log, tags: log.tags.filter((tag) => !tag.startsWith('tag:')) }, subject.stool)] : beside(log, subject.stool);
               return (
                 <li key={log.id} className="row">
                   <button className="row-hit" onClick={() => setEditing(log)} aria-label={`Edit ${metric.name} from ${stamp(log)}`}>
                     {type ? <StoolShape type={type} size={36} /> : null}
-                    <span className="row-main"><strong>{stamp(log)}</strong>{more.length ? <small>{more.join(' · ')}</small> : null}</span>
+                    <span className="row-main"><strong>{what || stamp(log)}</strong>{more.length ? <small>{more.join(' · ')}</small> : null}</span>
                     <span className="row-num">{showValue(log, metric)}</span>
                     <Pencil size={15} className="faint" />
                   </button>
@@ -271,6 +274,17 @@ function Stools({ logs }: { logs: MetricLog[] }) {
           {STOOL_TYPES.map((name, i) => <li key={name} className={counts[i] ? '' : 'none'}><StoolShape type={i + 1} size={36} /><span>{name}</span><span className="bar"><span style={{ width: `${(counts[i] / Math.max(...counts)) * 100}%`, background: '#a9713c' }} /></span><b>{counts[i]}</b></li>)}
         </ul>
       ) : <p className="note">Pick a shape when you log one and the mix shows here.</p>}
+    </Panel>
+  );
+}
+
+/** Chips 5, fruit 3: which ones they were, the most first. */
+function Kinds({ logs, color, ask }: { logs: MetricLog[]; color: string; ask: string }) {
+  const kinds = kindsIn(logs), bare = logs.filter((log) => !tagsOf(log).length).length;
+  return (
+    <Panel title={ask}>
+      <ul className="kind-list">{kinds.slice(0, 8).map((kind) => <li key={kind.name}><span>{kind.name}</span><span className="bar"><span style={{ width: `${(kind.count / kinds[0].count) * 100}%`, background: color }} /></span><b>{num(kind.count)}</b></li>)}</ul>
+      {kinds.length > 8 || bare ? <p className="note">{[kinds.length > 8 ? `${kinds.length - 8} more kinds` : '', bare ? `${`${num(bare)} ${bare === 1 ? 'entry' : 'entries'}`} not named. Tap one below to name it` : ''].filter(Boolean).join('. ')}.</p> : null}
     </Panel>
   );
 }

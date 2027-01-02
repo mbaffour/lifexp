@@ -11,6 +11,7 @@ import { num, readNumber, unitFor } from '../utils/format';
 import { tagsOf } from '../utils/tags';
 import { convertWeight, isWeightUnit, weightUnitOf } from '../utils/units';
 import type { MetricDefinition, MetricLog } from '../types';
+import { kindOf } from '../data/kinds';
 import { Icon } from './Icon';
 import { ScalePick } from './ScalePick';
 import { StoolShape } from './StoolShape';
@@ -39,7 +40,7 @@ export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { 
   const [value, setValue] = useState(doubt?.value ?? first);
   const [note, setNote] = useState(log?.note ?? '');
   const [type, setType] = useState(log ? stoolType(log) : undefined);
-  const tags = useTags(metric.id, log ? tagsOf(log) : []);
+  const kind = way === 'event' && metric.type !== 'text' ? kindOf(metric.name) : undefined, tags = useTags(metric.id, log ? tagsOf(log) : [], kind?.ideas);
   const [at, setAt] = useState(local(log ? new Date(log.timestamp) : moment ?? (date ? momentOn(date) : new Date())));
   const [opened] = useState(at);
   const [error, setError] = useState('');
@@ -132,7 +133,7 @@ export function LogSheet({ metric, last, log, date, moment, doubt, onClose }: { 
           </fieldset>
         ) : null}
 
-        <TagPick {...tags} />
+        <TagPick {...tags} ask={kind?.ask} />
 
         <div className="log-extra">
           <label>When<input type="datetime-local" value={at} max={local(new Date())} onChange={(e) => { setAt(e.target.value); setError(''); }} /></label>

@@ -3,7 +3,7 @@
  * "did the laundry" is counted, "do the laundry" stays a plan. A name with a number ("2 loads of
  * laundry") is counted too. Words after it, such as "at lab meeting", are kept as a note.
  */
-export interface Everyday { name: string; unit: string; count: number; note: string; kept: RegExp }
+export interface Everyday { name: string; unit: string; count: number; note: string; /** Which one it was, and the note without it. */ what?: string; rest?: string; kept: RegExp }
 /** Name, unit, how it is said once it is done, its name beside a number, and what a habit or metric of one's own may call it. */
 type Row = [name: string, unit: string, done: string, noun: string, kept: string];
 const ROWS: Row[] = [
@@ -22,15 +22,15 @@ const ROWS: Row[] = [
   ['Night wakings', 'times', 'woke up (?:in|during) (?:middle of )?night', 'night wakings?', 'night waking'],
   ['Naps', 'naps', '(?:napped|(?:took|had) (?:quick |short |long |power )?naps?)', 'naps?', '^nap'],
   // Food and drink
-  ['Takeout', 'times', '(?:ordered|got|had|ate) (?:takeout|takeaways?|delivery|doordash|uber eats|food delivered)', 'takeouts?|takeaways?', 'takeout|takeaway'],
+  ['Takeout', 'times', '(?:ordered|got|had|ate) (?:takeout|takeaways?|delivery|doordash|uber eats|food delivered)|ordered (?<what>pizzas?|chinese|thai|indian|mexican|sushi|burgers?|wings)', 'takeouts?|takeaways?', 'takeout|takeaway'],
   ['Meals out', 'meals', '(?:ate|dined|had (?:breakfast|brunch|lunch|dinner)) out', 'meals out', 'meals? out|eating out|restaurant'],
   ['Meals cooked', 'meals', '(?:cooked(?: (?:breakfast|brunch|lunch|dinner|supper|meals?|food))?|made (?:breakfast|brunch|lunch|dinner|supper)|meal prepped)', 'meals cooked', 'cook'],
   ['Meals', 'meals', '(?:ate|(?:ate|had|finished) (?:breakfast|brunch|lunch|dinner|supper|meals?|food))', 'meals?', '^(?:meals?|eating|times eaten|ate)$'],
   ['Snacks', 'times', '(?:snacked|(?:had|ate) snacks?)', 'snacks', '^snack'],
-  ['Coffees', 'cups', '(?:had|drank|got|grabbed|made) (?:cups? of )?(?:coffees?|lattes?|espressos?|cappuccinos?)', '(?:cups? of )?coffees?', 'coffee'],
+  ['Coffees', 'cups', '(?:had|drank|got|grabbed|made) (?:cups? of )?(?:coffees?|(?<what>(?:iced )?(?:lattes?|espressos?|cappuccinos?|mochas?|americanos?|cold brews?)))', '(?:cups? of )?coffees?', 'coffee'],
   ['Teas', 'cups', '(?:had|drank|made) (?:cups? of )?teas?', 'cups? of tea|teas', '^teas?$'],
-  ['Sodas', 'drinks', '(?:had|drank) (?:cans? of )?(?:sodas?|cokes?|pepsi)', 'sodas?|cokes?', 'soda'],
-  ['Alcohol', 'drinks', '(?:had|drank) (?:(?:glass(?:es)?|bottles?|cans?|pints?|shots?) of )?(?:beers?|wines?|cocktails?|whiske?y|vodka|tequila|ciders?|shots?|alcohol|alcoholic drinks?)', 'beers?|cocktails?|(?:glass(?:es)? of )?wines?|glass(?:es)? of wine', 'alcohol|^beers?$|^wine$'],
+  ['Sodas', 'drinks', '(?:had|drank) (?:cans? of )?(?:sodas?|(?<what>cokes?|pepsi|sprites?|fanta))', 'sodas?|cokes?', 'soda'],
+  ['Alcohol', 'drinks', '(?:had|drank) (?:(?:glass(?:es)?|bottles?|cans?|pints?|shots?) of )?(?:alcohol|alcoholic drinks?|(?<what>beers?|(?:red |white )?wines?|cocktails?|whiske?y|vodka|tequila|ciders?|shots?|margaritas?))', 'beers?|cocktails?|(?:glass(?:es)? of )?wines?|glass(?:es)? of wine', 'alcohol|^beers?$|^wine$'],
   // Care
   ['Showers', 'showers', '(?:showered|bathed|(?:took|had) (?:hot |cold |quick )?(?:showers?|baths?))', 'showers?|baths?', 'shower'],
   ['Teeth brushed', 'times', 'brushed (?:teeth|tooth)', 'teeth brushings?', 'teeth|tooth'],
@@ -148,10 +148,12 @@ export function everyday(typed: string): Everyday | undefined {
     for (const row of KNOWN) {
       const match = head.words.match(row.done), named = !match && head.count !== undefined && !rest && row.noun.test(head.words);
       if (!match && !named) continue;
-      const what = match?.groups?.what ?? '', note = [what, rest].filter(Boolean).join(' ');
+      const what = match?.groups?.what ?? (named && /^(?:Alcohol|Sodas)$/.test(row.name) ? head.words.replace(/^.+ of /, '') : ''), note = [what, rest].filter(Boolean).join(' ');
       // "called the meeting off" and "called in sick" are no phone calls.
       if (row.name === 'Calls' && /\b(off|in sick|out|it)\b/.test(what)) return undefined;
-      return { name: row.name, unit: row.unit, count: head.count ?? 1, note, kept: row.kept };
+      // "Called mom about rent" is mom, and rent is what it was about.
+      const who = /^(?:Calls|Hugs|Kisses)$/.test(row.name) ? what.match(/^(.+?) ((?:about|for|at|before|after|on|to|because|from) .+)$/) : null;
+      return { name: row.name, unit: row.unit, count: head.count ?? 1, note, kept: row.kept, ...(what ? { what: /^(?:coffees|alcohol|sodas|takeout)$/i.test(row.name) ? what.replace(/s$/, '') : who?.[1] ?? what, rest: [who?.[2], rest].filter(Boolean).join(' ') } : {}) };
     }
     if (rest) continue;
     const practised = head.words.match(/^practi[cs]ed (\p{L}[\p{L} ]{1,24})$/u)?.[1];
