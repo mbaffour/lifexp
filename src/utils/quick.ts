@@ -278,7 +278,7 @@ function particular(text: string, told: boolean, data: QuickData): (Everyday & {
 function meanings(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
   const typed = text.trim(), rows = readings(text, data, starters);
   if (!typed) return rows;
-  if (isUndo(typed)) return [{ id: 'undo', kind: 'undo', title: 'Undo the last log', icon: 'RotateCcw', hint: 'Takes back what was logged last' }, ...rows];
+  if (isUndo(typed)) return [{ id: 'undo', kind: 'undo', title: 'Undo the last change', icon: 'RotateCcw', hint: 'Takes back what you did last' }, ...rows];
   if (isThanks(typed)) return [{ id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" }, ...rows.filter((row) => row.kind !== 'note')];
   const said = readNight(typed, data.at ?? new Date());
   if (said) {

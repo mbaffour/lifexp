@@ -5,6 +5,7 @@ import { useLifeData } from '../hooks/useLifeData';
 import { ImportCard } from '../components/ImportCard';
 import { backUpNow, downloadBackup, keepStorage } from '../utils/backup';
 import { backupSummary, downloadBlob, entriesCsv, habitHistoryCsv, toCsv } from '../utils/export';
+import { forgetSteps } from '../utils/undo';
 import { useToast } from '../components/Toast';
 import type { BackupPayload } from '../types';
 import { prettyDate, todayKey } from '../utils/dates';
@@ -87,6 +88,7 @@ export function BackupRestore() {
     const phrase = window.prompt('This deletes everything LifeXP has saved in this browser. Type DELETE to go ahead.');
     if (phrase?.trim().toUpperCase() !== 'DELETE') return toast('Nothing was deleted.', 'info');
     await db.delete();
+    await forgetSteps();
     forgetLocalState();
     window.location.reload();
   };
@@ -119,7 +121,7 @@ export function BackupRestore() {
               <label><input type="radio" name="mode" checked={mode === 'merge'} onChange={() => setMode('merge')} /><span><b>Add to what is here</b><small>Habits and metrics with the same name are joined up.</small></span></label>
               <label><input type="radio" name="mode" checked={mode === 'replace'} onChange={() => setMode('replace')} /><span><b>Replace what is here</b><small>This device ends up exactly like the backup.</small></span></label>
             </fieldset>
-            <p className="note">A copy of what is here now is downloaded first, just in case.</p>
+            <p className="note">A copy of what is here now is downloaded first, just in case. Undo at the top takes it back too.</p>
             <button className="btn primary" disabled={busy} onClick={applyImport}>Restore</button>
           </div>
         ) : null}

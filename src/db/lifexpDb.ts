@@ -40,9 +40,10 @@ import { nameKey } from '../utils/insights';
 import { earnedOn } from '../utils/progression';
 import { settingsFor, type RegionSettings } from '../utils/region';
 import { tellLocal } from '../utils/timer';
+import { asWhole, forgetSteps, listen, quiet } from '../utils/undo';
 import type { Carried } from '../sync/track';
 
-export const APP_VERSION = '1.30.0';
+export const APP_VERSION = '1.31.0';
 export const SCHEMA_VERSION = 3;
 
 /** How the ideas were set up before version 8: how many, of what, and when. */
@@ -133,6 +134,7 @@ export class LifeXPDatabase extends Dexie {
 }
 
 export const db = new LifeXPDatabase();
+listen(db);
 
 const now = () => new Date().toISOString();
 export const uuid = (prefix = '') => `${prefix}${crypto.randomUUID()}`;
@@ -188,7 +190,8 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
   const earned = demo ? earnedOn(makeAchievements(), { habits, habitCompletions: demo.completions, timeEntries: demo.time, metricLogs: demo.logs, metricDefinitions: metrics, todoItems, timetableBlocks, xpTransactions: [], categories, dayNotes: demo.notes }) : undefined;
   const achievements = makeAchievements().map((row) => ({ ...row, unlockedAt: earned?.get(row.condition) }));
 
-  await db.transaction(
+  // A new start has nothing behind it to go back to.
+  await quiet(() => db.transaction(
     'rw',
     [
       db.categories,
@@ -263,7 +266,8 @@ export async function initializeLifeXP(mode: 'fresh' | 'demo', categories = make
         await db.userStats.put({ ...makeStats(), totalXP, currentLevel: level.level, currentRank: level.currentRank, achievementsUnlocked: earned!.size, coins: Math.floor(totalXP / 10) - demo.rewards.reduce((sum, row) => sum + row.taken.reduce((spent, item) => spent + item.cost, 0), 0) });
       }
     },
-  );
+  ));
+  await forgetSteps();
 }
 
 export async function addXP(amount: number, sourceType: string, sourceId: string, reason: string) {
@@ -669,6 +673,7 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
   ];
 
   await db.transaction('rw', tables, async () => {
+    asWhole(mode === 'merge' ? 'Added a backup' : 'Restored a backup');
     const spent = async () => (await db.rewards.toArray()).reduce((sum, row) => sum + row.taken.reduce((all, item) => all + item.cost, 0), 0), spentBefore = await spent();
     if (mode === 'merge') payload = await matchByName(payload);
     if (mode === 'replace') {
@@ -704,7 +709,7 @@ export async function importBackup(payload: BackupPayload, mode: 'merge' | 'repl
   });
   // Gone back to an older copy: what is missing from it was not deleted, so the files passed
   // between devices (sync/carry.ts) start from nothing in common again.
-  if (mode === 'replace') await db.settings.update('settings', { syncBase: undefined });
+  if (mode === 'replace') await quiet(() => db.settings.update('settings', { syncBase: undefined }));
   // Only once the new records are in: a failed restore changes nothing.
   if (mode === 'replace') forgetLocalState();
 }

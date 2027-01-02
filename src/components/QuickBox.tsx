@@ -153,7 +153,7 @@ export function QuickBox({ data, places, onUndo, onClose }: { data: NonNullable<
         </ul>
         {text ? null : (
           <footer>
-            <button type="button" className="btn small ghost" onClick={() => leaveWith(onUndo)}><RotateCcw size={15} /> Undo the last log</button>
+            <button type="button" className="btn small ghost" onClick={() => leaveWith(onUndo)}><RotateCcw size={15} /> Undo the last change</button>
             <small>Say it your way: “did 2 loads of laundry”, “ate lunch”, “worked on my thesis for 2 hours”, “weight 181, slept 7”. Or ask: “when did I last…”, “average sleep this month”.</small>
           </footer>
         )}
