@@ -34,12 +34,14 @@ const ROWS: Row[] = [
   // Care
   ['Showers', 'showers', '(?:showered|bathed|(?:took|had) (?:hot |cold |quick )?(?:showers?|baths?))', 'showers?|baths?', 'shower'],
   ['Teeth brushed', 'times', 'brushed (?:teeth|tooth)', 'teeth brushings?', 'teeth|tooth'],
+  ['Work days', 'days', '(?:went to|got to) (?:the )?(?:work|office|lab)', 'work ?days?', '^work ?days?$'],
+  ['Journaling', 'times', '(?:journall?ed|wrote in (?:my |the )?journal)', 'journal entr(?:y|ies)', 'journal'],
   ['Flossing', 'times', 'flossed(?: teeth)?', 'flossings?', 'floss'],
   ['Hair washes', 'times', '(?:washed|shampooed) hair', 'hair washe?s?', 'hair wash|wash.* hair'],
   ['Shaves', 'times', 'shaved(?: (?:face|legs|beard|head))?', 'shaves', 'shav'],
   ['Haircuts', 'times', '(?:got|had) (?:haircuts?|hair cut|hair done)', 'haircuts', 'haircut'],
   ['Nails cut', 'times', '(?:cut|clipped|trimmed|did) (?:finger|toe)?nails', 'nail cuts', 'nails?'],
-  ['Pills', 'pills', '(?:took|had) (?:meds|medicines?|medications?|pills?|tablets?|vitamins?|supplements?|antibiotics?|ibuprofen|advil|tylenol|aspirin)', 'pills?|tablets?', 'pills?|medic|vitamin|\\bmeds'],
+  ['Pills', 'pills', '(?:took|had) (?:meds|medicines?|medications?|pills?|tablets?|vitamins?|supplements?|antibiotics?|ibuprofen|advil|tylenol|aspirin|melatonin|painkillers?|zyrtec|claritin|benadryl|paracetamol)', 'pills?|tablets?', 'pills?|medic|vitamin|\\bmeds'],
   ['Doctor visits', 'visits', '(?:went to|saw|visited|had) (?:doctors?|dr|dentist|therapist|gp|physio|optometrist|eye doctor)(?: appointment)?', 'doctor visits?', 'doctor|dentist'],
   // Home
   ['Laundry', 'loads', '(?:(?:did|washed|ran|finished|put on|done) (?:loads?(?: of (?:laundry|washing|clothes))?|laundry|washing|clothes)|laundry done)', 'loads?(?: of)? (?:laundry|washing|clothes)|loads', 'laundry'],
@@ -134,6 +136,8 @@ export function everyday(typed: string): Everyday | undefined {
   // "Experiment failed" says it was done, and how it went.
   const went = text.match(/^(?:(?:the|my|today['’]?s) )?(?:([\p{L}-]+) )?experiments? ((?:did(?: not|n['’]?t) work|failed|worked|succeeded|went)\b.*)$/iu);
   if (went) return { name: 'Experiments', unit: 'times', count: 1, note: [went[1], went[2]].filter(Boolean).join(' '), kept: /experiment/i };
+  const how = text.match(/^(failed|successful|good|bad) experiment$/i);
+  if (how) return { name: 'Experiments', unit: 'times', count: 1, note: how[1].toLowerCase(), kept: /experiment/i };
   // The whole line first, then the longest beginning that says something, with the rest as a note.
   const cuts = [text.length, ...[...text.matchAll(AFTER)].map((match) => match.index).reverse()];
   for (const cut of cuts) {

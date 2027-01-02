@@ -6,6 +6,7 @@ LifeXP is a polished, frontend-only personal tracking app for habits, time, to-d
 
 ## Features
 
+- **1.28:** “Worked 8 hours”, “read for 30 min” and “watched netflix 2 hours” go to your time. “Went to work” counts a work day, and “no coffee today” goes to the note.
 - **1.27:** Say “went to bed at 11” and later “woke up at 6:30” and your sleep is worked out. “Track coffee” or “new habit: floss” adds a button to tap, anything you did can be counted from then on, and “how long did I work on my thesis this week” is answered.
 - **1.26:** The box takes time and habits too: “worked on my thesis for 2 hours” goes to your time, “stop smoking” starts a habit to break, “gym every monday and thursday” a habit for those days, and “undo” takes the last log back.
 - **1.25:** Say what you did and it is counted: “did 2 loads of laundry”, “gave a presentation at lab meeting”, “ate twice and pooped once”. It knows about 80 everyday things and makes a button for each the first time. Plans stay to-dos. Many more ideas for home, work, study and going out, and Today shows the ones you use most.

@@ -12,6 +12,8 @@ function minutesOf(much: string, unit: string, more = '') {
 const clean = (text: string) => text.replace(/^(?:on|with|doing|in|at|to|for|the|my|a|some)\s+/i, '').replace(/^(?:on|the|my|a)\s+/i, '').replace(/[.!,]+$/, '').trim();
 
 export interface Spent { title: string; minutes: number; /** The words say it was time spent, so nothing else is meant. */ sure: boolean }
+/** What people say they did for a while, and the name that time goes under without more words. */
+const DID: [RegExp, string, boolean][] = [[/^worked$/i, 'Work', true], [/^studied$/i, 'Studying', true], [/^read$/i, 'Reading', false], [/^(?:wrote|drafted)$/i, 'Writing', false], [/^(?:cleaned|tidied)(?: up)?$/i, 'Cleaning', false], [/^(?:coded|programmed)$/i, 'Coding', false], [/^(?:edited|revised|watched|played|practi[cs]ed|prepped|prepared|organi[sz]ed|analy[sz]ed|scrolled)$/i, '', true]];
 /** "worked on my thesis for 2 hours", "spent 30 min on instagram", "played guitar for an hour". Only what is over. */
 export function spentTime(text: string): Spent | undefined {
   const typed = text.trim().replace(/\s+/g, ' ').replace(/^i(?:['’]?ve| have)? /i, '').replace(/^just /i, '');
@@ -25,6 +27,12 @@ export function spentTime(text: string): Spent | undefined {
   if (!last) return undefined;
   const on = last[1].match(/^(?:worked|studied) (?:on |for )?(.+)$/i);
   if (on && !/^(?:out|late|from home|for|on)$/i.test(on[1])) return made(on[1], last[2], last[3], last[4], true);
+  // "Worked 8 hours", "watched netflix 2 hours", "cleaned my room 30 min".
+  const did = last[1].match(/^(\p{L}+(?: up(?= |$))?)(?: (.+))?$/iu), row = did && DID.find(([word]) => word.test(did[1]));
+  if (row && !(did[2] && /^(?:out|late|from home|\d)/i.test(did[2]))) {
+    const title = did[2] && (row[2] || !row[1]) ? did[2].replace(/^(?:through|for|on) /i, '') : row[1];
+    return title ? made(title, last[2], last[3], last[4], row[2]) : undefined;
+  }
   // "Played guitar for an hour" is over, "play guitar for an hour" is a plan.
   const said = new RegExp(String.raw` for (?:about |around |over )?${AMOUNT}$`, 'i').test(typed) && /^(?!(?:need|feed|speed|bed)\b)(?:[a-z]{2,}ed|read|wrote|sat|drove|swam|taught|built|did|drew|sang|made|ran|slept|went|had)\b/i.test(last[1]);
   return said && !/^(?:slept|napped|walked|ran|waited)$/i.test(last[1]) ? made(last[1], last[2], last[3], last[4], false) : undefined;
