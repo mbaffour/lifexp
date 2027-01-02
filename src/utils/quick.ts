@@ -5,6 +5,7 @@ import { plural, unitFor } from './format';
 import { asksAmount, isDue, isQuit, isTally, type HabitContext, type HabitDays } from './habits';
 import { addDaysToKey, prettyClock } from './dates';
 import { everyday, isFamily } from './everyday';
+import { isThanks, isUndo, onDays, spentTime, toBreak } from './spoken';
 import { isCounter, isFood, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
 import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
 import { num } from './format';
@@ -26,6 +27,9 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'timer'; name: string }
   | { kind: 'focus'; minutes: number; name: string }
   | { kind: 'note'; text: string }
+  | { kind: 'spent'; name: string; minutes: number }
+  | { kind: 'begin'; name: string; quit?: boolean; days?: number[] }
+  | { kind: 'undo' }
   | { kind: 'go'; to: string }
   | { kind: 'answer'; to?: string }
   | { kind: 'many'; parts: Part[]; left: string }
@@ -224,7 +228,33 @@ export function quickList(text: string, data: QuickData, starters: MetricDefinit
   // "Read and write" can be the name of one thing, and "pasta and salad" one meal.
   return !all ? rows : isPart(rows[0]) ? [rows[0], all, ...rows.slice(1)] : [all, ...rows];
 }
+/** "2 h", "45 min" or "1 h 15 min". */
+export const long = (minutes: number) => [minutes >= 60 ? `${Math.floor(minutes / 60)} h` : '', minutes % 60 ? `${minutes % 60} min` : ''].filter(Boolean).join(' ');
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** What a line could mean: first the sentences about time, habits and the last log, then everything else. */
 function meanings(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
+  const typed = text.trim(), rows = readings(text, data, starters);
+  if (!typed) return rows;
+  if (isUndo(typed)) return [{ id: 'undo', kind: 'undo', title: 'Undo the last log', icon: 'RotateCcw', hint: 'Takes back what was logged last' }, ...rows];
+  if (isThanks(typed)) return [{ id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" }, ...rows.filter((row) => row.kind !== 'note')];
+  const live = data.habits.filter((habit) => habit.status === 'active'), has = (name: string) => live.some((habit) => habit.name.toLowerCase() === name.toLowerCase());
+  const broken = toBreak(typed), own = broken ? live.find((habit) => isQuit(habit) && fit(broken, habit.name) > 0) : undefined;
+  if (broken) return [own ? { id: `h-${own.id}`, kind: 'go', to: `/app/habits/${own.id}`, title: own.name, icon: own.icon, color: own.color, hint: 'You are breaking this one. Open' } : { id: 'begin', kind: 'begin', name: broken, quit: true, title: broken, icon: 'Flame', hint: 'Start a habit to break. It counts the days since' }, ...rows.filter((row) => row.id !== `h-${own?.id}`)];
+  const set = onDays(typed);
+  if (set && !has(set.name)) return [{ id: 'begin', kind: 'begin', ...set, title: set.name, icon: 'CalendarCheck', hint: `New habit, on ${set.days.map((day) => DAY_NAMES[day]).join(', ').replace(/, (\w+)$/, ' and $1')}` }, ...rows];
+  // "Breakfast" alone is a meal that was had.
+  if (/^(?:breakfast|brunch|lunch|dinner|supper)$/i.test(typed) && rows[0]?.kind === 'todo') return [...readings(`had ${typed}`, data, starters).filter(isPart), ...rows];
+  const past = happened(typed, data.ctx.today, data.read?.now), spent = spentTime(past.text);
+  if (!spent) return rows;
+  // A habit or metric of theirs that is kept in minutes or hours is where it belongs.
+  const kept = [...live.filter((habit) => !isQuit(habit) && inUnit(spent.minutes, 'min', habit.unit) !== undefined && /^(h|min)$/.test(unitOf(habit.unit)) && fit(spent.title, habit.name) > 0).map((habit) => forHabit(habit, data, { value: spent.minutes, unit: 'min' }, past.when?.date)),
+    ...data.metrics.filter((metric) => !metric.archived && metric.type === 'number' && /^(h|min)$/.test(unitOf(metric.unit)) && fit(spent.title, metric.name) > 0).map((metric) => forMetric(metric, { value: spent.minutes, unit: 'min' }))].map((item) => (past.when ? { ...item, when: past.when } : item));
+  const back = past.when && past.when.date !== data.ctx.today;
+  const time: Quick = { id: 'spent', kind: 'spent', name: spent.title, minutes: spent.minutes, title: spent.title, icon: 'Timer', hint: `Add ${long(spent.minutes)} to your time${back ? ' for yesterday' : ''}`, ...(past.when ? { when: past.when } : {}) };
+  const rest = rows.filter((row) => !kept.some((item) => item.id === row.id)), known = !spent.sure && isPart(rest[0]) ? 1 : 0;
+  return [...kept, ...rest.slice(0, known), time, ...rest.slice(known)];
+}
+function readings(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
   const typed = text.trim(), today = data.ctx.today;
   const habits = data.habits.filter((habit) => habit.status === 'active'), metrics = data.metrics.filter((metric) => !metric.archived);
   if (!typed) {

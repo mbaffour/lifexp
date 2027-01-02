@@ -57,7 +57,7 @@ const ROWS: Row[] = [
   ['Feeds', 'feeds', '(?:fed (?:baby|son|daughter)|breastfed|nursed(?: baby)?)', 'feeds', '^feeds?$'],
   // Work and study
   ['Experiments', 'times', '(?:ran|did|set up|started|finished|completed|repeated) (?:experiments?|(?<what>pcrs?|qpcrs?|gels?|westerns?(?: blots?)?|(?:[a-z]+ )?assays?|elisas?|transfections?|cell cultures?|trials?))', 'experiments?|assays?', 'experiment'],
-  ['Presentations', 'times', '(?:(?:gave|did|had|delivered|finished) (?:presentations?|talks?|speech|speeches|pitch|seminar|poster)|presented(?: (?<what>.+))?)', 'presentations?', 'presentation|^talks'],
+  ['Presentations', 'times', '(?:gave (?:[a-z]+ ){1,3}(?:talk|presentation|lecture)|(?:gave|did|had|delivered|finished) (?:presentations?|talks?|speech|speeches|pitch|seminar|poster)|presented(?: (?<what>.+))?)', 'presentations?', 'presentation|^talks'],
   ['Meetings', 'meetings', '(?:had|attended|went to|joined|led|ran|finished|sat through) (?:(?<what>zoom|team|lab|work|staff|client|group) )?meetings?', 'meetings?', 'meeting'],
   ['Emails sent', 'emails', '(?:sent|answered|wrote|replied to) (?:e-?mails?)', 'emails sent', 'e-?mails?'],
   ['Papers read', 'papers', 'read (?:papers?|(?:journal |research )?articles?)', 'papers read', 'papers?'],
@@ -128,6 +128,9 @@ const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
 export function everyday(typed: string): Everyday | undefined {
   const text = typed.trim().replace(/[.!]+$/, '').replace(/^(?:i(?:['’]?ve| have)? )?(?:(?:just|already|finally|also) )*/i, '').replace(/\s+/g, ' ');
   if (!text || text.length > 120) return undefined;
+  // "Experiment failed" says it was done, and how it went.
+  const went = text.match(/^(?:(?:the|my|today['’]?s) )?(?:([\p{L}-]+) )?experiments? ((?:did(?: not|n['’]?t) work|failed|worked|succeeded|went)\b.*)$/iu);
+  if (went) return { name: 'Experiments', unit: 'times', count: 1, note: [went[1], went[2]].filter(Boolean).join(' '), kept: /experiment/i };
   // The whole line first, then the longest beginning that says something, with the rest as a note.
   const cuts = [text.length, ...[...text.matchAll(AFTER)].map((match) => match.index).reverse()];
   for (const cut of cuts) {
