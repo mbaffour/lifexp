@@ -35,6 +35,22 @@ try {
     const wrong = Object.entries(cases).filter(([text, want]) => (want ? said(text) !== want : said(text).startsWith(not[text]))).map(([text, want]) => `${text}: got "${said(text)}", want "${want || `not ${not[text]}`}"`);
     assert.deepEqual(wrong, []);
   });
+  check('the night, several at once, and things to count from now on', () => {
+    const now = new Date(2026, 5, 17, 9, 0), own = { ...data, at: now, metrics: data.metrics }, row = (text, more = {}) => quickList(text, { ...own, ...more })[0];
+    const bed = row('went to bed at 11'); assert.equal(bed.kind, 'night'); assert.equal(new Date(bed.night.bed).getTime(), new Date(2026, 5, 16, 23, 0).getTime());
+    const up = row('woke up at 6:30', { night: bed.night }); assert.deepEqual([up.kind, up.metric.id, up.value, up.note, up.night], ['log', 'sl', 7.5, '11:00 PM to 6:30 AM', {}]);
+    const late = row('fell asleep at 1:15 am', { night: { woke: new Date(2026, 5, 17, 8, 0).toISOString() } }); assert.equal(late.value, 6.75);
+    assert.equal(row('went to bed at 12 and woke up at 7').value, 7); assert.equal(row('woke up at 6:30').kind, 'night'); assert.equal(row('woke up at 6:30', { night: { bed: new Date(2026, 5, 13, 23).toISOString() } }).kind, 'night', 'an old bedtime is not last night');
+    assert.equal(row('good night', { at: new Date(2026, 5, 17, 22, 40) }).title, 'To bed at 10:40 PM'); assert.notEqual(row('woke up late').kind, 'night'); assert.equal(row('wake up at 6 tomorrow').kind, 'todo');
+    const meals = row('ate lunch and dinner'); assert.deepEqual([meals.kind, meals.parts.length, meals.parts[0].value], ['many', 1, 2]);
+    const both = row('had 3 coffees and a beer'); assert.deepEqual(both.parts.map((part) => [part.title, part.value]), [['Coffees', 3], ['Alcohol', 1]]);
+    assert.equal(row('ate pasta and salad').kind, 'new'); assert.deepEqual([row('did laundry and buy milk').title, row('did laundry and buy milk').left], ['Laundry 1 load', 'buy milk']);
+    assert.deepEqual(['count push-ups', 'new habit: floss', 'track coffee'].map((text) => [row(text).kind, row(text).count]), [['begin', true], ['begin', true], ['begin', true]]); assert.equal(row('track thesis').kind, 'timer');
+    const cells = quickList('passaged cells', own); assert.deepEqual(cells.map((one) => one.kind), ['note', 'new', 'todo']); assert.equal(cells[1].draft.name, 'Passaged cells');
+    assert.equal(row('paper accepted').kind, 'note'); assert.equal(row('bench 135 x 5').kind, 'note'); assert.equal(row('every day read bible').todo.repeat, 'daily'); assert.equal(row('video call with mom 40 min').title, 'Calls'); assert.equal(row('call with mom').kind, 'todo');
+    const entry = (title, day, durationMinutes) => ({ title, startTime: new Date(`${day}T10:00`).toISOString(), endTime: new Date(`${day}T11:00`).toISOString(), durationMinutes }), library = () => ({ subjects: [], notes: [], todos: [], time: [entry('Thesis', '2026-06-16', 90), entry('Thesis', '2026-06-01', 60), entry('Instagram', '2026-06-17', 30)] });
+    const ask = (text) => row(text, { library }).title; assert.equal(ask('how long did i work on my thesis this week?'), 'Thesis: 1 h 30 min this week'); assert.equal(ask('time on thesis'), 'Thesis: 2 h 30 min'); assert.equal(ask('how much time did i spend on instagram today'), 'Instagram: 30 min today'); assert.equal(ask('how much time did i track this week'), 'Your time: 2 h this week');
+  });
   check('units are read, changed where they can be, and never guessed', () => {
     assert.equal(first('2 cups of water').kind, 'log'); assert.equal(first('2 cups of water').value, 2); assert.equal(first('2 glasses of water').value, 2);
     assert.equal(first('weight 82 kg').value, 180.78); assert.equal(first('82kg weight').value, 180.78); assert.equal(first('slept 450 min').value, 7.5); assert.equal(first('8h sleep').value, 8);
@@ -93,7 +109,7 @@ try {
     for (const [text, want] of Object.entries({
       'weight 181, slept 7.5 and mood 6': 'kg 181, sl 7.5, m 6', 'weight 181 slept 7 mood 6': 'kg 181, sl 7, m 6', 'slept 7h30, weight 181 lbs': 'sl 7.5, kg 181', 'weight 181,5, mood 7': 'kg 181.5, m 7', 'mood 7 & 2 cups of water': 'm 7, w 2', 'weight 181; exercise; mood 8': 'kg 181, e habit, m 8',
       'weight 180 and slept 7 yesterday': 'kg 180 2026-06-16, sl 7 2026-06-16', 'yesterday: weight 180, slept 7': 'kg 180 2026-06-16, sl 7 2026-06-16', 'weight 181 and mood 6 yesterday at 9pm': 'kg 181, m 6 2026-06-16',
-      'weight 181, mood good': 'kg 181, m open', 'weight 181, slept 7, buy milk': 'kg 181, sl 7 | buy milk', 'ate eggs and toast': 'log', 'read and write': 'habit', 'buy milk and eggs': 'todo', 'call mum, dad': 'todo', 'weight 181 and buy milk': 'todo', 'note weight 181, slept 7': 'note', 'weight 181': 'log', 'weight 181.5': 'log',
+      'weight 181, mood good': 'kg 181, m open', 'weight 181, slept 7, buy milk': 'kg 181, sl 7 | buy milk', 'ate eggs and toast': 'log', 'read and write': 'habit', 'buy milk and eggs': 'todo', 'call mum, dad': 'todo', 'weight 181 and buy milk': 'kg 181 | buy milk', 'note weight 181, slept 7': 'note', 'weight 181': 'log', 'weight 181.5': 'log',
     })) if (says(text) !== want) bad.push(`${text}: got ${says(text)}, want ${want}`);
     assert.deepEqual(bad, []);
     const [row] = quickList('weight 181, slept 7, buy milk', own); assert.deepEqual([row.title, row.hint], ['Weight 181 lbs and Sleep 7 hours', 'Log both. “buy milk” stays in the box']);

@@ -5,8 +5,9 @@ import { plural, unitFor } from './format';
 import { asksAmount, isDue, isQuit, isTally, type HabitContext, type HabitDays } from './habits';
 import { addDaysToKey, prettyClock } from './dates';
 import { everyday, isFamily } from './everyday';
+import { joinNight, readNight, sleptBetween, type Night } from './night';
 import { isThanks, isUndo, onDays, spentTime, toBreak } from './spoken';
-import { isCounter, isFood, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
+import { isCounter, isFood, wayOf, isPressure, isStool, readPressure, isTap, nameKey } from './insights';
 import { parseQuick, unreadDate, whenWords, type QuickContext, type QuickTodo } from './todos';
 import { num } from './format';
 
@@ -15,7 +16,7 @@ export interface Place { to: string; label: string }
 export const MORE_PLACES: Place[] = [{ to: '/app/achievements/share', label: 'Share a picture' }, { to: '/app/reports?span=quarter', label: 'Quarter review' }, { to: '/app/reports?span=half', label: 'Half year review' }, { to: '/app/reports?span=health', label: 'Health log for a doctor' }];
 /** When it happened, if not just now. */
 export interface Moment { date: string; time?: string }
-export type Quick = { id: string; title: string; hint: string; icon: string; color?: string; when?: Moment } & (
+export type Quick = { id: string; title: string; hint: string; icon: string; color?: string; when?: Moment; night?: Night } & (
 
   | { kind: 'habit'; habit: Habit; count?: number }
   | { kind: 'slip'; habit: Habit }
@@ -28,7 +29,8 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
   | { kind: 'focus'; minutes: number; name: string }
   | { kind: 'note'; text: string }
   | { kind: 'spent'; name: string; minutes: number }
-  | { kind: 'begin'; name: string; quit?: boolean; days?: number[] }
+  | { kind: 'begin'; name: string; quit?: boolean; days?: number[]; count?: boolean }
+  | { kind: 'night' }
   | { kind: 'undo' }
   | { kind: 'go'; to: string }
   | { kind: 'answer'; to?: string }
@@ -36,7 +38,7 @@ export type Quick = { id: string; title: string; hint: string; icon: string; col
 );
 /** What can be one of several things said in one line. */
 export type Part = Extract<Quick, { kind: 'habit' | 'log' | 'track' | 'new' | 'open' }>;
-export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext; library?: () => Library }
+export interface QuickData { habits: Habit[]; metrics: MetricDefinition[]; marks: Map<string, HabitDays>; ctx: HabitContext; places: Place[]; read?: QuickContext; library?: () => Library; /** Now, and what is known of last night. */ at?: Date; night?: Night }
 export interface NewMetric { name: string; type: 'number' | 'scale' | 'text'; unit: string }
 
 /** What people type, and the word that is in the name. */
@@ -214,10 +216,24 @@ function several(text: string, data: QuickData): Quick | undefined {
   if (day) typed = typed.replace(day, '');
   const pieces = piecesOf(typed), parts: Part[] = [], left: string[] = [];
   if (pieces.length < 2 || pieces.length > 12) return undefined;
-  for (const piece of pieces) { const [item] = meanings(day ? `${piece} yesterday` : piece, data); if (isPart(item)) parts.push(item); else left.push(piece); }
-  if (parts.length < 2 || !parts.some((part) => part.kind !== 'open')) return undefined;
-  const said = parts.map(partWords), title = `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`, rest = left.join(', ');
-  return { id: 'many', kind: 'many', parts, left: rest, title, icon: 'ClipboardList', hint: `Log ${parts.length === 2 ? 'both' : `all ${parts.length}`}${day ? ' for yesterday' : ''}${rest ? `. “${rest}” stays in the box` : ''}` };
+  // "Had 3 coffees and a beer": the beer was had, too.
+  const verb = pieces[0].match(/^(?:i )?(?:just )?(had|ate|drank|took|did|watched|read|sent|made)\s/i)?.[1];
+  for (const [i, piece] of pieces.entries()) {
+    const whole = i && verb && everyday(`${verb} ${piece}`) && !isPart(meanings(piece, data)[0]) ? `${verb} ${piece}` : piece, [item] = meanings(day ? `${whole} yesterday` : whole, data);
+    if (isPart(item)) parts.push(item); else left.push(piece);
+  }
+  // "Did laundry and buy milk": one that is done, and plans that stay in the box.
+  const plans = parts.length === 1 && left.length > 0 && left.every((piece) => DO.test(piece.split(' ')[0]));
+  if ((parts.length < 2 && !plans) || !parts.some((part) => part.kind !== 'open')) return undefined;
+  // "Ate lunch and dinner" is two meals, not one meal twice.
+  for (let i = parts.length - 1; i > 0; i--) {
+    const part = parts[i], at = parts.findIndex((other) => other.kind === part.kind && other.title === part.title && other.id === part.id), same = parts[at];
+    const adds = (one: Part) => ((one.kind === 'log' || one.kind === 'track') && one.metric.type === 'number' && wayOf(one.metric) === 'event') || (one.kind === 'new' && one.draft.type === 'number');
+    if (at === i || !adds(part) || !adds(same) || !('value' in part) || !('value' in same) || typeof part.value !== 'number' || typeof same.value !== 'number' || (('tags' in part && part.tags?.length) || ('tags' in same && same.tags?.length))) continue;
+    parts[at] = { ...same, value: same.value + part.value, note: [same.note, part.note].filter(Boolean).join(', ') || undefined } as Part; parts.splice(i, 1);
+  }
+  const said = parts.map(partWords), title = said.length === 1 ? said[0] : `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`, rest = left.join(', ');
+  return { id: 'many', kind: 'many', parts, left: rest, title, icon: 'ClipboardList', hint: `Log ${parts.length === 1 ? 'it' : parts.length === 2 ? 'both' : `all ${parts.length}`}${day ? ' for yesterday' : ''}${rest ? `. “${rest}” stays in the box` : ''}` };
 }
 
 /** What the text could mean, best first. Nothing typed gives what is still open today. */
@@ -237,11 +253,28 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   if (!typed) return rows;
   if (isUndo(typed)) return [{ id: 'undo', kind: 'undo', title: 'Undo the last log', icon: 'RotateCcw', hint: 'Takes back what was logged last' }, ...rows];
   if (isThanks(typed)) return [{ id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" }, ...rows.filter((row) => row.kind !== 'note')];
+  const said = readNight(typed, data.at ?? new Date());
+  if (said) {
+    const night = joinNight(data.night ?? {}, said), hours = sleptBetween(night), clock = (iso: string) => { const at = new Date(iso); return prettyClock(`${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`); };
+    if (hours === undefined) return [{ id: 'night', kind: 'night', night, title: said.bed ? `To bed at ${clock(said.bed)}` : `Up at ${clock(said.woke!)}`, icon: said.bed ? 'Moon' : 'Sun', hint: said.bed ? 'Say when you woke up, and your sleep is worked out' : 'Say when you went to bed, and your sleep is worked out' }, ...rows];
+    const slept = readings(`slept ${hours} hours`, data, starters)[0], note = `${clock(night.bed!)} to ${clock(night.woke!)}`;
+    if (isPart(slept)) return [{ ...slept, ...(slept.kind === 'log' || slept.kind === 'track' || slept.kind === 'new' ? { note } : {}), night: {}, hint: `${slept.hint}, ${note}` }, ...rows];
+  }
   const live = data.habits.filter((habit) => habit.status === 'active'), has = (name: string) => live.some((habit) => habit.name.toLowerCase() === name.toLowerCase());
   const broken = toBreak(typed), own = broken ? live.find((habit) => isQuit(habit) && fit(broken, habit.name) > 0) : undefined;
   if (broken) return [own ? { id: `h-${own.id}`, kind: 'go', to: `/app/habits/${own.id}`, title: own.name, icon: own.icon, color: own.color, hint: 'You are breaking this one. Open' } : { id: 'begin', kind: 'begin', name: broken, quit: true, title: broken, icon: 'Flame', hint: 'Start a habit to break. It counts the days since' }, ...rows.filter((row) => row.id !== `h-${own?.id}`)];
   const set = onDays(typed);
   if (set && !has(set.name)) return [{ id: 'begin', kind: 'begin', ...set, title: set.name, icon: 'CalendarCheck', hint: `New habit, on ${set.days.map((day) => DAY_NAMES[day]).join(', ').replace(/, (\w+)$/, ' and $1')}` }, ...rows];
+  // "Track coffee", "count push-ups", "new habit: floss": something new with a button to tap.
+  const fresh = typed.match(/^(?:(?:start )?(track|tracking|count|counting|tally|keep track of)|(?:start |add )?(?:an? )?(?:new )?habit:?) (?:my |the |how many )?(\p{L}[\p{L}' -]{1,40})$/iu);
+  if (fresh && !has(fresh[2]) && !data.metrics.some((metric) => !metric.archived && nameKey(metric.name) === nameKey(ideaFor(fresh[2])?.[0] ?? fresh[2]))) {
+    const idea = ideaFor(fresh[2]) ?? COUNT_IDEAS.flatMap(([, ideas]) => ideas).find((one) => nameKey(one[0]).replace(/s$/, '') === nameKey(fresh[2]).replace(/s$/, '')), name = idea?.[0] ?? fresh[2][0].toUpperCase() + fresh[2].slice(1);
+    const row: Quick = { id: 'begin', kind: 'begin', name, count: true, title: name, icon: idea?.[2] ?? 'PlusCircle', color: idea?.[3], hint: 'Add a button to count it' };
+    // "Track thesis" is a timer for most, unless it is a thing people count.
+    return fresh[1] && /^track/i.test(fresh[1]) && !idea ? [rows[0], row, ...rows.slice(1)] : [row, ...rows];
+  }
+  // "Bench 135 x 5" is a set that was done.
+  if (/^\p{L}[\p{L} ]+ \d+(?:\.\d+)? ?(?:kg|lbs?)? ?[x×] ?\d+(?: ?[x×] ?\d+)?$/iu.test(typed) && rows[0]?.kind === 'todo') return [{ id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" }, ...rows];
   // "Breakfast" alone is a meal that was had.
   if (/^(?:breakfast|brunch|lunch|dinner|supper)$/i.test(typed) && rows[0]?.kind === 'todo') return [...readings(`had ${typed}`, data, starters).filter(isPart), ...rows];
   const past = happened(typed, data.ctx.today, data.read?.now), spent = spentTime(past.text);
@@ -255,7 +288,8 @@ function meanings(text: string, data: QuickData, starters: MetricDefinition[] = 
   return [...kept, ...rest.slice(0, known), time, ...rest.slice(known)];
 }
 function readings(text: string, data: QuickData, starters: MetricDefinition[] = []): Quick[] {
-  const typed = text.trim(), today = data.ctx.today;
+  // "Every day read bible" is "read bible every day".
+  const typed = text.trim().replace(/^(every (?:day|night|morning|week|weekday|month)),? (\p{L}.+)$/iu, '$2 $1'), today = data.ctx.today;
   const habits = data.habits.filter((habit) => habit.status === 'active'), metrics = data.metrics.filter((metric) => !metric.archived);
   if (!typed) {
     const due = habits.filter((habit) => !isQuit(habit) && !data.marks.get(habit.id)?.get(today)?.done && isDue(habit, data.marks.get(habit.id) ?? new Map(), today, data.ctx));
@@ -347,8 +381,10 @@ function readings(text: string, data: QuickData, starters: MetricDefinition[] = 
   const track: Quick[] = fresh ? [dated({ id: 'new', kind: 'new', draft: fresh.draft, value: fresh.value, title: `Track ${fresh.draft.name}${fresh.value === undefined ? '' : `, ${show(fresh.value)}`}`, icon: 'Activity', hint: `New metric, ${fresh.draft.type === 'scale' ? 'from 1 to 10' : fresh.draft.type === 'text' ? 'in your own words' : `in ${fresh.draft.unit}`}` })] : maybe ? [dated(meal(maybe))] : [];
   // With a day in it, "food shopping tomorrow" is a plan before it is a meal.
   // What is over goes in the note of the day before it is made a to-do.
-  const over: Quick | undefined = !best.length && !track.length && !when && (told || DONE.test(typed)) ? { id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" } : undefined;
-  if (over) return [over, plan];
+  const over: Quick | undefined = !best.length && !track.length && !when && (told || DONE.test(typed) || (/\s(?:accepted|rejected|arrived|passed|failed|broke|died)$/i.test(typed) && !DO.test(typed.split(' ')[0]))) ? { id: 'note', kind: 'note', text: typed, title: typed, icon: 'PenLine', hint: "Add to today's note" } : undefined;
+  // Anything that was done can be counted from now on: "passaged cells", "missed the bus".
+  const again = past.bare.replace(/\b(?:the|my|an?|some) /gi, '').replace(/[.!]+$/, ''), tally: Quick[] = over && /^\p{L}[\p{L}' -]{2,30}$/u.test(again) && again.split(' ').length <= 4 && !/n['’]?t\b|^(?:had|got|felt|was|were)\b/i.test(again) ? [{ id: 'new', kind: 'new', draft: { name: again[0].toUpperCase() + again.slice(1), type: 'number', unit: 'times' }, value: 1, title: `Count “${again}”`, icon: 'PlusCircle', hint: 'Gives it a button on Today. 1 so far' }] : [];
+  if (over) return [over, ...tally, plan];
   const planned = !eaten && !told && Boolean(todo.due || todo.repeat) && best[0]?.kind === 'log' && typeof best[0].value === 'string';
   return planned ? [plan, ...best] : sure ? [...best, ...track, plan] : [...best, plan, ...track];
 }
